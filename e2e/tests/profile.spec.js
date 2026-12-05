@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { loginViaUi, newUser, registerViaUi, signOutViaUi } from './helpers.js';
+import { createStaffViaApi, loginViaUi, signOutViaUi } from './helpers.js';
 
 async function openProfile(page, user) {
-  await registerViaUi(page, user);
+  await loginViaUi(page, user);
   await expect(page.getByRole('heading', { name: `Welcome, ${user.name}` })).toBeVisible();
   await page.getByRole('link', { name: 'Profile', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Profile', level: 1 })).toBeVisible();
@@ -17,8 +17,9 @@ const PNG_1X1 = Buffer.from(
 test.describe('profile', () => {
   test('change password signs out other devices and the new password works', async ({
     browser,
+    request,
   }) => {
-    const user = newUser();
+    const user = await createStaffViaApi(request);
     const mainContext = await browser.newContext();
     const page = await mainContext.newPage();
     await openProfile(page, user);
@@ -44,8 +45,8 @@ test.describe('profile', () => {
     await otherContext.close();
   });
 
-  test('upload and remove a profile picture', async ({ page }) => {
-    const user = newUser();
+  test('upload and remove a profile picture', async ({ page, request }) => {
+    const user = await createStaffViaApi(request);
     await openProfile(page, user);
 
     await page.getByLabel('Choose profile picture').setInputFiles({
@@ -68,8 +69,8 @@ test.describe('profile', () => {
     await expect(headerAvatar).toHaveCount(0);
   });
 
-  test('change email, then sign in with the new email', async ({ page }) => {
-    const user = newUser();
+  test('change email, then sign in with the new email', async ({ page, request }) => {
+    const user = await createStaffViaApi(request);
     await openProfile(page, user);
     const newEmail = `changed-${user.email}`;
 
@@ -84,8 +85,8 @@ test.describe('profile', () => {
     await expect(page.getByRole('heading', { name: `Welcome, ${user.name}` })).toBeVisible();
   });
 
-  test('dark mode choice survives a reload', async ({ page }) => {
-    const user = newUser();
+  test('dark mode choice survives a reload', async ({ page, request }) => {
+    const user = await createStaffViaApi(request);
     await openProfile(page, user);
 
     await page.getByText('Dark', { exact: true }).click();

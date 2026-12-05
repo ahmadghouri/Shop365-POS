@@ -18,7 +18,9 @@
     "lint": "eslint .",
     "test": "jest",
     "test:coverage": "jest --coverage",
-    "seed": "node --env-file-if-exists=.env scripts/seed.js"
+    "seed": "node --env-file-if-exists=.env scripts/seed.js",
+    "seed:demo": "node --env-file-if-exists=.env scripts/seed-demo.js",
+    "migrate:roles": "node --env-file-if-exists=.env scripts/migrate-roles.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

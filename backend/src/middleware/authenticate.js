@@ -1,5 +1,6 @@
 const { unauthorized, forbidden } = require('../lib/errors');
 const { verifyAccessToken } = require('../lib/tokens');
+const { checkPermission } = require('../models/User');
 const sessionService = require('../services/session.service');
 
 function readBearerToken(req) {
@@ -51,4 +52,14 @@ function requireRole(...roles) {
   };
 }
 
-module.exports = { authenticate, requireRole };
+/** Use after `authenticate` and any role guard. Applies a manager's switches on every request. */
+function requirePermission(key) {
+  return async (req, res, next) => {
+    if (!(await checkPermission(req.auth, key))) {
+      throw forbidden('PERMISSION_DENIED', 'The owner has turned this off for your account.');
+    }
+    next();
+  };
+}
+
+module.exports = { authenticate, requireRole, requirePermission };

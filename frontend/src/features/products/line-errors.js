@@ -1,0 +1,33 @@
+import { formatQuantity } from '@/lib/format';
+
+/** The product of an error detail, named from the lines, with its stock when it is short. */
+function describeProduct({ productId, productName, available, location }, lines) {
+  const line = lines.find((item) => item.productId === productId);
+  const name = line?.productName ?? productName ?? 'an item';
+  return available === undefined || !line
+    ? name
+    : `${name} (only ${formatQuantity(available, line.unitType)} in the ${location})`;
+}
+
+/**
+ * An API error about product lines as a message that names the products to change.
+ * `lines` are in the order they were sent, so `items.N.*` validation fields point at them.
+ */
+export function lineErrorMessage(error, lines) {
+  const details = Array.isArray(error.details) ? error.details : [];
+  if (error.code === 'VALIDATION_ERROR' && details.length > 0) {
+    return details
+      .map(({ field, message }) => {
+        const [root, index] = field.split('.');
+        const line = root === 'items' ? lines[index] : undefined;
+        return line ? `${line.productName}: ${message}.` : `${message}.`;
+      })
+      .join(' ');
+  }
+  const products = details.filter((detail) => detail.productId);
+  if (products.length === 0) {
+    return error.message;
+  }
+  const names = products.map((detail) => describeProduct(detail, lines));
+  return `${error.message}: ${names.join(', ')}.`;
+}

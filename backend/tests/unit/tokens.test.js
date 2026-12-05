@@ -8,13 +8,13 @@ const {
 const { escapeHtml } = require('../../src/emails/passwordReset');
 
 describe('access tokens', () => {
-  const claims = { userId: 'user-1', role: 'user', sessionId: 'session-1' };
+  const claims = { userId: 'user-1', role: 'cashier', sessionId: 'session-1' };
 
   it('signs and verifies a token with subject, role, and session id', () => {
     const payload = verifyAccessToken(signAccessToken(claims));
 
     expect(payload.sub).toBe('user-1');
-    expect(payload.role).toBe('user');
+    expect(payload.role).toBe('cashier');
     expect(payload.sid).toBe('session-1');
   });
 

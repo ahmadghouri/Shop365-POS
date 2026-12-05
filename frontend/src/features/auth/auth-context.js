@@ -3,7 +3,7 @@ import { createContext, useContext } from 'react';
 export const AuthContext = createContext(null);
 
 /**
- * Returns `{ status, user, login, register, logout, logoutAll, updateUser }`.
+ * Returns `{ status, user, login, logout, logoutAll, updateUser }`.
  * `status` is "loading", "authenticated", or "unauthenticated".
  */
 export function useAuth() {

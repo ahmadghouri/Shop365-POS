@@ -12,8 +12,9 @@ import {
 import { buttonVariants } from '@/components/ui/button';
 
 /**
- * Wraps a trigger button and asks for confirmation before `onConfirm` runs.
- * `children` must be a single button element.
+ * Asks for confirmation before `onConfirm` runs. Either wraps a trigger
+ * (`children`, a single button element) or is controlled with `open` and
+ * `onOpenChange`, for example when opened from a menu item.
  */
 export function ConfirmDialog({
   title,
@@ -22,11 +23,13 @@ export function ConfirmDialog({
   cancelLabel = 'Cancel',
   destructive = false,
   onConfirm,
+  open,
+  onOpenChange,
   children,
 }) {
   return (
-    <AlertDialog>
-      <AlertDialogTrigger asChild>{children}</AlertDialogTrigger>
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      {children && <AlertDialogTrigger asChild>{children}</AlertDialogTrigger>}
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>

@@ -4,40 +4,41 @@ import { useAuth } from './auth-context';
 
 /** Renders child routes only for signed-in users. */
 export function ProtectedRoute() {
-  const { status } = useAuth();
+  const { status, loggedOut } = useAuth();
   const location = useLocation();
 
   if (status === 'loading') {
     return <FullPageLoader />;
   }
   if (status === 'unauthenticated') {
-    return <Navigate to="/login" replace state={{ from: location }} />;
+    return <Navigate to="/login" replace state={loggedOut ? undefined : { from: location }} />;
   }
   return <Outlet />;
 }
 
 /**
- * Use inside `ProtectedRoute`. Renders child routes only for the given role.
+ * Use inside `ProtectedRoute`. Renders child routes only for the given roles.
  * This only hides UI; the backend enforces the role on every request.
  */
-export function RoleRoute({ role }) {
+export function RoleRoute({ roles }) {
   const { user } = useAuth();
 
-  if (user?.role !== role) {
+  if (!roles.includes(user?.role)) {
     return <Navigate to="/" replace />;
   }
   return <Outlet />;
 }
 
-/** Renders child routes only for signed-out users (login, register, ...). */
+/** Renders child routes only for signed-out users; after sign in it returns to the page that asked for it. */
 export function PublicOnlyRoute() {
   const { status } = useAuth();
+  const location = useLocation();
 
   if (status === 'loading') {
     return <FullPageLoader />;
   }
   if (status === 'authenticated') {
-    return <Navigate to="/" replace />;
+    return <Navigate to={location.state?.from?.pathname ?? '/'} replace />;
   }
   return <Outlet />;
 }

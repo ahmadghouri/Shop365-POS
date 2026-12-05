@@ -1,10 +1,12 @@
 import '@testing-library/jest-dom';
-import { resetProvidersCache } from '@/features/auth/google';
+import { configure } from '@testing-library/react';
 import { setAccessToken } from '@/lib/api-client';
+
+// Each test renders the whole app, which is slow on a busy machine or with coverage on.
+configure({ asyncUtilTimeout: 3000 });
 
 afterEach(() => {
   setAccessToken(null);
-  resetProvidersCache();
   jest.restoreAllMocks();
   delete globalThis.fetch;
 });

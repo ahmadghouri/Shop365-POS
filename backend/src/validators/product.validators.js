@@ -1,0 +1,124 @@
+const { z } = require('zod');
+const { UNIT_TYPES, MAX_UNITS } = require('../models/Product');
+const { LOCATIONS } = require('../models/Stock');
+const { objectId, paginationQuery } = require('./common.validators');
+
+const MAX_PRICE = 10_000_000;
+const MAX_QUANTITY = 1_000_000;
+const BARCODE_PATTERN = /^[A-Za-z0-9-]{4,32}$/;
+
+const text = (label, max) =>
+  z
+    .string({ error: `${label} is required` })
+    .trim()
+    .min(1, `${label} is required`)
+    .max(max, `${label} must be at most ${max} characters`);
+
+const money = (label) =>
+  z
+    .int(`${label} must be in whole paisa`)
+    .min(0, `${label} cannot be negative`)
+    .max(MAX_PRICE, `${label} is too large`);
+
+const threshold = z
+  .int('Threshold must be a whole number')
+  .min(0, 'Threshold cannot be negative')
+  .max(MAX_QUANTITY, 'Threshold is too large');
+
+const isActive = z.boolean({ error: 'isActive must be true or false' });
+const shopOnly = z.boolean({ error: 'shopOnly must be true or false' });
+
+const unitFields = {
+  label: text('Label', 40),
+  quantity: z
+    .int('Quantity must be a whole number')
+    .min(1, 'Quantity must be at least 1')
+    .max(MAX_QUANTITY, 'Quantity is too large'),
+  barcode: z
+    .string({ error: 'Barcode must be text' })
+    .trim()
+    .regex(BARCODE_PATTERN, 'Barcode must be 4 to 32 letters, digits or dashes')
+    .nullable()
+    .default(null),
+  // null: the price follows the sale price.
+  priceOverride: money('Price').nullable().default(null),
+};
+
+/** Flags every unit whose `key` repeats an earlier unit's value, ignoring letter case. */
+const uniqueAcrossUnits = (key, message) => (units, ctx) => {
+  const seen = new Set();
+  units.forEach((unit, index) => {
+    if (unit[key] === undefined) {
+      return;
+    }
+    const value = unit[key].toLowerCase();
+    if (seen.has(value)) {
+      ctx.addIssue({ code: 'custom', message, path: [index, key] });
+    }
+    seen.add(value);
+  });
+};
+
+const unitList = (unit) =>
+  z
+    .array(unit, { error: 'Units must be a list' })
+    .max(MAX_UNITS, `A product can have at most ${MAX_UNITS} units`)
+    .superRefine(uniqueAcrossUnits('label', 'Each unit needs a different label'));
+
+const newUnits = unitList(z.object(unitFields).strict());
+
+// `id` keeps an existing unit (sales and labels refer to it); units without one are new.
+const editedUnits = unitList(
+  z.object({ id: objectId('unit id').optional(), ...unitFields }).strict(),
+).superRefine(uniqueAcrossUnits('id', 'A unit can be listed only once'));
+
+const lowStockThreshold = z
+  .object(Object.fromEntries(LOCATIONS.map((location) => [location, threshold.optional()])))
+  .strict();
+
+const editableFields = {
+  name: text('Name', 120),
+  sku: text('SKU', 40).nullable(),
+  categoryId: objectId('category id'),
+  shopOnly,
+  salePrice: money('Sale price'),
+  avgCost: money('Average cost'),
+  lowStockThreshold,
+  isActive,
+};
+
+const listProductsQuery = paginationQuery
+  .extend({
+    search: z.string().trim().max(100).optional(),
+    categoryId: objectId('category id').optional(),
+    unitType: z.enum(UNIT_TYPES).optional(),
+    status: z.enum(['active', 'inactive', 'all']).default('active'),
+    lowStock: z.enum(LOCATIONS).optional(),
+  })
+  .strict();
+
+const productIdParams = z.object({ productId: objectId('product id') });
+
+const createProductBody = z
+  .object({
+    ...editableFields,
+    sku: editableFields.sku.optional(),
+    unitType: z.enum(UNIT_TYPES, { error: `Unit type must be one of: ${UNIT_TYPES.join(', ')}` }),
+    shopOnly: shopOnly.optional(),
+    units: newUnits.default([]),
+    avgCost: editableFields.avgCost.optional(),
+    lowStockThreshold: lowStockThreshold.optional(),
+    isActive: isActive.optional(),
+  })
+  .strict();
+
+// `unitType` is not accepted: it is fixed when the product is created.
+const updateProductBody = z
+  .object({ ...editableFields, units: editedUnits })
+  .partial()
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: 'Provide at least one field to change',
+  });
+
+module.exports = { listProductsQuery, productIdParams, createProductBody, updateProductBody };

@@ -11,9 +11,9 @@ function requestContext(req) {
   return { userAgent: req.get('user-agent') ?? '', ip: req.ip ?? '' };
 }
 
-function sendAuthResult(res, statusCode, result) {
+function sendAuthResult(res, result) {
   setRefreshCookie(res, result.refreshToken, result.refreshTokenExpiresAt);
-  res.status(statusCode).json({
+  res.json({
     data: {
       user: result.user,
       accessToken: result.accessToken,
@@ -22,20 +22,15 @@ function sendAuthResult(res, statusCode, result) {
   });
 }
 
-async function register(req, res) {
-  const result = await authService.register(req.validated.body, requestContext(req));
-  sendAuthResult(res, 201, result);
-}
-
 async function login(req, res) {
   const result = await authService.login(req.validated.body, requestContext(req));
-  sendAuthResult(res, 200, result);
+  sendAuthResult(res, result);
 }
 
 async function refresh(req, res) {
   try {
     const result = await authService.refresh(readRefreshCookie(req), requestContext(req));
-    sendAuthResult(res, 200, result);
+    sendAuthResult(res, result);
   } catch (error) {
     // A conflict means another request already rotated the cookie; keep it.
     if (error.code !== 'REFRESH_CONFLICT') {
@@ -91,7 +86,6 @@ async function revokeSession(req, res) {
 }
 
 module.exports = {
-  register,
   login,
   refresh,
   logout,

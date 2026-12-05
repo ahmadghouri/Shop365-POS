@@ -1,7 +1,7 @@
 const bcrypt = require('bcryptjs');
 const { config } = require('../config/env');
 const { logger } = require('../lib/logger');
-const { unauthorized, conflict, badRequest } = require('../lib/errors');
+const { unauthorized, forbidden, badRequest } = require('../lib/errors');
 const { signAccessToken, generateOpaqueToken, hashToken } = require('../lib/tokens');
 const { User, toPublicUser } = require('../models/User');
 const { PasswordResetToken } = require('../models/PasswordResetToken');
@@ -9,7 +9,8 @@ const sessionService = require('./session.service');
 const { sendEmail } = require('./email.service');
 const { passwordResetEmail } = require('../emails/passwordReset');
 
-const DUPLICATE_KEY_ERROR = 11000;
+const ACCOUNT_DISABLED_MESSAGE =
+  'Your account has been deactivated. Please contact an administrator.';
 
 let dummyHashPromise;
 
@@ -40,30 +41,17 @@ async function issueAuthResult(user, context) {
   };
 }
 
-async function register({ name, email, password }, context) {
-  const passwordHash = await hashPassword(password);
-
-  let user;
-  try {
-    user = await User.create({ name, email, passwordHash });
-  } catch (error) {
-    if (error.code === DUPLICATE_KEY_ERROR) {
-      throw conflict('EMAIL_TAKEN', 'An account with this email already exists');
-    }
-    throw error;
-  }
-
-  return issueAuthResult(user, context);
-}
-
 async function login({ email, password }, context) {
   const user = await User.findOne({ email }).select('+passwordHash');
-  // Google-only accounts have no password; compare against the dummy hash so they fail the same way.
   const hashToCompare = user?.passwordHash ?? (await getDummyHash());
   const passwordMatches = await bcrypt.compare(password, hashToCompare);
 
   if (!user || !passwordMatches) {
     throw unauthorized('INVALID_CREDENTIALS', 'Invalid email or password');
+  }
+  // Checked only after the password, so this does not reveal which emails exist.
+  if (!user.isActive) {
+    throw forbidden('ACCOUNT_DISABLED', ACCOUNT_DISABLED_MESSAGE);
   }
 
   return issueAuthResult(user, context);
@@ -83,6 +71,10 @@ async function refresh(refreshToken, context) {
   if (!user) {
     await sessionService.revokeSessionById(session._id, 'user_missing');
     throw unauthorized('INVALID_REFRESH_TOKEN', 'Your session has expired. Please sign in again.');
+  }
+  if (!user.isActive) {
+    await sessionService.revokeSessionById(session._id, 'user_disabled');
+    throw unauthorized('ACCOUNT_DISABLED', ACCOUNT_DISABLED_MESSAGE);
   }
 
   return {
@@ -110,7 +102,7 @@ async function getUserById(userId) {
 
 /**
  * Always resolves the same way whether or not the email exists, so callers
- * cannot use this endpoint to discover registered emails.
+ * cannot use this endpoint to find out which emails have accounts.
  */
 async function requestPasswordReset(email) {
   const user = await User.findOne({ email });
@@ -170,8 +162,7 @@ async function resetPassword({ token, password }) {
 }
 
 module.exports = {
-  issueAuthResult,
-  register,
+  hashPassword,
   login,
   refresh,
   logout,

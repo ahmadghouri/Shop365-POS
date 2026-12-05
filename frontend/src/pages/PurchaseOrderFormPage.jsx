@@ -1,0 +1,154 @@
+import { useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
+import { DatePicker } from '@/components/form/DatePicker';
+import { FormAlert } from '@/components/form/FormAlert';
+import { FormField } from '@/components/form/FormField';
+import { SubmitButton } from '@/components/form/SubmitButton';
+import { PageHeader } from '@/components/PageHeader';
+import { QueryState } from '@/components/QueryState';
+import { linesError, linesTotal } from '@/features/products/form-rows';
+import { lineErrorMessage } from '@/features/products/line-errors';
+import { LineItemsEditor } from '@/features/products/LineItemsEditor';
+import {
+  useCreatePurchaseOrder,
+  usePurchaseOrder,
+  useUpdatePurchaseOrder,
+} from '@/features/purchase-orders/use-purchase-orders';
+import { useSettings } from '@/features/settings/use-settings';
+import { SupplierSelect } from '@/features/suppliers/SupplierSelect';
+import { formatMoney } from '@/lib/format';
+
+// Order lines keep the editor's shape, so a draft opens with its lines as they were saved.
+function toLines(order) {
+  return (order?.items ?? []).map(({ productId, productName, unitType, quantity, unitCost }) => ({
+    productId,
+    productName,
+    unitType,
+    quantity,
+    unitCost,
+  }));
+}
+
+function PurchaseOrderForm({ order }) {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  // Direct stock-in: the order is created and its receive dialog opens at once.
+  const direct = !order && searchParams.get('direct') === '1';
+  const { data: settings } = useSettings();
+  const createOrder = useCreatePurchaseOrder();
+  const updateOrder = useUpdatePurchaseOrder();
+  const mutation = order ? updateOrder : createOrder;
+  const [supplierId, setSupplierId] = useState(order?.supplier.id ?? '');
+  const [expectedDate, setExpectedDate] = useState(order?.expectedDate?.slice(0, 10) ?? '');
+  const [notes, setNotes] = useState(order?.notes ?? '');
+  const [lines, setLines] = useState(() => toLines(order));
+  const [message, setMessage] = useState(null);
+  const total = linesTotal(lines);
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    const problem = supplierId ? linesError(lines, { withCost: true }) : 'Choose a supplier.';
+    if (problem) {
+      setMessage(problem);
+      return;
+    }
+    setMessage(null);
+
+    const fields = {
+      items: lines.map(({ productId, quantity, unitCost }) => ({ productId, quantity, unitCost })),
+      notes: notes.trim(),
+    };
+    try {
+      if (order) {
+        await updateOrder.mutateAsync({
+          purchaseOrderId: order.id,
+          ...fields,
+          // Sent only when changed, so a draft whose supplier was deactivated still saves.
+          ...(supplierId !== order.supplier.id ? { supplierId } : {}),
+          expectedDate: expectedDate || null,
+        });
+        navigate(`/purchase-orders/${order.id}`);
+      } else {
+        const { purchaseOrder } = await createOrder.mutateAsync({
+          supplierId,
+          ...fields,
+          ...(expectedDate ? { expectedDate } : {}),
+        });
+        navigate(`/purchase-orders/${purchaseOrder.id}${direct ? '?receive=1' : ''}`);
+      }
+    } catch (error) {
+      setMessage(lineErrorMessage(error, lines));
+    }
+  }
+
+  return (
+    <form className="grid gap-6" onSubmit={handleSubmit} noValidate>
+      <PageHeader
+        title={order ? `Edit ${order.poNumber}` : direct ? 'Direct stock-in' : 'New purchase order'}
+        description={
+          direct
+            ? 'List what arrived. The next step receives it into stock.'
+            : 'The order is saved as a draft. Mark it as ordered when you send it to the supplier.'
+        }
+      />
+      <FormAlert message={message} />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <FormField label="Supplier">
+          <SupplierSelect className="w-full" value={supplierId} onChange={setSupplierId} />
+        </FormField>
+        {!direct && (
+          <FormField label="Expected date (optional)">
+            <DatePicker value={expectedDate} onChange={setExpectedDate} />
+          </FormField>
+        )}
+      </div>
+      <LineItemsEditor
+        lines={lines}
+        onChange={setLines}
+        withCost
+        currencyLabel={settings?.currencyLabel}
+      />
+      <p className="text-right text-lg font-semibold tabular-nums">
+        Total: {formatMoney(total, settings?.currencyLabel)}
+      </p>
+      <FormField label="Notes (optional)">
+        <Textarea
+          maxLength={1000}
+          value={notes}
+          onChange={(event) => setNotes(event.target.value)}
+        />
+      </FormField>
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button type="button" variant="outline" asChild>
+          <Link to={order ? `/purchase-orders/${order.id}` : '/purchase-orders'}>Cancel</Link>
+        </Button>
+        <SubmitButton pending={mutation.isPending} pendingLabel="Saving..." className="w-auto">
+          {order ? 'Save changes' : direct ? 'Continue to receive' : 'Save draft'}
+        </SubmitButton>
+      </div>
+    </form>
+  );
+}
+
+/** New purchase order, direct stock-in (`?direct=1`), or editing a draft (`:purchaseOrderId/edit`). */
+export function PurchaseOrderFormPage() {
+  const { purchaseOrderId } = useParams();
+  const orderQuery = usePurchaseOrder(purchaseOrderId);
+
+  if (!purchaseOrderId) {
+    return <PurchaseOrderForm />;
+  }
+  return (
+    <QueryState query={orderQuery}>
+      {(order) =>
+        order.status === 'draft' ? (
+          <PurchaseOrderForm order={order} />
+        ) : (
+          <FormAlert message={`${order.poNumber} is ${order.status}; only drafts can be edited.`} />
+        )
+      }
+    </QueryState>
+  );
+}

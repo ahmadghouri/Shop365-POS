@@ -10,6 +10,8 @@ const REVOKE_REASONS = Object.freeze([
   'role_changed',
   'admin_revoked',
   'password_changed',
+  'user_disabled',
+  'password_set_by_admin',
 ]);
 
 /**

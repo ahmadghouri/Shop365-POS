@@ -1,22 +1,22 @@
 import { Link } from 'react-router';
-import { Fingerprint, KeyRound, MonitorSmartphone } from 'lucide-react';
+import { ScanBarcode, Truck, Warehouse } from 'lucide-react';
 import illustrationUrl from '@/assets/auth-illustration.svg';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Logo } from './Logo';
 import { ThemeToggle } from './ThemeToggle';
 
 const HIGHLIGHTS = [
-  { icon: Fingerprint, text: 'Short-lived access tokens kept in memory' },
-  { icon: KeyRound, text: 'Rotating refresh tokens in httpOnly cookies' },
-  { icon: MonitorSmartphone, text: 'See and sign out of every device' },
+  { icon: ScanBarcode, text: 'Scan barcodes and sell by weight or by piece' },
+  { icon: Warehouse, text: 'Warehouse and shop stock, with expiry dates' },
+  { icon: Truck, text: 'Purchase orders received into stock in one click' },
 ];
 
-/** Split layout used by login, register, and password pages. */
+/** Split layout used by the sign-in and password pages. */
 export function AuthLayout({ title, description, children, footer }) {
   return (
     <div className="grid min-h-svh lg:grid-cols-2">
       <aside className="relative hidden flex-col justify-between bg-muted p-10 lg:flex">
-        <Link to="/" aria-label="Starter Kit home">
+        <Link to="/" aria-label="Grocery POS home">
           <Logo />
         </Link>
         <img
@@ -39,7 +39,7 @@ export function AuthLayout({ title, description, children, footer }) {
 
       <main className="flex flex-col p-6 md:p-10">
         <div className="flex items-center justify-between lg:justify-end">
-          <Link to="/" className="lg:hidden" aria-label="Starter Kit home">
+          <Link to="/" className="lg:hidden" aria-label="Grocery POS home">
             <Logo />
           </Link>
           <ThemeToggle />

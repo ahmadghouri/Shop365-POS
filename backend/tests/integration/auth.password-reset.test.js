@@ -3,7 +3,7 @@ const { createApp } = require('../../src/app');
 const { outbox } = require('../../src/services/email.service');
 const { PasswordResetToken } = require('../../src/models/PasswordResetToken');
 const { useTestDatabase } = require('../helpers/db');
-const { VALID_USER, registerUser } = require('../helpers/auth');
+const { VALID_USER, createUserAndLogin } = require('../helpers/auth');
 
 useTestDatabase();
 
@@ -24,7 +24,7 @@ async function requestReset(email = VALID_USER.email) {
 
 describe('POST /api/auth/forgot-password', () => {
   it('sends a reset email with a link to the frontend', async () => {
-    await registerUser(app);
+    await createUserAndLogin(app);
     const response = await requestReset();
 
     expect(response.body.data.message).toMatch(/if an account exists/i);
@@ -41,7 +41,7 @@ describe('POST /api/auth/forgot-password', () => {
   });
 
   it('stores only a hash of the reset token', async () => {
-    await registerUser(app);
+    await createUserAndLogin(app);
     await requestReset();
     const token = extractResetToken(outbox[0]);
     const stored = await PasswordResetToken.findOne();
@@ -51,7 +51,7 @@ describe('POST /api/auth/forgot-password', () => {
   });
 
   it('keeps only the newest reset token', async () => {
-    await registerUser(app);
+    await createUserAndLogin(app);
     await requestReset();
     await requestReset();
 
@@ -61,7 +61,7 @@ describe('POST /api/auth/forgot-password', () => {
 
 describe('POST /api/auth/reset-password', () => {
   it('updates the password, signs out all sessions, and is single use', async () => {
-    const { refreshCookie } = await registerUser(app);
+    const { refreshCookie } = await createUserAndLogin(app);
     await requestReset();
     const token = extractResetToken(outbox[0]);
     const newPassword = 'NewPassword456';
@@ -93,7 +93,7 @@ describe('POST /api/auth/reset-password', () => {
   });
 
   it('rejects an expired token', async () => {
-    await registerUser(app);
+    await createUserAndLogin(app);
     await requestReset();
     const token = extractResetToken(outbox[0]);
     await PasswordResetToken.updateMany({}, { $set: { expiresAt: new Date(Date.now() - 1000) } });

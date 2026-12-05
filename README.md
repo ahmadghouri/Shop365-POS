@@ -7,13 +7,21 @@ Created by **Muhammad Ahmad**. Released under the [MIT License](LICENSE).
 | Area | Stack |
 |---|---|
 | Backend | Node.js, Express 5, MongoDB (Mongoose 8), Zod, Pino, Helmet |
-| Frontend | React 19, Vite 7, React Router 7, Tailwind CSS 4, shadcn/ui components, Lucide icons |
+| Frontend | React 19, Vite 7, React Router 7, TanStack Query 5, Tailwind CSS 4, shadcn/ui components, Lucide icons |
 | Tests | Jest + Supertest (API), Jest + Testing Library (UI), Playwright (E2E) |
 | CI | GitHub Actions: lint, unit/integration tests, build, E2E, dependency audit |
 
 ## Features
 
-- Register, login, logout, and "sign out everywhere"
+- Grocery POS: products sold by weight, volume or piece, with sale units (250 g, 1 kg,
+  "Box of 8", promo barcodes), generated barcodes and printed labels
+- Two stock locations (warehouse and shop), a stock ledger, transfers, adjustments,
+  and expiry tracking
+- Suppliers, purchase orders with one-click receiving, supplier balances and payments
+- Cash till with barcode scanning, custom weights, a capped cashier discount,
+  receipts, voids, returns and reports
+- Staff accounts with roles (super_admin, manager, cashier), created by the super_admin (no public sign-up)
+- Login, logout, and "sign out everywhere"
 - Short-lived JWT access token (memory only) + rotating refresh token (httpOnly cookie)
 - Refresh token reuse detection and per-device session list with remote sign out
 - Forgot password / reset password (single-use, hashed, expiring tokens)
@@ -53,36 +61,54 @@ cp frontend/.env.example frontend/.env
 
 # 3. Start MongoDB + API + web app together
 pnpm dev
-#   MongoDB  127.0.0.1:27017 (data in .mongo-data/, skipped if already running)
+#   MongoDB  127.0.0.1:27017, replica set rs0 (data in .mongo-data/, skipped if already running)
 #   API      http://localhost:5050
 #   Web app  http://localhost:5173
 ```
 
-Seed users (run while MongoDB is up, for example in a second terminal):
+Seed staff accounts (run while MongoDB is up, for example in a second terminal):
 
 ```bash
 pnpm seed
-# admin@example.com / Admin12345  (role: admin)
-# user@example.com  / User12345   (role: user)
+# admin@example.com   / Admin12345    (role: super_admin)
+# manager@example.com / Manager12345  (role: manager)
+# cashier@example.com / Cashier12345  (role: cashier)
+```
+
+Add sample shop data (development only, runs once):
+
+```bash
+pnpm --filter backend seed:demo
 ```
 
 These defaults work only outside production. Override them with the
-`SEED_*` variables in `backend/.env`.
+`SEED_*` variables in `backend/.env`. In production only the `SEED_ADMIN_*`
+values are required; the manager and cashier are seeded only when their
+values are set.
 
-### Google sign-in (optional)
+There is no public sign-up: the super_admin creates the other staff accounts.
+A database from before staff roles existed (roles `admin` and `user`) needs a
+one-time migration. `pnpm --filter backend migrate:roles` shows what would
+change, and adding `--apply` changes it (see
+[docs/AUTH.md](docs/AUTH.md#staff-accounts-and-roles)).
 
-The "Continue with Google" button appears only when Google is configured in
-`backend/.env`:
+### MongoDB
 
-1. In [Google Cloud Console](https://console.cloud.google.com/apis/credentials),
-   create an **OAuth client ID** of type **Web application**.
-2. Add the authorized redirect URI
-   `http://localhost:5173/api/auth/google/callback` (in production:
-   `https://<your-app>/api/auth/google/callback`).
-3. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `backend/.env` and
-   restart the backend.
+MongoDB must run as a replica set, so the API can use multi-document
+transactions. The API refuses to start against a standalone server.
 
-Leave both empty to turn Google sign-in off. Details: [docs/AUTH.md](docs/AUTH.md#google-sign-in-optional).
+- `pnpm dev` starts a single-node replica set `rs0` and initiates it on the
+  first start. An existing `.mongo-data/` folder keeps its data.
+- Tests and E2E start their own in-memory replica set.
+- MongoDB Atlas is already a replica set.
+- **Existing setup:** add `?replicaSet=rs0` to `MONGODB_URI` in your own
+  `backend/.env`, for example
+  `MONGODB_URI=mongodb://127.0.0.1:27017/starter-kit?replicaSet=rs0`.
+- **Your own MongoDB** (for example a Windows service on port 27017):
+  `pnpm dev` does not start a second one, so that server must be a replica
+  set. Add `replication: { replSetName: rs0 }` to its config file
+  (`mongod.cfg`), restart it, and run once in `mongosh`:
+  `rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: '127.0.0.1:27017' }] })`.
 
 ### Logs
 
@@ -99,13 +125,14 @@ In development the same entries are also written as JSON to
 never logged. Configure with `LOG_LEVEL`, `LOG_FORMAT`, and `LOG_DIR`
 (see `backend/.env.example`).
 
-Every user has a **Profile** page (click your name or picture in the header,
-`/profile`): profile picture, name, email, password, and light, dark, or
-system theme.
+Every user has a **Profile** page (in the sidebar, `/profile`): profile
+picture, name, email, password, and light, dark, or system theme.
 
-Sign in as the admin and open **Admin** in the header (`/admin`) for the
-admin dashboard: user and session stats, user search, role changes, and
-signing a user out everywhere. See [docs/AUTH.md](docs/AUTH.md#admin-endpoints).
+Sign in as the super_admin and open **Staff** in the sidebar (`/staff`) to
+manage staff: create accounts, edit names, change roles, set a new password,
+deactivate or reactivate an account, and sign someone out everywhere, with
+staff and session stats, search, and role and status filters. See
+[docs/AUTH.md](docs/AUTH.md#staff-endpoints).
 
 In development, password reset emails are printed to the API log
 (`EMAIL_TRANSPORT=console`). Configure SMTP for real delivery.
@@ -116,7 +143,8 @@ In development, password reset emails are printed to the API log
 |---|---|
 | `pnpm dev` | Start MongoDB, API, and web app (Ctrl+C stops all) |
 | `pnpm dev:backend` / `pnpm dev:frontend` | Start only one part |
-| `pnpm seed` | Create an admin and a normal user (skips existing users; MongoDB must be running) |
+| `pnpm seed` | Create a super_admin, a manager, and a cashier (skips existing users; MongoDB must be running) |
+| `pnpm --filter backend seed:demo` | Add sample products, suppliers, stock and sales (development only, once) |
 | `pnpm lint` | ESLint for backend and frontend |
 | `pnpm test` | Backend and frontend Jest suites |
 | `pnpm test:e2e` | Playwright E2E (starts API + web app automatically) |
@@ -127,6 +155,7 @@ package script with `pnpm --filter <backend|frontend|e2e> <script>`.
 
 ## Documentation
 
+- [docs/POS.md](docs/POS.md): products, stock, purchasing, selling and reports
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): layers, folders, conventions
 - [docs/AUTH.md](docs/AUTH.md): token, session, and password reset flows
 - [docs/DESIGN.md](docs/DESIGN.md): design tokens, components, icons, images
@@ -141,6 +170,7 @@ package script with `pnpm --filter <backend|frontend|e2e> <script>`.
   and `/api` behind a reverse proxy) so the `SameSite=Strict` refresh cookie works.
 - Set `NODE_ENV=production`, `EMAIL_TRANSPORT=smtp`, `TRUST_PROXY`, and HTTPS.
   The API refuses to start with an unsafe production configuration.
+- Use a MongoDB replica set in production too (Atlas already is one).
 - The rate limiter uses in-memory storage. Use a shared store (for example Redis)
   when running more than one API instance.
 

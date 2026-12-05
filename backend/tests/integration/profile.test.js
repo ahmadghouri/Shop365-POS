@@ -2,7 +2,7 @@ const request = require('supertest');
 const { createApp } = require('../../src/app');
 const { PasswordResetToken } = require('../../src/models/PasswordResetToken');
 const { useTestDatabase } = require('../helpers/db');
-const { VALID_USER, registerUser } = require('../helpers/auth');
+const { VALID_USER, createUserAndLogin } = require('../helpers/auth');
 
 useTestDatabase();
 
@@ -39,7 +39,7 @@ describe('profile routes require authentication', () => {
 
 describe('PATCH /api/profile', () => {
   it('updates the name', async () => {
-    const { accessToken } = await registerUser(app);
+    const { accessToken } = await createUserAndLogin(app);
 
     const response = await authed('patch', '/api/profile', accessToken)
       .send({ name: '  New Name  ' })
@@ -49,18 +49,18 @@ describe('PATCH /api/profile', () => {
   });
 
   it('rejects empty names and unknown fields such as role', async () => {
-    const { accessToken } = await registerUser(app);
+    const { accessToken } = await createUserAndLogin(app);
 
     await authed('patch', '/api/profile', accessToken).send({ name: ' ' }).expect(400);
     await authed('patch', '/api/profile', accessToken)
-      .send({ name: 'Ok', role: 'admin' })
+      .send({ name: 'Ok', role: 'super_admin' })
       .expect(400);
   });
 });
 
 describe('PATCH /api/profile/email', () => {
   it('changes the email after checking the current password', async () => {
-    const { accessToken } = await registerUser(app);
+    const { accessToken } = await createUserAndLogin(app);
 
     const response = await authed('patch', '/api/profile/email', accessToken)
       .send({ email: 'New.Email@Example.com', currentPassword: VALID_USER.password })
@@ -72,7 +72,7 @@ describe('PATCH /api/profile/email', () => {
   });
 
   it('rejects a wrong current password', async () => {
-    const { accessToken } = await registerUser(app);
+    const { accessToken } = await createUserAndLogin(app);
 
     const response = await authed('patch', '/api/profile/email', accessToken)
       .send({ email: 'other@example.com', currentPassword: 'WrongPassword1' })
@@ -85,8 +85,8 @@ describe('PATCH /api/profile/email', () => {
   });
 
   it('rejects an email that belongs to another account', async () => {
-    await registerUser(app, { email: 'taken@example.com' });
-    const { accessToken } = await registerUser(app);
+    await createUserAndLogin(app, { email: 'taken@example.com' });
+    const { accessToken } = await createUserAndLogin(app);
 
     const response = await authed('patch', '/api/profile/email', accessToken)
       .send({ email: 'taken@example.com', currentPassword: VALID_USER.password })
@@ -96,7 +96,7 @@ describe('PATCH /api/profile/email', () => {
   });
 
   it('invalidates pending password reset links', async () => {
-    const { accessToken } = await registerUser(app);
+    const { accessToken } = await createUserAndLogin(app);
     await request(app).post('/api/auth/forgot-password').send({ email: VALID_USER.email });
     expect(await PasswordResetToken.countDocuments()).toBe(1);
 
@@ -110,7 +110,7 @@ describe('PATCH /api/profile/email', () => {
 
 describe('PUT /api/profile/password', () => {
   it('changes the password and signs out other devices only', async () => {
-    const { accessToken } = await registerUser(app);
+    const { accessToken } = await createUserAndLogin(app);
     const other = await login(VALID_USER).expect(200);
 
     const response = await authed('put', '/api/profile/password', accessToken)
@@ -126,7 +126,7 @@ describe('PUT /api/profile/password', () => {
   });
 
   it('rejects a wrong current password, a weak password, and reusing the same one', async () => {
-    const { accessToken } = await registerUser(app);
+    const { accessToken } = await createUserAndLogin(app);
     const change = (body) => authed('put', '/api/profile/password', accessToken).send(body);
 
     const wrong = await change({ currentPassword: 'Nope12345', newPassword: 'BrandNew123' });
@@ -147,7 +147,7 @@ describe('PUT /api/profile/password', () => {
 
 describe('avatar', () => {
   it.each(Object.entries(IMAGES))('accepts %s images and serves them back', async (type, data) => {
-    const { accessToken, user } = await registerUser(app);
+    const { accessToken, user } = await createUserAndLogin(app);
 
     const response = await uploadAvatar(accessToken, data, `image/${type}`).expect(200);
     const { avatarVersion } = response.body.data.user;
@@ -169,7 +169,7 @@ describe('avatar', () => {
   });
 
   it('detects the real type instead of trusting the header', async () => {
-    const { accessToken, user } = await registerUser(app);
+    const { accessToken, user } = await createUserAndLogin(app);
 
     await uploadAvatar(accessToken, IMAGES.png, 'image/webp').expect(200);
 
@@ -178,7 +178,7 @@ describe('avatar', () => {
   });
 
   it('rejects non-image data, SVG, and unsupported content types', async () => {
-    const { accessToken } = await registerUser(app);
+    const { accessToken } = await createUserAndLogin(app);
 
     const fake = await uploadAvatar(accessToken, Buffer.from('<script>alert(1)</script>xx'));
     expect(fake.status).toBe(415);
@@ -189,7 +189,7 @@ describe('avatar', () => {
   });
 
   it('rejects images over the size limit', async () => {
-    const { accessToken } = await registerUser(app);
+    const { accessToken } = await createUserAndLogin(app);
     const large = Buffer.concat([IMAGES.png, Buffer.alloc(600 * 1024)]);
 
     const response = await uploadAvatar(accessToken, large, 'image/png').expect(413);
@@ -197,7 +197,7 @@ describe('avatar', () => {
   });
 
   it('removes the avatar', async () => {
-    const { accessToken, user } = await registerUser(app);
+    const { accessToken, user } = await createUserAndLogin(app);
     await uploadAvatar(accessToken, IMAGES.webp).expect(200);
 
     const response = await authed('delete', '/api/profile/avatar', accessToken).expect(200);

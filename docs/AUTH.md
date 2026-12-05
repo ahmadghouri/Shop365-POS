@@ -18,8 +18,7 @@ All responses use `{ "data": ... }` on success and
 
 | Method | Path | Auth | Notes |
 |---|---|---|---|
-| POST | `/api/auth/register` | none | `{ name, email, password }` -> 201, signs in |
-| POST | `/api/auth/login` | none | `{ email, password }` -> 200 |
+| POST | `/api/auth/login` | none | `{ email, password }` -> 200. Deactivated account: 403 `ACCOUNT_DISABLED` |
 | POST | `/api/auth/refresh` | cookie | Rotates the refresh token, returns a new access token |
 | POST | `/api/auth/logout` | cookie | Revokes the current session -> 204 |
 | POST | `/api/auth/logout-all` | bearer | Revokes every session of the user -> 204 |
@@ -30,48 +29,67 @@ All responses use `{ "data": ... }` on success and
 | POST | `/api/auth/reset-password` | none | `{ token, password }`, signs out all devices |
 | GET | `/api/health/live`, `/api/health/ready` | none | Liveness and readiness |
 
-Login, register, forgot, and reset are rate limited (`RATE_LIMIT_AUTH_MAX`
-per 15 minutes per IP).
+Login, forgot, and reset are rate limited (`RATE_LIMIT_AUTH_MAX` per 15
+minutes per IP).
 
-## Google sign-in (optional)
+## Staff accounts and roles
 
-Enabled only when both `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set
-in `backend/.env`. The web app asks `GET /api/auth/providers`
-(`{ providers: { google: true | false } }`) and shows "Continue with Google"
-only when it is enabled. With Google off, every `/api/auth/google/*` route
-returns 404.
+There is no public sign-up. A `super_admin` creates every staff account with
+a password (see [Staff endpoints](#staff-endpoints)), and staff sign in with
+email and password only.
 
-Flow (OAuth 2.0 authorization code flow with PKCE, all server side):
+| Role | Purpose |
+|---|---|
+| `super_admin` | Owner. Can do everything a manager can, plus staff accounts, roles and shop settings |
+| `manager` | Runs the shop day to day: stock, purchasing, suppliers, voids and returns |
+| `cashier` | Uses the till. Default role for new accounts |
 
-1. The browser navigates to `GET /api/auth/google`. The API stores a random
-   `state` (SHA-256 hash only) and a PKCE verifier in the `oauthstates`
-   collection for 10 minutes, sets the raw state in an httpOnly
-   `oauth_state` cookie (`SameSite=Lax`, path `/api/auth/google`), and
-   redirects to Google.
-2. Google redirects to `GET /api/auth/google/callback?code&state`. The state
-   must match the cookie and an unused, unexpired record (single use).
-3. The API exchanges the code (with the client secret and PKCE verifier) at
-   Google's token endpoint and checks the ID token's `iss`, `aud`, `exp`,
-   `sub`, and `email_verified`. The token comes straight from Google over
-   TLS, so no extra signature check is needed (OpenID Connect Core 3.1.3.7).
-4. It signs the user in (same session and refresh cookie as a password
-   login) and redirects to `APP_URL`. Failures redirect to
-   `/login?error=google_*` with a code the web app turns into a message.
+Users are never deleted, because other records reference them. A
+`super_admin` deactivates them instead (`isActive: false`):
 
-Accounts:
+- Deactivation revokes all of the user's sessions (`user_disabled`).
+- Login with the correct password returns 403 `ACCOUNT_DISABLED`. A wrong
+  password still returns the generic 401 `INVALID_CREDENTIALS`, so the check
+  does not reveal which emails exist.
+- A refresh for an inactive user revokes that session and returns 401
+  `ACCOUNT_DISABLED`.
 
-- A Google account is matched by its id (`googleId`), never by email alone.
-- New Google users get an account without a password. They can set one with
-  "Forgot password". Until then, password login, email change, and password
-  change return 400 `NO_PASSWORD_SET` or fail like a wrong password.
-- If a password account already uses the Google email, sign-in is refused
-  (`google_account_exists`). This blocks "pre-account takeover": someone who
-  registered that email earlier could otherwise share the account. The owner
-  signs in with the password and uses **Profile → Connected accounts →
-  Connect Google** (`GET /api/auth/google?intent=link`, identified by the
-  refresh cookie).
-- `DELETE /api/profile/google` disconnects Google. It requires a password so
-  users cannot lock themselves out.
+Databases created before staff roles existed must be migrated once:
+`pnpm --filter backend migrate:roles` prints what would change (dry run), and
+`pnpm --filter backend migrate:roles --apply` maps `admin` to `super_admin`
+and `user` to `cashier`, marks users without `isActive` as active, and signs
+out every user whose role changed. Running it again changes nothing.
+
+## Manager permissions
+
+A super_admin switches individual shop actions on or off per manager. Every
+switch is ON for a new manager. Viewing pages is always allowed; a switch
+only controls actions, except `reports`.
+
+| Key | Allows |
+|---|---|
+| `catalog` | Create and edit categories and products, generate barcodes |
+| `stock` | Stock adjustments, including expiry removal |
+| `transfers` | Stock transfers |
+| `suppliers` | Create and edit suppliers |
+| `supplierPayments` | Record and void supplier payments |
+| `purchaseOrders` | Create, edit, order and cancel purchase orders |
+| `receivePurchaseOrders` | Receive purchase orders |
+| `voidsAndReturns` | Void sales and record returns |
+| `sell` | Sell at the till |
+| `reports` | All reports and profit. Without it, the sales summary shows only the manager's own sales without profit, and the other reports return 403 |
+
+- Only switches that are OFF are stored (`User.deniedPermissions`), so a
+  manager without stored data, or a key added later, counts as ON.
+- A super_admin always has every permission. A cashier has only `sell`;
+  the other actions stay blocked by role.
+- Every user response includes `permissions`, a map of every key to its
+  effective value for that user's role.
+- A manager's switches are read from the database on each guarded request,
+  so a change applies on their next request without signing in again. A
+  switched-off action returns 403 `PERMISSION_DENIED` ("The owner has
+  turned this off for your account.").
+- A role change resets the switches to all ON.
 
 ## Profile endpoints
 
@@ -103,26 +121,34 @@ by design, like most apps; do not use them for private images.
 The theme (light, dark, system) is a per-browser preference stored in
 `localStorage`, not on the server.
 
-## Admin endpoints
+## Staff endpoints
 
-Every `/api/admin/*` route requires a bearer token with `role: "admin"`
-(401 without a valid session, 403 for other roles).
+Every `/api/admin/*` route requires a bearer token with
+`role: "super_admin"` (401 without a valid session, 403 for other roles).
+A user is returned as `{ id, name, email, role, isActive, permissions, avatarVersion, createdAt }`.
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/api/admin/stats` | `{ totalUsers, admins, newUsersLast7Days, activeSessions }` |
-| GET | `/api/admin/users` | Query: `page` (default 1), `limit` (1 to 100, default 20), `search` (name or email, plain text), `role`. Returns `users` (with `activeSessions`) and `pagination` |
-| PATCH | `/api/admin/users/:userId/role` | `{ role: "user" \| "admin" }`. Revokes that user's sessions |
+| GET | `/api/admin/stats` | `{ totalUsers, activeUsers, byRole: { super_admin, manager, cashier }, newUsersLast7Days, activeSessions }` |
+| GET | `/api/admin/users` | Query: `page` (default 1), `limit` (1 to 100, default 20), `search` (name or email, plain text), `role`, `status` (`active` or `inactive`). Returns `users` (with `activeSessions`) and `pagination` |
+| POST | `/api/admin/users` | `{ name, email, password, role }` -> 201 `{ user }`. 409 `EMAIL_TAKEN` if used |
+| PATCH | `/api/admin/users/:userId` | `{ name?, isActive? }` (at least one) -> `{ user }`. Deactivating revokes the user's sessions. 400 `CANNOT_DEACTIVATE_SELF` for your own account |
+| PUT | `/api/admin/users/:userId/password` | `{ password }` -> 204. Revokes the user's sessions (`password_set_by_admin`) |
+| PATCH | `/api/admin/users/:userId/role` | `{ role: "super_admin" \| "manager" \| "cashier" }`. Revokes that user's sessions and resets their permissions to all ON |
+| PUT | `/api/admin/users/:userId/permissions` | `{ permissions: { <every key>: boolean } }` -> `{ user }`. Managers only, otherwise 409 `NOT_A_MANAGER`. Keeps the user's sessions. See [Manager permissions](#manager-permissions) |
 | DELETE | `/api/admin/users/:userId/sessions` | Signs the user out on every device -> 204 |
+
+Unknown users return 404 `USER_NOT_FOUND`.
 
 The role is part of the access token, so a role change revokes the user's
 sessions (`revokedReason: "role_changed"`). The new role applies the next
-time they sign in, and a demoted admin loses access immediately. Admins
-cannot change their own role or revoke their own sessions through these
-endpoints, which also prevents locking out the last admin.
+time they sign in, and a demoted super_admin loses access immediately. A
+super_admin cannot change their own role, deactivate themselves, or revoke
+their own sessions through these endpoints, which also prevents locking out
+the last super_admin.
 
-The web app shows the admin dashboard at `/admin` only to admins. That check
-is for UX; the API enforces the role on every request.
+The web app shows the admin dashboard at `/admin` only to super_admins. That
+check is for UX; the API enforces the role on every request.
 
 ## Sessions
 
@@ -170,7 +196,6 @@ Reuse detection: if a request presents a token that matches `previousTokenHash`:
 
 ## Not included yet
 
-- Email verification on sign up
 - Change password while signed in
 - Multi-factor authentication
 - Account lockout per account (rate limiting is per IP)

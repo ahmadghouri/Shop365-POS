@@ -1,0 +1,154 @@
+import { Link, useNavigate } from 'react-router';
+import { toast } from 'sonner';
+import { Input } from '@/components/ui/input';
+import { DataTable } from '@/components/data-table/DataTable';
+import { FilterSelect } from '@/components/data-table/FilterSelect';
+import { PageHeader } from '@/components/PageHeader';
+import { StatusBadge } from '@/components/StatusBadge';
+import { useAuth } from '@/features/auth/auth-context';
+import { DateRangeFilter } from '@/features/reports/DateRangeFilter';
+import { useDateRangeParams } from '@/features/reports/use-date-range-params';
+import { useFindSaleByInvoice, useSales } from '@/features/sales/use-sales';
+import { useSettings } from '@/features/settings/use-settings';
+import { formatDateTime, formatMoney } from '@/lib/format';
+
+const STATUS_OPTIONS = [
+  { value: '', label: 'All statuses' },
+  { value: 'completed', label: 'Completed' },
+  { value: 'voided', label: 'Voided' },
+];
+
+/** A scanned or typed receipt number ("INV-000012", "inv-12" or "12") as an invoice number. */
+function toInvoiceNo(text) {
+  const match = /^(?:INV-?)?(\d{1,9})$/i.exec(text.trim());
+  return match ? `INV-${match[1].padStart(6, '0')}` : null;
+}
+
+/** Sales by day (today by default). Cashiers see only their own sales. */
+export function SalesPage() {
+  const { user } = useAuth();
+  const { data: settings } = useSettings();
+  const { page, filters, searchInput, setSearchInput, setPage, setFilters } = useDateRangeParams({
+    status: '',
+  });
+  // An invoice search covers every day, so an older sale can still be found for a return.
+  const searching = filters.search !== '';
+  const salesQuery = useSales(
+    searching ? { page, status: filters.status, search: filters.search } : { page, ...filters },
+  );
+  const navigate = useNavigate();
+  const findSale = useFindSaleByInvoice();
+
+  // A receipt scanner types the invoice number, then Enter; that opens the sale at once.
+  async function handleSearchKeyDown(event) {
+    const invoiceNo = event.key === 'Enter' ? toInvoiceNo(event.currentTarget.value) : null;
+    if (!invoiceNo) {
+      return;
+    }
+    event.preventDefault();
+    try {
+      const sale = await findSale(invoiceNo);
+      if (sale) {
+        navigate(`/sales/${sale.id}`);
+      } else {
+        toast.error(`No sale found for ${invoiceNo}.`);
+      }
+    } catch (error) {
+      toast.error(error.message);
+    }
+  }
+
+  const columns = [
+    {
+      id: 'invoice',
+      header: 'Invoice',
+      cell: (sale) => (
+        <Link to={`/sales/${sale.id}`} className="font-medium underline-offset-4 hover:underline">
+          {sale.invoiceNo}
+        </Link>
+      ),
+    },
+    {
+      id: 'date',
+      header: 'Date',
+      className: 'text-muted-foreground',
+      cell: (sale) => formatDateTime(sale.createdAt, settings?.timezone),
+    },
+    {
+      id: 'cashier',
+      header: 'Cashier',
+      className: 'hidden md:table-cell',
+      cell: (sale) => sale.cashier.name,
+    },
+    {
+      id: 'items',
+      header: 'Items',
+      className: 'hidden text-right tabular-nums sm:table-cell',
+      cell: (sale) => sale.itemCount,
+    },
+    {
+      id: 'total',
+      header: 'Total',
+      className: 'text-right tabular-nums',
+      cell: (sale) => formatMoney(sale.total, settings?.currencyLabel),
+    },
+    {
+      id: 'status',
+      header: 'Status',
+      className: 'pl-6',
+      cell: (sale) => <StatusBadge status={sale.status} />,
+    },
+  ];
+
+  return (
+    <div className="grid gap-6">
+      <PageHeader
+        title="Sales"
+        description={
+          user.role === 'cashier'
+            ? 'Your sales. Open one to print its receipt again.'
+            : 'Every sale. Open one to reprint, void or take a return.'
+        }
+      />
+
+      <div className="flex flex-wrap items-end gap-3">
+        <Input
+          type="search"
+          className="min-w-48 flex-1"
+          placeholder="Scan a receipt or type its invoice number"
+          aria-label="Search sales"
+          maxLength={40}
+          value={searchInput}
+          onChange={(event) => setSearchInput(event.target.value)}
+          onKeyDown={handleSearchKeyDown}
+        />
+        <FilterSelect
+          label="Filter by status"
+          value={filters.status}
+          options={STATUS_OPTIONS}
+          onChange={(status) => setFilters({ status })}
+        />
+        {searching ? (
+          <p className="py-2 text-sm text-muted-foreground">Searching sales from all dates.</p>
+        ) : (
+          <DateRangeFilter
+            dateFrom={filters.dateFrom}
+            dateTo={filters.dateTo}
+            onChange={setFilters}
+          />
+        )}
+      </div>
+
+      <DataTable
+        caption="Sales"
+        columns={columns}
+        rows={salesQuery.data?.sales}
+        getRowHref={(sale) => `/sales/${sale.id}`}
+        query={salesQuery}
+        pagination={salesQuery.data?.pagination}
+        onPageChange={setPage}
+        emptyMessage="No sales match your filters."
+      />
+    </div>
+  );
+}

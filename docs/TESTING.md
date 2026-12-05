@@ -11,8 +11,10 @@ Coverage: `pnpm --filter <backend|frontend> test:coverage` (backend enforces thr
 
 ## Backend
 
-- `tests/helpers/globalSetup.js` starts one in-memory MongoDB; each Jest
-  worker uses its own database (`starter-kit-test-<worker>`).
+- `tests/helpers/globalSetup.js` starts one in-memory MongoDB as a
+  single-node replica set (`MongoMemoryReplSet`), so transactions work like
+  in development; each Jest worker uses its own database
+  (`starter-kit-test-<worker>`).
 - `useTestDatabase()` connects, clears collections after each test, and drops
   the test database at the end. It refuses to run unless `NODE_ENV=test`.
 - Emails go to the in-memory `outbox` (`EMAIL_TRANSPORT=memory`), so tests can
@@ -33,7 +35,7 @@ Coverage: `pnpm --filter <backend|frontend> test:coverage` (backend enforces thr
 
 `pnpm test:e2e` starts:
 
-- API on `:5191` with an in-memory MongoDB (`pnpm --filter backend start:e2e`)
+- API on `:5191` with an in-memory MongoDB replica set (`pnpm --filter backend start:e2e`)
 - Vite dev server on `:5190` proxying `/api` to the API
 
 Each test creates a unique user, so tests run in parallel safely.

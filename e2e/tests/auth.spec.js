@@ -1,17 +1,16 @@
 import { expect, test } from '@playwright/test';
-import { loginViaUi, newUser, registerViaUi, signOutViaUi } from './helpers.js';
+import { createStaffViaApi, loginViaUi, signOutViaUi } from './helpers.js';
 
 test.describe('authentication', () => {
-  test('register, stay signed in after reload, then sign out', async ({ page }) => {
-    const user = newUser();
+  test('sign in, stay signed in after reload, then sign out', async ({ page, request }) => {
+    const staff = await createStaffViaApi(request);
 
-    await registerViaUi(page, user);
-    await expect(page.getByRole('heading', { name: `Welcome, ${user.name}` })).toBeVisible();
-    await expect(page.getByText(user.email)).toBeVisible();
+    await loginViaUi(page, staff);
+    await expect(page.getByRole('heading', { name: `Welcome, ${staff.name}` })).toBeVisible();
 
     // The access token is in memory only, so a reload proves the refresh cookie works.
     await page.reload();
-    await expect(page.getByRole('heading', { name: `Welcome, ${user.name}` })).toBeVisible();
+    await expect(page.getByRole('heading', { name: `Welcome, ${staff.name}` })).toBeVisible();
 
     await signOutViaUi(page);
     await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
@@ -21,24 +20,30 @@ test.describe('authentication', () => {
     await expect(page).toHaveURL(/\/login$/);
   });
 
-  test('login shows an error for wrong password, then succeeds', async ({ page }) => {
-    const user = newUser();
-    await registerViaUi(page, user);
-    await signOutViaUi(page);
-    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  test('there is no public sign-up', async ({ page }) => {
+    await page.goto('/login');
+    await expect(page.getByText('Accounts are created by your shop admin.')).toBeVisible();
 
-    await loginViaUi(page, { email: user.email, password: 'WrongPassword9' });
+    await page.goto('/register');
+    await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+  });
+
+  test('login shows an error for wrong password, then succeeds', async ({ page, request }) => {
+    const staff = await createStaffViaApi(request);
+
+    await loginViaUi(page, { email: staff.email, password: 'WrongPassword9' });
     await expect(page.getByRole('alert')).toContainText('Invalid email or password');
 
-    await loginViaUi(page, user);
-    await expect(page.getByRole('heading', { name: `Welcome, ${user.name}` })).toBeVisible();
+    await loginViaUi(page, staff);
+    await expect(page.getByRole('heading', { name: `Welcome, ${staff.name}` })).toBeVisible();
   });
 
   test('refresh cookie is httpOnly and access token is not stored in the browser', async ({
     page,
     context,
+    request,
   }) => {
-    await registerViaUi(page, newUser());
+    await loginViaUi(page, await createStaffViaApi(request));
     await expect(page.getByRole('heading', { name: /welcome/i })).toBeVisible();
 
     const cookies = await context.cookies();
@@ -50,31 +55,28 @@ test.describe('authentication', () => {
     expect(storage).not.toMatch(/eyJ/); // no JWT in web storage
   });
 
-  test('protected page redirects to login and returns after sign in', async ({ page }) => {
-    const user = newUser();
-    await registerViaUi(page, user);
-    await signOutViaUi(page);
-    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  test('protected page redirects to login and returns after sign in', async ({ page, request }) => {
+    const staff = await createStaffViaApi(request);
 
-    await page.goto('/');
+    await page.goto('/profile');
     await expect(page).toHaveURL(/\/login$/);
 
-    await page.getByLabel('Email').fill(user.email);
-    await page.getByLabel('Password', { exact: true }).fill(user.password);
+    await page.getByLabel('Email').fill(staff.email);
+    await page.getByLabel('Password', { exact: true }).fill(staff.password);
     await page.getByRole('button', { name: 'Sign in' }).click();
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page).toHaveURL(/\/profile$/);
   });
 
-  test('sign out another device from the sessions list', async ({ browser }) => {
-    const user = newUser();
+  test('sign out another device from the sessions list', async ({ browser, request }) => {
+    const staff = await createStaffViaApi(request);
     const laptop = await browser.newContext();
     const phone = await browser.newContext();
     const laptopPage = await laptop.newPage();
     const phonePage = await phone.newPage();
 
-    await registerViaUi(laptopPage, user);
+    await loginViaUi(laptopPage, staff);
     await expect(laptopPage.getByRole('heading', { name: /welcome/i })).toBeVisible();
-    await loginViaUi(phonePage, user);
+    await loginViaUi(phonePage, staff);
     await expect(phonePage.getByRole('heading', { name: /welcome/i })).toBeVisible();
 
     await laptopPage.reload();

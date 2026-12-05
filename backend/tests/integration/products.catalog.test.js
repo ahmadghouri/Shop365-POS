@@ -1,0 +1,156 @@
+const request = require('supertest');
+const { createApp } = require('../../src/app');
+const { StockBatch } = require('../../src/models/StockBatch');
+const { useTestDatabase } = require('../helpers/db');
+const { createUserAndLogin } = require('../helpers/auth');
+const { createCategory, createProduct } = require('../helpers/fixtures');
+
+useTestDatabase();
+
+const app = createApp();
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const authed = (method, path, token) =>
+  request(app)[method](path).set('Authorization', `Bearer ${token}`);
+
+const loginAs = (role) => createUserAndLogin(app, { role, email: `${role}@example.com` });
+
+const getCatalog = async (token) => {
+  const response = await authed('get', '/api/products/catalog', token).expect(200);
+  return response.body.data.products;
+};
+
+/** EAN-13 check digit computed independently of the server code. */
+function isValidEan13(code) {
+  const digits = [...code].map(Number);
+  const sum = digits.slice(0, 12).reduce((total, digit, i) => total + digit * (i % 2 ? 3 : 1), 0);
+  return (10 - (sum % 10)) % 10 === digits[12];
+}
+
+describe('GET /api/products/catalog', () => {
+  it.each(['cashier', 'manager', 'super_admin'])('is available to the %s role', async (role) => {
+    const { accessToken } = await loginAs(role);
+
+    expect(await getCatalog(accessToken)).toEqual([]);
+  });
+
+  it('lists active products of active categories by name, with till prices and no costs', async () => {
+    const cashier = await loginAs('cashier');
+    const category = await createCategory();
+    const hidden = await createCategory({ isActive: false });
+    const daal = await createProduct({
+      category,
+      name: 'daal Mash',
+      sku: 'DM-1',
+      avgCost: 40_000,
+      lastCost: 41_000,
+      stock: { warehouse: 50_000, shop: 7250 },
+      units: [
+        { label: '500 g', quantity: 500 },
+        { label: '1 kg', quantity: 1000, barcode: '1000-0001', priceOverride: 48_000 },
+      ],
+    });
+    await createProduct({
+      category,
+      name: 'Atta',
+      unitType: 'piece',
+      salePrice: 12_000,
+      shopOnly: true,
+    });
+    await createProduct({ category, name: 'Inactive product', isActive: false });
+    await createProduct({ category: hidden, name: 'Product of inactive category' });
+
+    const products = await getCatalog(cashier.accessToken);
+
+    expect(products.map((product) => product.name)).toEqual(['Atta', 'daal Mash']);
+    expect(products[0].shopOnly).toBe(true);
+    expect(products[1]).toEqual({
+      id: daal.id,
+      name: 'daal Mash',
+      sku: 'DM-1',
+      categoryId: category.id,
+      unitType: 'weight',
+      shopOnly: false,
+      salePrice: 50_000,
+      units: [
+        { id: String(daal.units[0]._id), label: '500 g', quantity: 500, barcode: null, price: 25_000 },
+        {
+          id: String(daal.units[1]._id),
+          label: '1 kg',
+          quantity: 1000,
+          barcode: '1000-0001',
+          price: 48_000,
+        },
+      ],
+      shopQuantity: 7250,
+      hasExpiredStock: false,
+    });
+    expect(JSON.stringify(products)).not.toMatch(/avgCost|lastCost|priceOverride/);
+  });
+
+  it('flags products with expired stock still in the shop', async () => {
+    const cashier = await loginAs('cashier');
+    const category = await createCategory();
+    const expired = await createProduct({ category, name: 'Expired in shop' });
+    const consumed = await createProduct({ category, name: 'Expired but sold out' });
+    const warehouse = await createProduct({ category, name: 'Expired in warehouse' });
+    const fresh = await createProduct({ category, name: 'Fresh' });
+    const past = new Date(Date.now() - DAY_MS);
+    const future = new Date(Date.now() + 30 * DAY_MS);
+    await StockBatch.create([
+      { product: expired._id, location: 'shop', expiryDate: past, quantity: 100 },
+      { product: consumed._id, location: 'shop', expiryDate: past, quantity: 0 },
+      { product: warehouse._id, location: 'warehouse', expiryDate: past, quantity: 100 },
+      { product: fresh._id, location: 'shop', expiryDate: future, quantity: 100 },
+    ]);
+
+    const products = await getCatalog(cashier.accessToken);
+
+    expect(Object.fromEntries(products.map((p) => [p.name, p.hasExpiredStock]))).toEqual({
+      'Expired in shop': true,
+      'Expired but sold out': false,
+      'Expired in warehouse': false,
+      Fresh: false,
+    });
+  });
+});
+
+describe('POST /api/products/barcodes', () => {
+  it('rejects cashiers', async () => {
+    const cashier = await loginAs('cashier');
+
+    await authed('post', '/api/products/barcodes', cashier.accessToken).expect(403);
+  });
+
+  it('generates unique in-store EAN-13 barcodes', async () => {
+    const manager = await loginAs('manager');
+
+    const responses = await Promise.all(
+      Array.from({ length: 5 }, () => authed('post', '/api/products/barcodes', manager.accessToken)),
+    );
+
+    const barcodes = responses.map((response) => {
+      expect(response.status).toBe(201);
+      return response.body.data.barcode;
+    });
+    expect(new Set(barcodes).size).toBe(5);
+    for (const barcode of barcodes) {
+      expect(barcode).toMatch(/^2\d{12}$/);
+      expect(isValidEan13(barcode)).toBe(true);
+    }
+  });
+
+  it('skips a number that a product already uses', async () => {
+    const manager = await loginAs('manager');
+    // The second number of a fresh sequence, typed in by hand.
+    await createProduct({ units: [{ label: 'Bag', quantity: 1000, barcode: '2000000000022' }] });
+
+    const generate = () => authed('post', '/api/products/barcodes', manager.accessToken).expect(201);
+    const first = await generate();
+    const second = await generate();
+
+    expect(first.body.data.barcode).toBe('2000000000015');
+    expect(second.body.data.barcode).toBe('2000000000039');
+  });
+});

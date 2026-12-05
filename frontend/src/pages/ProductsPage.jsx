@@ -1,0 +1,217 @@
+import { useState } from 'react';
+import { Link } from 'react-router';
+import { Barcode, Ellipsis, History, PackagePlus, Pencil, Plus } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Input } from '@/components/ui/input';
+import { DataTable } from '@/components/data-table/DataTable';
+import { FilterSelect } from '@/components/data-table/FilterSelect';
+import { PageHeader } from '@/components/PageHeader';
+import { StatusBadge } from '@/components/StatusBadge';
+import { useCategories } from '@/features/categories/use-categories';
+import { AdjustStockDialog } from '@/features/inventory/AdjustStockDialog';
+import { formatRate } from '@/features/pos/pos-format';
+import { BarcodeLabelsDialog } from '@/features/products/BarcodeLabelsDialog';
+import { ProductFormDialog } from '@/features/products/ProductFormDialog';
+import { StockLevel } from '@/features/products/StockLevel';
+import { useProducts } from '@/features/products/use-products';
+import { useSettings } from '@/features/settings/use-settings';
+import { useListParams } from '@/hooks/use-list-params';
+
+const FILTER_DEFAULTS = { categoryId: '', status: 'active', lowStock: '' };
+const STATUS_OPTIONS = [
+  { value: 'active', label: 'Active' },
+  { value: 'inactive', label: 'Inactive' },
+  { value: 'all', label: 'All statuses' },
+];
+const LOW_STOCK_OPTIONS = [
+  { value: '', label: 'Any stock' },
+  { value: 'warehouse', label: 'Low in warehouse' },
+  { value: 'shop', label: 'Low in shop' },
+];
+
+// The dialogs a row can open.
+const DIALOGS = { edit: ProductFormDialog, adjust: AdjustStockDialog, labels: BarcodeLabelsDialog };
+
+function ProductActions({ product, onOpen }) {
+  return (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon" aria-label={`Actions for ${product.name}`}>
+          <Ellipsis aria-hidden="true" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onSelect={() => onOpen('edit')}>
+          <Pencil aria-hidden="true" />
+          Edit
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => onOpen('adjust')}>
+          <PackagePlus aria-hidden="true" />
+          Adjust stock
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => onOpen('labels')}>
+          <Barcode aria-hidden="true" />
+          Print labels
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link to={`/inventory/movements?productId=${product.id}`}>
+            <History aria-hidden="true" />
+            Stock history
+          </Link>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** Products with prices and stock at both locations; add, edit, adjust stock and print labels. */
+export function ProductsPage() {
+  const { data: settings } = useSettings();
+  const categoriesQuery = useCategories();
+  const { page, filters, searchInput, setSearchInput, setPage, setFilters } =
+    useListParams(FILTER_DEFAULTS);
+  const productsQuery = useProducts({ page, ...filters });
+  // `{ type, product }` while a dialog is open; `edit` without a product adds one.
+  const [dialog, setDialog] = useState(null);
+  const Dialog = dialog && DIALOGS[dialog.type];
+
+  const categoryOptions = [
+    { value: '', label: 'All categories' },
+    ...(categoriesQuery.data ?? []).map((category) => ({
+      value: category.id,
+      label: category.name,
+    })),
+  ];
+
+  const columns = [
+    {
+      id: 'name',
+      header: 'Product',
+      className: 'min-w-40 whitespace-normal',
+      cell: (product) => (
+        <div className="grid gap-1">
+          <span className="font-medium">
+            {product.name}
+            {product.shopOnly && (
+              <Badge variant="secondary" className="ml-2">
+                Shop only
+              </Badge>
+            )}
+          </span>
+          <span className="text-xs text-muted-foreground">
+            {[product.sku, product.units.map((unit) => unit.label).join(', ')]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
+        </div>
+      ),
+    },
+    {
+      id: 'category',
+      header: 'Category',
+      className: 'hidden md:table-cell',
+      cell: (product) => product.category.name,
+    },
+    {
+      id: 'price',
+      header: 'Price',
+      className: 'text-right tabular-nums',
+      cell: (product) => formatRate(product.salePrice, product.unitType, settings?.currencyLabel),
+    },
+    {
+      id: 'warehouse',
+      header: 'Warehouse',
+      className: 'pl-6',
+      cell: (product) =>
+        product.shopOnly ? (
+          '-'
+        ) : (
+          <StockLevel level={product.stock.warehouse} unitType={product.unitType} />
+        ),
+    },
+    {
+      id: 'shop',
+      header: 'Shop',
+      cell: (product) => <StockLevel level={product.stock.shop} unitType={product.unitType} />,
+    },
+    {
+      id: 'status',
+      header: 'Status',
+      className: 'hidden sm:table-cell',
+      cell: (product) => <StatusBadge status={product.isActive ? 'active' : 'inactive'} />,
+    },
+    {
+      id: 'actions',
+      header: <span className="sr-only">Actions</span>,
+      className: 'text-right',
+      cell: (product) => (
+        <ProductActions product={product} onOpen={(type) => setDialog({ type, product })} />
+      ),
+    },
+  ];
+
+  return (
+    <div className="grid gap-6">
+      <PageHeader
+        title="Products"
+        description="Prices, sale units, barcodes and stock in the warehouse and the shop."
+        actions={
+          <Button onClick={() => setDialog({ type: 'edit' })}>
+            <Plus aria-hidden="true" />
+            Add product
+          </Button>
+        }
+      />
+
+      <div className="flex flex-wrap items-center gap-3">
+        <Input
+          type="search"
+          className="min-w-60 flex-1"
+          placeholder="Search by name, SKU or barcode"
+          aria-label="Search products"
+          maxLength={100}
+          value={searchInput}
+          onChange={(event) => setSearchInput(event.target.value)}
+        />
+        <FilterSelect
+          label="Filter by category"
+          value={filters.categoryId}
+          options={categoryOptions}
+          onChange={(categoryId) => setFilters({ categoryId })}
+        />
+        <FilterSelect
+          label="Filter by status"
+          value={filters.status}
+          options={STATUS_OPTIONS}
+          onChange={(status) => setFilters({ status })}
+          className="w-36"
+        />
+        <FilterSelect
+          label="Filter by stock"
+          value={filters.lowStock}
+          options={LOW_STOCK_OPTIONS}
+          onChange={(lowStock) => setFilters({ lowStock })}
+        />
+      </div>
+
+      <DataTable
+        caption="Products"
+        columns={columns}
+        rows={productsQuery.data?.products}
+        query={productsQuery}
+        pagination={productsQuery.data?.pagination}
+        onPageChange={setPage}
+        emptyMessage="No products match your filters."
+      />
+
+      {Dialog && <Dialog product={dialog.product} onClose={() => setDialog(null)} />}
+    </div>
+  );
+}
