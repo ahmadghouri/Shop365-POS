@@ -36,7 +36,8 @@ export const testUser = Object.freeze({
   id: 'user-1',
   name: 'Jane Doe',
   email: 'jane@example.com',
-  role: 'user',
+  role: 'cashier',
+  isActive: true,
   createdAt: '2026-01-01T00:00:00.000Z',
 });
 

@@ -1,21 +1,36 @@
 import { Route, Routes } from 'react-router';
 import { AppLayout } from '@/components/layout/AppLayout';
+import { MANAGEMENT_ROLES } from '@/features/auth/roles';
 import { ProtectedRoute, PublicOnlyRoute, RoleRoute } from '@/features/auth/route-guards';
-import { AdminPage } from '@/pages/AdminPage';
+import { PosLayout } from '@/features/pos/PosLayout';
+import { CategoriesPage } from '@/pages/CategoriesPage';
 import { DashboardPage } from '@/pages/DashboardPage';
+import { ExpiryPage } from '@/pages/ExpiryPage';
 import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage';
 import { LoginPage } from '@/pages/LoginPage';
+import { MovementsPage } from '@/pages/MovementsPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
+import { PosPage } from '@/pages/PosPage';
+import { ProductsPage } from '@/pages/ProductsPage';
 import { ProfilePage } from '@/pages/ProfilePage';
-import { RegisterPage } from '@/pages/RegisterPage';
+import { PurchaseOrderDetailPage } from '@/pages/PurchaseOrderDetailPage';
+import { PurchaseOrderFormPage } from '@/pages/PurchaseOrderFormPage';
+import { PurchaseOrdersPage } from '@/pages/PurchaseOrdersPage';
+import { ReportsPage } from '@/pages/ReportsPage';
 import { ResetPasswordPage } from '@/pages/ResetPasswordPage';
+import { SaleDetailPage } from '@/pages/SaleDetailPage';
+import { SalesPage } from '@/pages/SalesPage';
+import { SettingsPage } from '@/pages/SettingsPage';
+import { StaffPage } from '@/pages/StaffPage';
+import { SupplierDetailPage } from '@/pages/SupplierDetailPage';
+import { SuppliersPage } from '@/pages/SuppliersPage';
+import { TransfersPage } from '@/pages/TransfersPage';
 
 export function AppRoutes() {
   return (
     <Routes>
       <Route element={<PublicOnlyRoute />}>
         <Route path="/login" element={<LoginPage />} />
-        <Route path="/register" element={<RegisterPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       </Route>
 
@@ -23,11 +38,37 @@ export function AppRoutes() {
       <Route path="/reset-password" element={<ResetPasswordPage />} />
 
       <Route element={<ProtectedRoute />}>
+        <Route element={<PosLayout />}>
+          <Route path="/pos" element={<PosPage />} />
+        </Route>
+
         <Route element={<AppLayout />}>
           <Route index element={<DashboardPage />} />
           <Route path="/profile" element={<ProfilePage />} />
-          <Route element={<RoleRoute role="admin" />}>
-            <Route path="/admin" element={<AdminPage />} />
+          <Route path="/sales" element={<SalesPage />} />
+          <Route path="/sales/:saleId" element={<SaleDetailPage />} />
+
+          <Route element={<RoleRoute roles={MANAGEMENT_ROLES} />}>
+            <Route path="/reports" element={<ReportsPage />} />
+            <Route path="/products" element={<ProductsPage />} />
+            <Route path="/categories" element={<CategoriesPage />} />
+            <Route path="/inventory/transfers" element={<TransfersPage />} />
+            <Route path="/inventory/movements" element={<MovementsPage />} />
+            <Route path="/inventory/expiry" element={<ExpiryPage />} />
+            <Route path="/purchase-orders" element={<PurchaseOrdersPage />} />
+            <Route path="/purchase-orders/new" element={<PurchaseOrderFormPage />} />
+            <Route path="/purchase-orders/:purchaseOrderId" element={<PurchaseOrderDetailPage />} />
+            <Route
+              path="/purchase-orders/:purchaseOrderId/edit"
+              element={<PurchaseOrderFormPage />}
+            />
+            <Route path="/suppliers" element={<SuppliersPage />} />
+            <Route path="/suppliers/:supplierId" element={<SupplierDetailPage />} />
+          </Route>
+
+          <Route element={<RoleRoute roles={['super_admin']} />}>
+            <Route path="/staff" element={<StaffPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
           </Route>
         </Route>
       </Route>

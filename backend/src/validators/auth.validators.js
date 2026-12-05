@@ -1,7 +1,14 @@
 const { z } = require('zod');
+const { objectId } = require('./common.validators');
 
 // bcrypt only uses the first 72 bytes of a password.
 const BCRYPT_MAX_BYTES = 72;
+
+const name = z
+  .string({ error: 'Name is required' })
+  .trim()
+  .min(1, 'Name is required')
+  .max(80, 'Name is too long');
 
 const email = z
   .string({ error: 'Email is required' })
@@ -21,18 +28,6 @@ const newPassword = z
     message: 'Password must include at least one letter and one number',
   });
 
-const registerBody = z
-  .object({
-    name: z
-      .string({ error: 'Name is required' })
-      .trim()
-      .min(1, 'Name is required')
-      .max(80, 'Name is too long'),
-    email,
-    password: newPassword,
-  })
-  .strict();
-
 const loginBody = z
   .object({
     email,
@@ -49,12 +44,12 @@ const resetPasswordBody = z
   })
   .strict();
 
-const sessionIdParams = z.object({
-  sessionId: z.string().regex(/^[a-f\d]{24}$/i, 'Invalid session id'),
-});
+const sessionIdParams = z.object({ sessionId: objectId('session id') });
 
 module.exports = {
-  registerBody,
+  name,
+  email,
+  newPassword,
   loginBody,
   forgotPasswordBody,
   resetPasswordBody,

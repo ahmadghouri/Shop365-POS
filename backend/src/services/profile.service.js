@@ -1,13 +1,18 @@
 const bcrypt = require('bcryptjs');
 const { config } = require('../config/env');
-const { AppError, badRequest, conflict, notFound, unauthorized } = require('../lib/errors');
+const {
+  AppError,
+  badRequest,
+  conflict,
+  notFound,
+  unauthorized,
+  isDuplicateKeyError,
+} = require('../lib/errors');
 const { detectImageType } = require('../lib/image');
 const { User, toPublicUser } = require('../models/User');
 const { Avatar } = require('../models/Avatar');
 const { PasswordResetToken } = require('../models/PasswordResetToken');
 const sessionService = require('./session.service');
-
-const DUPLICATE_KEY_ERROR = 11000;
 
 async function findUserOrFail(userId, { withPassword = false } = {}) {
   const query = User.findById(userId);
@@ -20,13 +25,6 @@ async function findUserOrFail(userId, { withPassword = false } = {}) {
 
 /** Sensitive changes require the current password, even with a valid session. */
 async function verifyCurrentPassword(user, currentPassword) {
-  if (!user.passwordHash) {
-    throw badRequest(
-      'NO_PASSWORD_SET',
-      'Your account uses Google sign-in and has no password yet. Use "Forgot password" on the sign-in page to set one.',
-    );
-  }
-
   const matches = await bcrypt.compare(currentPassword, user.passwordHash);
   if (!matches) {
     throw badRequest('INVALID_CURRENT_PASSWORD', 'Current password is incorrect', [
@@ -54,7 +52,7 @@ async function changeEmail(userId, { email, currentPassword }) {
   try {
     await user.save();
   } catch (error) {
-    if (error.code === DUPLICATE_KEY_ERROR) {
+    if (isDuplicateKeyError(error, 'email')) {
       throw conflict('EMAIL_TAKEN', 'An account with this email already exists');
     }
     throw error;
@@ -76,24 +74,6 @@ async function changePassword(userId, sessionId, { currentPassword, newPassword 
 
   await PasswordResetToken.deleteMany({ user: user._id });
   await sessionService.revokeOtherUserSessions(user._id, sessionId, 'password_changed');
-}
-
-/** Disconnects Google. Requires a password so the user cannot lock themselves out. */
-async function disconnectGoogle(userId) {
-  const user = await findUserOrFail(userId, { withPassword: true });
-  if (!user.googleId) {
-    return toPublicUser(user);
-  }
-  if (!user.passwordHash) {
-    throw badRequest(
-      'NO_PASSWORD_SET',
-      'Set a password first (use "Forgot password" on the sign-in page), then disconnect Google.',
-    );
-  }
-
-  user.googleId = undefined;
-  await user.save();
-  return toPublicUser(user);
 }
 
 async function setAvatar(userId, data) {
@@ -135,7 +115,6 @@ module.exports = {
   updateProfile,
   changeEmail,
   changePassword,
-  disconnectGoogle,
   setAvatar,
   removeAvatar,
   getAvatar,

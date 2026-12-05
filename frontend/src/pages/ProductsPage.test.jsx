@@ -1,0 +1,207 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { mockApi, testUser } from '@/test/mock-api';
+import {
+  apiError,
+  biscuits,
+  daal,
+  lastBody,
+  manager,
+  ok,
+  onePage,
+  signedInAs,
+  superAdmin,
+} from '@/test/pos-fixtures';
+import { renderApp } from '@/test/render';
+
+const routes = {
+  ...signedInAs(manager),
+  'GET /api/products?page=1&status=active': ok({ products: [daal, biscuits], pagination: onePage(2) }),
+  'GET /api/categories?status=all': ok({
+    categories: [
+      { id: 'category-daal', name: 'Daal', isActive: true },
+      { id: 'category-rice', name: 'Rice', isActive: true },
+    ],
+  }),
+};
+
+describe('ProductsPage', () => {
+  it('lists products with their price and stock at both locations', async () => {
+    mockApi(routes);
+    renderApp('/products');
+
+    const row = (await screen.findByText('Daal Mash')).closest('tr');
+    expect(within(row).getByText('Rs 500/kg')).toBeInTheDocument();
+    expect(within(row).getByText('20 kg')).toBeInTheDocument();
+    // 3 kg in the shop is at or below the 5 kg alert.
+    expect(within(row).getByText('3 kg')).toBeInTheDocument();
+    expect(within(row).getByText('Low stock')).toBeInTheDocument();
+    expect(screen.getByText('Box of 8')).toBeInTheDocument();
+  });
+
+  it('adds a product with an auto-priced unit and a generated barcode', async () => {
+    const fetchMock = mockApi({
+      ...routes,
+      'POST /api/products/barcodes': ok({ barcode: '2000000000022' }, 201),
+      'POST /api/products': ok({ product: { ...daal, id: 'product-rice' } }, 201),
+    });
+    const { user } = renderApp('/products');
+
+    await user.click(await screen.findByRole('button', { name: 'Add product' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add product' });
+    await user.type(within(dialog).getByLabelText('Name'), 'Chawal Basmati');
+    await user.click(within(dialog).getByRole('combobox', { name: 'Category' }));
+    await user.click(await screen.findByRole('option', { name: 'Rice' }));
+    await user.type(within(dialog).getByLabelText('Sale price per kg'), '400');
+    await user.click(within(dialog).getByRole('button', { name: '500 g' }));
+
+    const unit = within(dialog).getByRole('group', { name: 'Unit 1' });
+    expect(within(unit).getByLabelText('Label')).toHaveValue('500 g');
+    expect(within(unit).getByLabelText('Price')).toHaveAttribute('placeholder', 'Auto: Rs 200');
+    await user.click(within(unit).getByRole('button', { name: 'Generate' }));
+    expect(await within(unit).findByDisplayValue('2000000000022')).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Add product' }));
+
+    expect(await screen.findByText('Chawal Basmati was added.')).toBeInTheDocument();
+    expect(lastBody(fetchMock, 'POST', '/api/products')).toEqual({
+      name: 'Chawal Basmati',
+      categoryId: 'category-rice',
+      unitType: 'weight',
+      shopOnly: false,
+      salePrice: 40000,
+      units: [{ label: '500 g', quantity: 500, barcode: '2000000000022', priceOverride: null }],
+      lowStockThreshold: { warehouse: 0, shop: 0 },
+    });
+  });
+
+  it('keeps both barcodes when Generate is clicked on two units at once', async () => {
+    const barcodes = ['2000000000022', '2000000000039'];
+    mockApi({
+      ...routes,
+      'POST /api/products/barcodes': () => ok({ barcode: barcodes.shift() }, 201),
+    });
+    const { user } = renderApp('/products');
+
+    await user.click(await screen.findByRole('button', { name: 'Add product' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add product' });
+    await user.click(within(dialog).getByRole('button', { name: '250 g' }));
+    await user.click(within(dialog).getByRole('button', { name: '500 g' }));
+    const first = within(dialog).getByRole('group', { name: 'Unit 1' });
+    const second = within(dialog).getByRole('group', { name: 'Unit 2' });
+    // Synchronous clicks, so the second request starts before the first one answers.
+    fireEvent.click(within(first).getByRole('button', { name: 'Generate' }));
+    fireEvent.click(within(second).getByRole('button', { name: 'Generate' }));
+
+    await waitFor(() => {
+      expect(within(first).getByLabelText('Barcode')).toHaveValue('2000000000022');
+      expect(within(second).getByLabelText('Barcode')).toHaveValue('2000000000039');
+    });
+  });
+
+  it('shows a threshold the server rejects on its field until it is changed', async () => {
+    mockApi({
+      ...routes,
+      'PATCH /api/products/product-daal': apiError(
+        400,
+        'VALIDATION_ERROR',
+        'Please check the highlighted fields',
+        [{ field: 'lowStockThreshold.warehouse', message: 'Threshold is too large' }],
+      ),
+    });
+    const { user } = renderApp('/products');
+
+    await user.click(await screen.findByRole('button', { name: 'Actions for Daal Mash' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Edit' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit Daal Mash' });
+    const threshold = within(dialog).getByLabelText('Low stock alert: warehouse');
+    await user.clear(threshold);
+    await user.type(threshold, '2000');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(threshold).toHaveAccessibleDescription('Threshold is too large'));
+    expect(threshold).toHaveAttribute('aria-invalid', 'true');
+
+    await user.clear(threshold);
+    await user.type(threshold, '20');
+    expect(within(dialog).queryByText('Threshold is too large')).not.toBeInTheDocument();
+  });
+
+  it('marks a barcode that another product already uses', async () => {
+    mockApi({
+      ...routes,
+      'PATCH /api/products/product-daal': {
+        status: 409,
+        body: {
+          error: {
+            code: 'BARCODE_TAKEN',
+            message: 'A barcode is already in use',
+            details: [{ barcode: '2000000000015' }],
+          },
+        },
+      },
+    });
+    const { user } = renderApp('/products');
+
+    await user.click(await screen.findByRole('button', { name: 'Actions for Daal Mash' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Edit' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit Daal Mash' });
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    const unit = within(dialog).getByRole('group', { name: 'Unit 1' });
+    expect(await within(unit).findByText('This barcode is already in use')).toBeInTheDocument();
+  });
+
+  it('adds stock with a cost and an expiry date', async () => {
+    const fetchMock = mockApi({
+      ...routes,
+      'POST /api/inventory/adjustments': ok(
+        { movement: {}, stock: { productId: daal.id, location: 'warehouse', quantity: 22000 } },
+        201,
+      ),
+    });
+    const { user } = renderApp('/products');
+
+    await user.click(await screen.findByRole('button', { name: 'Actions for Daal Mash' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Adjust stock' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Adjust stock: Daal Mash' });
+    await user.type(within(dialog).getByLabelText('Quantity to add'), '2');
+    await user.type(within(dialog).getByLabelText('Cost per kg (optional)'), '410');
+    await user.click(within(dialog).getByLabelText('Expiry date (optional)'));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Choose the Year' }), '2027');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Choose the Month' }), '0');
+    await user.click(screen.getByRole('button', { name: /January 31st, 2027/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save adjustment' }));
+
+    expect(await screen.findByText('Daal Mash: 22 kg now in the warehouse.')).toBeInTheDocument();
+    expect(lastBody(fetchMock, 'POST', '/api/inventory/adjustments')).toEqual({
+      clientRequestId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      productId: daal.id,
+      location: 'warehouse',
+      mode: 'delta',
+      quantity: 2000,
+      reason: 'stock_in',
+      unitCost: 41000,
+      expiryDate: '2027-01-31',
+    });
+  });
+
+  it('lets a super admin add a product and use every row action', async () => {
+    mockApi({ ...routes, ...signedInAs(superAdmin) });
+    const { user } = renderApp('/products');
+
+    await user.click(await screen.findByRole('button', { name: 'Actions for Daal Mash' }));
+
+    expect(await screen.findByRole('menuitem', { name: 'Edit' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Adjust stock' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Print labels' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Stock history' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add product' })).toBeInTheDocument();
+  });
+
+  it('is not available to cashiers', async () => {
+    mockApi(signedInAs(testUser));
+    renderApp('/products');
+
+    expect(await screen.findByRole('heading', { name: `Welcome, ${testUser.name}` })).toBeInTheDocument();
+  });
+});

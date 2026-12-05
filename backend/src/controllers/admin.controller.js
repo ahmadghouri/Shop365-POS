@@ -10,11 +10,41 @@ async function listUsers(req, res) {
   res.json({ data: result });
 }
 
+async function createUser(req, res) {
+  const user = await adminService.createUser(req.validated.body);
+  res.status(201).json({ data: { user } });
+}
+
+async function updateUser(req, res) {
+  const user = await adminService.updateUser({
+    actorId: req.auth.userId,
+    userId: req.validated.params.userId,
+    ...req.validated.body,
+  });
+  res.json({ data: { user } });
+}
+
+async function setUserPassword(req, res) {
+  await adminService.setUserPassword({
+    userId: req.validated.params.userId,
+    password: req.validated.body.password,
+  });
+  res.status(204).end();
+}
+
 async function updateUserRole(req, res) {
   const user = await adminService.updateUserRole({
     actorId: req.auth.userId,
     userId: req.validated.params.userId,
     role: req.validated.body.role,
+  });
+  res.json({ data: { user } });
+}
+
+async function updateUserPermissions(req, res) {
+  const user = await adminService.updateUserPermissions({
+    userId: req.validated.params.userId,
+    permissions: req.validated.body.permissions,
   });
   res.json({ data: { user } });
 }
@@ -27,4 +57,13 @@ async function revokeUserSessions(req, res) {
   res.status(204).end();
 }
 
-module.exports = { getStats, listUsers, updateUserRole, revokeUserSessions };
+module.exports = {
+  getStats,
+  listUsers,
+  createUser,
+  updateUser,
+  setUserPassword,
+  updateUserRole,
+  updateUserPermissions,
+  revokeUserSessions,
+};

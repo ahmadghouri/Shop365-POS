@@ -1,0 +1,115 @@
+const { Schema, model } = require('mongoose');
+const { unitPrice } = require('../lib/pricing');
+const { CASE_INSENSITIVE } = require('./Category');
+
+/** weight: grams, priced per kg. volume: ml, priced per L. piece: pieces, priced per piece. */
+const UNIT_TYPES = Object.freeze(['weight', 'volume', 'piece']);
+const MAX_UNITS = 20;
+
+/** A sale or receiving size of the product, such as "500 g", a promo barcode or "Box of 8". */
+const unitSchema = new Schema({
+  label: { type: String, required: true, trim: true, maxlength: 40 },
+  quantity: { type: Number, required: true, min: 1 },
+  barcode: { type: String, trim: true, default: null },
+  // null: the price follows the product's sale price.
+  priceOverride: { type: Number, min: 0, default: null },
+});
+
+const productSchema = new Schema(
+  {
+    name: { type: String, required: true, trim: true, maxlength: 120 },
+    sku: { type: String, trim: true, maxlength: 40 },
+    category: { type: Schema.Types.ObjectId, ref: 'Category', required: true },
+    unitType: { type: String, enum: UNIT_TYPES, required: true, immutable: true },
+    // Fresh items (meat) are never stored in the warehouse.
+    shopOnly: { type: Boolean, default: false },
+    // Paisa per kg, per L or per piece.
+    salePrice: { type: Number, required: true, min: 0 },
+    units: {
+      type: [unitSchema],
+      validate: {
+        validator: (units) => units.length <= MAX_UNITS,
+        message: `A product can have at most ${MAX_UNITS} units`,
+      },
+    },
+    // Copy of the unit barcodes: a unique index on `units.barcode` would treat
+    // every unit without a barcode as the same null key across products.
+    barcodes: { type: [String] },
+    avgCost: { type: Number, min: 0, default: 0 },
+    lastCost: { type: Number, min: 0, default: 0 },
+    isActive: { type: Boolean, default: true },
+  },
+  // Names sort, and SKUs and barcodes stay unique, regardless of letter case.
+  { timestamps: true, collation: CASE_INSENSITIVE },
+);
+
+productSchema.index(
+  { sku: 1 },
+  { unique: true, partialFilterExpression: { sku: { $type: 'string' } }, collation: CASE_INSENSITIVE },
+);
+productSchema.index(
+  { barcodes: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { barcodes: { $type: 'string' } },
+    collation: CASE_INSENSITIVE,
+  },
+);
+productSchema.index({ name: 1, _id: 1 }, { collation: CASE_INSENSITIVE });
+
+productSchema.pre('validate', function syncBarcodes() {
+  this.barcodes = this.units.map((unit) => unit.barcode).filter(Boolean);
+});
+
+/** Manager view. Populate `category` with its name; `stock` comes from stock.service. */
+function toPublicProduct(product, { stock }) {
+  return {
+    id: String(product._id),
+    name: product.name,
+    sku: product.sku ?? null,
+    category: { id: String(product.category._id), name: product.category.name },
+    unitType: product.unitType,
+    shopOnly: product.shopOnly,
+    salePrice: product.salePrice,
+    units: product.units.map((unit) => ({
+      id: String(unit._id),
+      label: unit.label,
+      quantity: unit.quantity,
+      barcode: unit.barcode ?? null,
+      priceOverride: unit.priceOverride ?? null,
+      price: unitPrice(unit, product),
+    })),
+    avgCost: product.avgCost,
+    lastCost: product.lastCost,
+    isActive: product.isActive,
+    stock,
+    createdAt: product.createdAt,
+    updatedAt: product.updatedAt,
+  };
+}
+
+/** Till view for every role: effective unit prices and shop stock, never costs. */
+function toCatalogProduct(product, { shopQuantity, hasExpiredStock }) {
+  return {
+    id: String(product._id),
+    name: product.name,
+    sku: product.sku ?? null,
+    categoryId: String(product.category),
+    unitType: product.unitType,
+    shopOnly: product.shopOnly,
+    salePrice: product.salePrice,
+    units: product.units.map((unit) => ({
+      id: String(unit._id),
+      label: unit.label,
+      quantity: unit.quantity,
+      barcode: unit.barcode ?? null,
+      price: unitPrice(unit, product),
+    })),
+    shopQuantity,
+    hasExpiredStock,
+  };
+}
+
+const Product = model('Product', productSchema);
+
+module.exports = { Product, UNIT_TYPES, MAX_UNITS, toPublicProduct, toCatalogProduct };

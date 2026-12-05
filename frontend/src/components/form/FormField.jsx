@@ -21,8 +21,9 @@ export function FormField({ label, error, hint, labelAction, className, children
     : children;
 
   return (
-    <div className={cn('grid gap-2', className)}>
-      <div className="flex items-center justify-between gap-2">
+    <div className={cn('grid content-start gap-2', className)}>
+      {/* min-h-5 keeps fields with and without a labelAction in line. */}
+      <div className="flex min-h-5 items-center justify-between gap-2">
         <Label htmlFor={controlId}>{label}</Label>
         {labelAction}
       </div>

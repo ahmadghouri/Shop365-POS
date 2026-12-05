@@ -1,43 +1,111 @@
-import { useState } from 'react';
-import { Link, Outlet } from 'react-router';
-import { LayoutDashboard, LogOut } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Spinner } from '@/components/ui/spinner';
-import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { Link, matchPath, Outlet, useLocation } from 'react-router';
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarTrigger,
+  useSidebar,
+} from '@/components/ui/sidebar';
+import { Toaster } from '@/components/ui/sonner';
 import { UserAvatar } from '@/components/UserAvatar';
 import { useAuth } from '@/features/auth/auth-context';
 import { Logo } from './Logo';
+import { NAV_ITEMS } from './nav-items';
+import { SignOutButton } from './SignOutButton';
+import { ThemeToggle } from './ThemeToggle';
 
-/** Layout for signed-in pages: header with user name and sign out. */
-export function AppLayout() {
-  const { user, logout } = useAuth();
-  const [signingOut, setSigningOut] = useState(false);
+// Unlabeled links first, then each group in the order of its first link.
+function groupNavItems(items) {
+  const sections = [];
+  for (const item of items) {
+    const label = item.group ?? null;
+    let section = sections.find((current) => current.label === label);
+    if (!section) {
+      section = { label, items: [] };
+      sections.push(section);
+    }
+    section.items.push(item);
+  }
+  return sections.sort((a, b) => Number(a.label !== null) - Number(b.label !== null));
+}
 
-  async function handleLogout() {
-    setSigningOut(true);
-    try {
-      await logout();
-    } catch {
-      // logout() always clears local state, even when the request fails.
+// The most specific match wins, so /inventory/movements does not also mark /inventory.
+function findActivePath(items, pathname) {
+  let activePath = null;
+  for (const { to } of items) {
+    const matches = matchPath({ path: to, end: to === '/' }, pathname);
+    if (matches && to.length > (activePath?.length ?? -1)) {
+      activePath = to;
     }
   }
+  return activePath;
+}
+
+function AppSidebar({ items }) {
+  const { pathname } = useLocation();
+  const { setOpenMobile } = useSidebar();
+  const activePath = findActivePath(items, pathname);
+  const closeMobile = () => setOpenMobile(false);
 
   return (
-    <div className="min-h-svh bg-muted/40">
-      <header className="border-b bg-background">
-        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-4 px-4 md:px-6">
-          <Link to="/" aria-label="Starter Kit home">
-            <Logo />
-          </Link>
+    <Sidebar>
+      <SidebarHeader className="h-14 justify-center border-b px-4">
+        <Link to="/" aria-label="Grocery POS home" className="w-fit" onClick={closeMobile}>
+          <Logo />
+        </Link>
+      </SidebarHeader>
+      <SidebarContent>
+        <nav aria-label="Main" className="flex flex-col gap-2">
+          {groupNavItems(items).map((section) => (
+            <SidebarGroup key={section.label ?? 'main'}>
+              {section.label && <SidebarGroupLabel>{section.label}</SidebarGroupLabel>}
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  {section.items.map(({ to, label, icon: Icon }) => (
+                    <SidebarMenuItem key={to}>
+                      <SidebarMenuButton asChild isActive={to === activePath}>
+                        <Link
+                          to={to}
+                          aria-current={to === activePath ? 'page' : undefined}
+                          onClick={closeMobile}
+                        >
+                          <Icon aria-hidden="true" />
+                          <span>{label}</span>
+                        </Link>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  ))}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          ))}
+        </nav>
+      </SidebarContent>
+    </Sidebar>
+  );
+}
+
+/** Layout for signed-in pages: sidebar navigation for the user's role, header with user and sign out. */
+export function AppLayout() {
+  const { user } = useAuth();
+  const navItems = NAV_ITEMS.filter((item) => item.roles.includes(user?.role));
+
+  return (
+    <SidebarProvider>
+      <AppSidebar items={navItems} />
+      <SidebarInset className="min-w-0">
+        <header className="sticky top-0 z-10 flex h-14 items-center justify-between gap-2 border-b bg-background px-4">
+          <SidebarTrigger />
           <div className="flex items-center gap-2">
-            {user?.role === 'admin' && (
-              <Button asChild variant="ghost" size="sm">
-                <Link to="/admin">
-                  <LayoutDashboard aria-hidden="true" />
-                  Admin
-                </Link>
-              </Button>
-            )}
+            <ThemeToggle />
             <Link
               to="/profile"
               className="flex items-center gap-2 rounded-full pr-1 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:pr-2"
@@ -46,23 +114,14 @@ export function AppLayout() {
               <UserAvatar user={user} className="size-8 text-xs" />
               <span className="hidden sm:inline">{user?.name}</span>
             </Link>
-            <ConfirmDialog
-              title="Sign out?"
-              description="You will need to sign in again to use your account on this device."
-              confirmLabel="Sign out"
-              onConfirm={handleLogout}
-            >
-              <Button variant="outline" size="sm" disabled={signingOut}>
-                {signingOut ? <Spinner label="Signing out" /> : <LogOut aria-hidden="true" />}
-                Sign out
-              </Button>
-            </ConfirmDialog>
+            <SignOutButton />
           </div>
+        </header>
+        <div className="flex-1 bg-muted/40 p-4 md:p-6">
+          <Outlet />
         </div>
-      </header>
-      <main className="mx-auto max-w-5xl px-4 py-8 md:px-6">
-        <Outlet />
-      </main>
-    </div>
+      </SidebarInset>
+      <Toaster />
+    </SidebarProvider>
   );
 }

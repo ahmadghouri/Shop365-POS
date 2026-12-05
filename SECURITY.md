@@ -33,7 +33,8 @@ with steps to reproduce and the potential impact. We aim to respond within
   checks answer "may this user do this".
 - Users can only list and revoke their own sessions (ownership is part of the
   database query; another user's session id returns 404).
-- `role` cannot be set through the API (strict request schemas).
+- Only a `super_admin` can create staff accounts or set a `role`; other
+  request schemas are strict, so users cannot set their own `role`.
 
 ### Input and output
 

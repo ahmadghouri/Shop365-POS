@@ -4,23 +4,16 @@ const { authenticate } = require('../middleware/authenticate');
 const { validate } = require('../middleware/validate');
 const { requireTrustedOrigin } = require('../middleware/requireTrustedOrigin');
 const {
-  registerBody,
   loginBody,
   forgotPasswordBody,
   resetPasswordBody,
   sessionIdParams,
 } = require('../validators/auth.validators');
 
-function createAuthRouter({ limiters, isTrustedOrigin, google = { enabled: false } }) {
+function createAuthRouter({ limiters, isTrustedOrigin }) {
   const router = Router();
   const trustedOrigin = requireTrustedOrigin(isTrustedOrigin);
 
-  // Tells the web app which sign-in options to show (driven by backend .env).
-  router.get('/providers', (req, res) => {
-    res.json({ data: { providers: { google: google.enabled } } });
-  });
-
-  router.post('/register', limiters.auth, validate({ body: registerBody }), controller.register);
   router.post('/login', limiters.auth, validate({ body: loginBody }), controller.login);
   router.post('/refresh', limiters.refresh, trustedOrigin, controller.refresh);
   router.post('/logout', trustedOrigin, controller.logout);

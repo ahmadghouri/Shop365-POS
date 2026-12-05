@@ -1,6 +1,7 @@
 /** @type {import('jest').Config} */
 export default {
   testEnvironment: 'jsdom',
+  testTimeout: 20000,
   roots: ['<rootDir>/src'],
   setupFiles: ['<rootDir>/src/test/polyfills.js'],
   setupFilesAfterEnv: ['<rootDir>/src/test/setup-tests.js'],

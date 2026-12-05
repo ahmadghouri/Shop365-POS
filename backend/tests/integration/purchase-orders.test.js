@@ -1,0 +1,677 @@
+const crypto = require('node:crypto');
+const request = require('supertest');
+const { createApp } = require('../../src/app');
+const { Product } = require('../../src/models/Product');
+const { PurchaseOrder } = require('../../src/models/PurchaseOrder');
+const { Stock } = require('../../src/models/Stock');
+const { StockBatch } = require('../../src/models/StockBatch');
+const { StockMovement } = require('../../src/models/StockMovement');
+const { Supplier } = require('../../src/models/Supplier');
+const { SupplierPayment } = require('../../src/models/SupplierPayment');
+const { useTestDatabase } = require('../helpers/db');
+const { createUserAndLogin } = require('../helpers/auth');
+const { createProduct, createSupplier } = require('../helpers/fixtures');
+
+useTestDatabase();
+
+const app = createApp();
+
+const FAKE_ID = '0123456789abcdef01234567';
+
+const authed = (method, path, token) =>
+  request(app)[method](path).set('Authorization', `Bearer ${token}`);
+
+const loginAs = (role, email = `${role}@example.com`) =>
+  createUserAndLogin(app, { role, email, name: `Test ${role}` });
+
+const createDaal = () =>
+  createProduct({ name: 'Daal Mash', avgCost: 40_000, stock: { warehouse: 5000, shop: 1000 } });
+
+const createMeat = () =>
+  createProduct({ name: 'Beef', shopOnly: true, salePrice: 150_000, units: [] });
+
+const createOil = () =>
+  createProduct({ name: 'Cooking Oil', unitType: 'piece', salePrice: 60_000, avgCost: 25_000 });
+
+const line = (product, quantity, unitCost) => ({ productId: String(product._id), quantity, unitCost });
+
+const createDraft = (token, supplier, items, extra = {}) =>
+  authed('post', '/api/purchase-orders', token).send({
+    supplierId: String(supplier._id),
+    items,
+    ...extra,
+  });
+
+const action = (token, order, name) =>
+  authed('post', `/api/purchase-orders/${order.id}/${name}`, token);
+
+const stockOf = async (product) => {
+  const rows = await Stock.find({ product: product._id }).lean();
+  return Object.fromEntries(rows.map((row) => [row.location, row.quantity]));
+};
+
+const costsOf = async (product) =>
+  Product.findById(product._id, 'avgCost lastCost -_id').lean();
+
+const balanceOf = async (supplier) => (await Supplier.findById(supplier._id).lean()).balance;
+
+const lineFor = (order, product) =>
+  order.items.find((item) => item.productId === String(product._id));
+
+/** A manager, a supplier owed `openingBalance`, and an ordered PO for daal, meat and oil. */
+async function setupOrderedPo({ openingBalance = 50_000 } = {}) {
+  const { accessToken, user } = await loginAs('manager');
+  const supplier = await createSupplier({ name: 'Ahmed Traders', openingBalance });
+  const [daal, meat, oil] = [await createDaal(), await createMeat(), await createOil()];
+  const created = await createDraft(accessToken, supplier, [
+    line(daal, 10_000, 46_000),
+    line(meat, 2000, 120_000),
+    line(oil, 12, 30_000),
+  ]).expect(201);
+  const ordered = await action(accessToken, created.body.data.purchaseOrder, 'order').expect(200);
+  return { accessToken, user, supplier, daal, meat, oil, order: ordered.body.data.purchaseOrder };
+}
+
+describe('purchase order access control', () => {
+  it('rejects requests without a token', async () => {
+    await request(app).get('/api/purchase-orders').expect(401);
+  });
+
+  it('rejects cashiers on every purchase order route', async () => {
+    const { accessToken } = await loginAs('cashier');
+    const base = `/api/purchase-orders/${FAKE_ID}`;
+
+    for (const [method, path] of [
+      ['get', '/api/purchase-orders'],
+      ['post', '/api/purchase-orders'],
+      ['get', base],
+      ['patch', base],
+      ['post', `${base}/order`],
+      ['post', `${base}/cancel`],
+      ['post', `${base}/receive`],
+    ]) {
+      const response = await authed(method, path, accessToken).send({});
+      expect(response.status).toBe(403);
+    }
+  });
+
+  it('lets a super_admin create and receive a purchase order', async () => {
+    const { accessToken } = await loginAs('super_admin');
+    const supplier = await createSupplier();
+    const oil = await createOil();
+    const created = await createDraft(accessToken, supplier, [line(oil, 12, 30_000)]).expect(201);
+
+    await action(accessToken, created.body.data.purchaseOrder, 'receive').expect(200);
+
+    expect(await stockOf(oil)).toEqual({ warehouse: 12, shop: 0 });
+  });
+});
+
+describe('POST /api/purchase-orders', () => {
+  it('creates a draft with product snapshots, destinations and totals', async () => {
+    const { accessToken, user } = await loginAs('manager');
+    const supplier = await createSupplier({ name: 'Ahmed Traders' });
+    const daal = await createDaal();
+    const meat = await createMeat();
+    const oil = await createOil();
+
+    const response = await createDraft(
+      accessToken,
+      supplier,
+      [line(daal, 2500, 40_000), line(meat, 1500, 120_000), line(oil, 10, 25_000)],
+      { expectedDate: '2026-12-20', notes: ' Deliver before noon ' },
+    ).expect(201);
+
+    const { purchaseOrder } = response.body.data;
+    expect(purchaseOrder).toEqual({
+      id: expect.any(String),
+      poNumber: 'PO-000001',
+      supplier: { id: String(supplier._id), name: 'Ahmed Traders' },
+      status: 'draft',
+      items: [
+        {
+          id: expect.any(String),
+          productId: String(daal._id),
+          productName: 'Daal Mash',
+          unitType: 'weight',
+          quantity: 2500,
+          unitCost: 40_000,
+          receivedQuantity: null,
+          receivedUnitCost: null,
+          location: 'warehouse',
+          expiryDate: null,
+        },
+        expect.objectContaining({ productName: 'Beef', location: 'shop', unitType: 'weight' }),
+        expect.objectContaining({ productName: 'Cooking Oil', location: 'warehouse', unitType: 'piece' }),
+      ],
+      // 2.5 kg x Rs 400 + 1.5 kg x Rs 1200 + 10 x Rs 250
+      orderTotal: 100_000 + 180_000 + 250_000,
+      receivedTotal: null,
+      supplierInvoiceNo: '',
+      expectedDate: '2026-12-20T00:00:00.000Z',
+      notes: 'Deliver before noon',
+      createdBy: { id: user.id, name: 'Test manager' },
+      orderedAt: null,
+      receivedAt: null,
+      receivedBy: null,
+      cancelledAt: null,
+      createdAt: expect.any(String),
+    });
+  });
+
+  it('numbers orders in sequence', async () => {
+    const { accessToken } = await loginAs('manager');
+    const supplier = await createSupplier();
+    const oil = await createOil();
+
+    const first = await createDraft(accessToken, supplier, [line(oil, 1, 100)]).expect(201);
+    const second = await createDraft(accessToken, supplier, [line(oil, 1, 100)]).expect(201);
+
+    expect(first.body.data.purchaseOrder.poNumber).toBe('PO-000001');
+    expect(second.body.data.purchaseOrder.poNumber).toBe('PO-000002');
+  });
+
+  it('validates the body', async () => {
+    const { accessToken } = await loginAs('manager');
+    const supplier = await createSupplier();
+    const oil = await createOil();
+    const ok = line(oil, 1, 100);
+
+    for (const body of [
+      { items: [ok] },
+      { supplierId: 'bad', items: [ok] },
+      { supplierId: String(supplier._id), items: [] },
+      { supplierId: String(supplier._id), items: [{ ...ok, quantity: 0 }] },
+      { supplierId: String(supplier._id), items: [{ ...ok, quantity: 1.5 }] },
+      { supplierId: String(supplier._id), items: [{ ...ok, unitCost: -1 }] },
+      { supplierId: String(supplier._id), items: [{ ...ok, unitCost: 10_000_001 }] },
+      { supplierId: String(supplier._id), items: [ok, ok] },
+      { supplierId: String(supplier._id), items: [ok], expectedDate: '20-12-2026' },
+      { supplierId: String(supplier._id), items: [ok], status: 'received' },
+    ]) {
+      const response = await authed('post', '/api/purchase-orders', accessToken).send(body);
+      expect(response.status).toBe(400);
+      expect(response.body.error.code).toBe('VALIDATION_ERROR');
+    }
+    expect(await PurchaseOrder.countDocuments()).toBe(0);
+  });
+
+  it('accepts bodies above the global size limit and caps lines at 200', async () => {
+    const { accessToken } = await loginAs('manager');
+    const supplier = await createSupplier();
+    const items = Array.from({ length: 201 }, () => ({
+      productId: crypto.randomBytes(12).toString('hex'),
+      quantity: 1_000_000,
+      unitCost: 10_000_000,
+    }));
+
+    const response = await createDraft(accessToken, supplier, items).expect(400);
+
+    expect(response.body.error.details).toEqual([
+      { field: 'items', message: 'At most 200 items per purchase order' },
+    ]);
+  });
+
+  it('rejects missing or inactive suppliers', async () => {
+    const { accessToken } = await loginAs('manager');
+    const oil = await createOil();
+    const inactive = await createSupplier({ isActive: false });
+
+    const missing = await createDraft(accessToken, { _id: FAKE_ID }, [line(oil, 1, 1)]).expect(400);
+    expect(missing.body.error.code).toBe('SUPPLIER_NOT_FOUND');
+    const closed = await createDraft(accessToken, inactive, [line(oil, 1, 1)]).expect(400);
+    expect(closed.body.error.code).toBe('SUPPLIER_INACTIVE');
+  });
+
+  it('rejects missing or inactive products', async () => {
+    const { accessToken } = await loginAs('manager');
+    const supplier = await createSupplier();
+    const oil = await createOil();
+    const retired = await createProduct({ name: 'Old Ghee', isActive: false });
+
+    const response = await createDraft(accessToken, supplier, [
+      line(oil, 1, 1),
+      line(retired, 1, 1),
+      { productId: FAKE_ID, quantity: 1, unitCost: 1 },
+    ]).expect(400);
+
+    expect(response.body.error).toMatchObject({
+      code: 'PRODUCT_UNAVAILABLE',
+      details: [{ productId: String(retired._id) }, { productId: FAKE_ID }],
+    });
+  });
+});
+
+describe('GET /api/purchase-orders', () => {
+  it('lists newest first and filters by status, supplier and PO number', async () => {
+    const { accessToken } = await loginAs('manager');
+    const [first, second] = [await createSupplier(), await createSupplier()];
+    const oil = await createOil();
+    for (const supplier of [first, second, first]) {
+      await createDraft(accessToken, supplier, [line(oil, 1, 100)]).expect(201);
+    }
+    await action(accessToken, { id: (await PurchaseOrder.findOne({ poNumber: 'PO-000002' }))._id }, 'order')
+      .expect(200);
+
+    const numbers = async (query) => {
+      const response = await authed('get', `/api/purchase-orders?${query}`, accessToken).expect(200);
+      return response.body.data.purchaseOrders.map((order) => order.poNumber);
+    };
+
+    expect(await numbers('')).toEqual(['PO-000003', 'PO-000002', 'PO-000001']);
+    expect(await numbers('status=ordered')).toEqual(['PO-000002']);
+    expect(await numbers(`supplierId=${first._id}`)).toEqual(['PO-000003', 'PO-000001']);
+    expect(await numbers('search=000001')).toEqual(['PO-000001']);
+    expect(await numbers('search=.*')).toEqual([]);
+
+    const page = await authed('get', '/api/purchase-orders?limit=2&page=2', accessToken).expect(200);
+    expect(page.body.data.pagination).toEqual({ page: 2, limit: 2, total: 3, totalPages: 2 });
+  });
+
+  it('validates the query', async () => {
+    const { accessToken } = await loginAs('manager');
+
+    for (const query of ['status=open', 'supplierId=1', 'limit=0', 'sort=1']) {
+      await authed('get', `/api/purchase-orders?${query}`, accessToken).expect(400);
+    }
+  });
+});
+
+describe('GET /api/purchase-orders/:purchaseOrderId', () => {
+  it('returns one order, 404 when missing and 400 for an invalid id', async () => {
+    const { accessToken } = await loginAs('manager');
+    const supplier = await createSupplier();
+    const oil = await createOil();
+    const created = await createDraft(accessToken, supplier, [line(oil, 1, 100)]).expect(201);
+    const { id } = created.body.data.purchaseOrder;
+
+    const found = await authed('get', `/api/purchase-orders/${id}`, accessToken).expect(200);
+    expect(found.body.data.purchaseOrder.id).toBe(id);
+    const missing = await authed('get', `/api/purchase-orders/${FAKE_ID}`, accessToken).expect(404);
+    expect(missing.body.error.code).toBe('PO_NOT_FOUND');
+    await authed('get', '/api/purchase-orders/nope', accessToken).expect(400);
+  });
+});
+
+describe('PATCH /api/purchase-orders/:purchaseOrderId', () => {
+  it('edits a draft and replaces its lines', async () => {
+    const { accessToken } = await loginAs('manager');
+    const supplier = await createSupplier();
+    const other = await createSupplier({ name: 'Bilal Dairy' });
+    const [oil, daal] = [await createOil(), await createDaal()];
+    const created = await createDraft(accessToken, supplier, [line(oil, 1, 100)], {
+      expectedDate: '2026-12-20',
+    }).expect(201);
+    const path = `/api/purchase-orders/${created.body.data.purchaseOrder.id}`;
+
+    const response = await authed('patch', path, accessToken)
+      .send({
+        supplierId: String(other._id),
+        items: [line(daal, 750, 40_000)],
+        expectedDate: null,
+        notes: 'Changed',
+      })
+      .expect(200);
+
+    expect(response.body.data.purchaseOrder).toMatchObject({
+      supplier: { id: String(other._id), name: 'Bilal Dairy' },
+      items: [expect.objectContaining({ productId: String(daal._id), quantity: 750 })],
+      orderTotal: 30_000,
+      expectedDate: null,
+      notes: 'Changed',
+      status: 'draft',
+    });
+  });
+
+  it('validates the body and the new supplier', async () => {
+    const { accessToken } = await loginAs('manager');
+    const supplier = await createSupplier();
+    const inactive = await createSupplier({ isActive: false });
+    const oil = await createOil();
+    const created = await createDraft(accessToken, supplier, [line(oil, 1, 100)]).expect(201);
+    const path = `/api/purchase-orders/${created.body.data.purchaseOrder.id}`;
+
+    await authed('patch', path, accessToken).send({}).expect(400);
+    await authed('patch', path, accessToken).send({ items: [] }).expect(400);
+    await authed('patch', path, accessToken).send({ orderTotal: 1 }).expect(400);
+    const response = await authed('patch', path, accessToken)
+      .send({ supplierId: String(inactive._id) })
+      .expect(400);
+    expect(response.body.error.code).toBe('SUPPLIER_INACTIVE');
+    await authed('patch', `/api/purchase-orders/${FAKE_ID}`, accessToken)
+      .send({ notes: 'x' })
+      .expect(404);
+  });
+
+  it('refuses to edit an order that is no longer a draft', async () => {
+    const { accessToken, order } = await setupOrderedPo();
+
+    const response = await authed('patch', `/api/purchase-orders/${order.id}`, accessToken)
+      .send({ notes: 'Too late' })
+      .expect(409);
+
+    expect(response.body.error.code).toBe('PO_NOT_EDITABLE');
+  });
+});
+
+describe('purchase order status changes', () => {
+  it('orders a draft once', async () => {
+    const { accessToken } = await loginAs('manager');
+    const supplier = await createSupplier();
+    const oil = await createOil();
+    const created = await createDraft(accessToken, supplier, [line(oil, 1, 100)]).expect(201);
+    const order = created.body.data.purchaseOrder;
+
+    const ordered = await action(accessToken, order, 'order').expect(200);
+    expect(ordered.body.data.purchaseOrder).toMatchObject({
+      status: 'ordered',
+      orderedAt: expect.any(String),
+    });
+
+    const again = await action(accessToken, order, 'order').expect(409);
+    expect(again.body.error).toMatchObject({
+      code: 'PO_INVALID_STATUS',
+      message: 'This purchase order is already ordered',
+    });
+  });
+
+  it('cancels drafts and ordered orders, then blocks every other change', async () => {
+    const { accessToken, order } = await setupOrderedPo();
+
+    const cancelled = await action(accessToken, order, 'cancel').expect(200);
+    expect(cancelled.body.data.purchaseOrder).toMatchObject({
+      status: 'cancelled',
+      cancelledAt: expect.any(String),
+    });
+
+    expect((await action(accessToken, order, 'cancel').expect(409)).body.error.code).toBe(
+      'PO_INVALID_STATUS',
+    );
+    expect((await action(accessToken, order, 'order').expect(409)).body.error.code).toBe(
+      'PO_INVALID_STATUS',
+    );
+    expect((await action(accessToken, order, 'receive').expect(409)).body.error.code).toBe(
+      'PO_NOT_RECEIVABLE',
+    );
+  });
+
+  it('cancels a draft', async () => {
+    const { accessToken } = await loginAs('manager');
+    const supplier = await createSupplier();
+    const oil = await createOil();
+    const created = await createDraft(accessToken, supplier, [line(oil, 1, 100)]).expect(201);
+
+    const response = await action(accessToken, created.body.data.purchaseOrder, 'cancel').expect(200);
+
+    expect(response.body.data.purchaseOrder.status).toBe('cancelled');
+  });
+
+  it('returns 404 for a missing order', async () => {
+    const { accessToken } = await loginAs('manager');
+
+    for (const name of ['order', 'cancel', 'receive']) {
+      const response = await action(accessToken, { id: FAKE_ID }, name).expect(404);
+      expect(response.body.error.code).toBe('PO_NOT_FOUND');
+    }
+  });
+});
+
+describe('POST /api/purchase-orders/:purchaseOrderId/receive', () => {
+  it('receives stock, batches, costs, the payable and a payment in one step', async () => {
+    const { accessToken, user, supplier, daal, meat, oil, order } = await setupOrderedPo();
+
+    const response = await action(accessToken, order, 'receive')
+      .send({
+        items: [
+          { lineId: lineFor(order, meat).id, quantity: 1500, unitCost: 118_000, expiryDate: '2026-12-20' },
+          { lineId: lineFor(order, oil).id, quantity: 0, unitCost: 30_000 },
+        ],
+        supplierInvoiceNo: ' INV-77 ',
+        paidAmount: 100_000,
+      })
+      .expect(200);
+
+    const { purchaseOrder, supplier: updatedSupplier } = response.body.data;
+    // 10 kg x Rs 460 (as ordered) + 1.5 kg x Rs 1180 + nothing for the oil
+    const receivedTotal = 460_000 + 177_000;
+    expect(purchaseOrder).toMatchObject({
+      status: 'received',
+      receivedAt: expect.any(String),
+      receivedBy: { id: user.id, name: 'Test manager' },
+      supplierInvoiceNo: 'INV-77',
+      receivedTotal,
+    });
+    expect(lineFor(purchaseOrder, daal)).toMatchObject({
+      receivedQuantity: 10_000,
+      receivedUnitCost: 46_000,
+      location: 'warehouse',
+      expiryDate: null,
+    });
+    expect(lineFor(purchaseOrder, meat)).toMatchObject({
+      receivedQuantity: 1500,
+      receivedUnitCost: 118_000,
+      location: 'shop',
+      expiryDate: '2026-12-20T00:00:00.000Z',
+    });
+    expect(lineFor(purchaseOrder, oil)).toMatchObject({ receivedQuantity: 0, expiryDate: null });
+
+    expect(await stockOf(daal)).toEqual({ warehouse: 15_000, shop: 1000 });
+    expect(await stockOf(meat)).toEqual({ warehouse: 0, shop: 1500 });
+    expect(await stockOf(oil)).toEqual({ warehouse: 0, shop: 0 });
+
+    // (6 kg x 400 + 10 kg x 460) / 16 kg = Rs 437.50 per kg
+    expect(await costsOf(daal)).toEqual({ avgCost: 43_750, lastCost: 46_000 });
+    expect(await costsOf(meat)).toEqual({ avgCost: 118_000, lastCost: 118_000 });
+    expect(await costsOf(oil)).toEqual({ avgCost: 25_000, lastCost: 0 });
+
+    const movements = await StockMovement.find().sort({ productName: 1 }).lean();
+    expect(movements).toEqual([
+      expect.objectContaining({
+        productName: 'Beef',
+        location: 'shop',
+        type: 'purchase_receive',
+        quantity: 1500,
+        balanceAfter: 1500,
+        unitCost: 118_000,
+      }),
+      expect.objectContaining({
+        productName: 'Daal Mash',
+        location: 'warehouse',
+        type: 'purchase_receive',
+        quantity: 10_000,
+        balanceAfter: 15_000,
+        unitCost: 46_000,
+      }),
+    ]);
+    expect(movements.map((movement) => movement.ref)).toEqual([
+      { kind: 'purchase_order', id: expect.anything() },
+      { kind: 'purchase_order', id: expect.anything() },
+    ]);
+    expect(String(movements[0].ref.id)).toBe(order.id);
+
+    const batches = await StockBatch.find().lean();
+    expect(batches).toEqual([
+      expect.objectContaining({
+        product: meat._id,
+        location: 'shop',
+        quantity: 1500,
+        expiryDate: new Date('2026-12-20T00:00:00.000Z'),
+      }),
+    ]);
+
+    const expectedBalance = 50_000 + receivedTotal - 100_000;
+    expect(updatedSupplier.balance).toBe(expectedBalance);
+    expect(await balanceOf(supplier)).toBe(expectedBalance);
+    const payments = await SupplierPayment.find().lean();
+    expect(payments).toEqual([
+      expect.objectContaining({
+        paymentNumber: 'PAY-000001',
+        amount: 100_000,
+        note: `Paid on receiving ${order.poNumber}`,
+        status: 'completed',
+      }),
+    ]);
+
+    const statement = await authed(
+      'get',
+      `/api/suppliers/${supplier._id}/statement?dateFrom=2000-01-01&dateTo=2099-12-31`,
+      accessToken,
+    ).expect(200);
+    expect(statement.body.data.entries.map((entry) => [entry.kind, entry.balance])).toEqual([
+      ['purchase', 50_000 + receivedTotal],
+      ['payment', expectedBalance],
+    ]);
+    expect(statement.body.data.closingBalance).toBe(expectedBalance);
+  });
+
+  it('receives a draft exactly as ordered when no lines are sent', async () => {
+    const { accessToken } = await loginAs('manager');
+    const supplier = await createSupplier();
+    const oil = await createOil();
+    const created = await createDraft(accessToken, supplier, [line(oil, 12, 30_000)]).expect(201);
+
+    const response = await action(accessToken, created.body.data.purchaseOrder, 'receive').expect(200);
+
+    expect(response.body.data.purchaseOrder.receivedTotal).toBe(360_000);
+    expect(response.body.data.supplier.balance).toBe(360_000);
+    expect(await stockOf(oil)).toEqual({ warehouse: 12, shop: 0 });
+    expect(await SupplierPayment.countDocuments()).toBe(0);
+  });
+
+  it('sends a line to the shop when the product became shopOnly after ordering', async () => {
+    const { accessToken, daal, order } = await setupOrderedPo();
+    await Stock.updateOne({ product: daal._id, location: 'warehouse' }, { quantity: 0 });
+    await Product.updateOne({ _id: daal._id }, { shopOnly: true });
+
+    const response = await action(accessToken, order, 'receive').expect(200);
+
+    expect(lineFor(response.body.data.purchaseOrder, daal).location).toBe('shop');
+    expect(await stockOf(daal)).toEqual({ warehouse: 0, shop: 11_000 });
+  });
+
+  it('receives only once, even when two clicks arrive together', async () => {
+    const { accessToken, daal, order } = await setupOrderedPo();
+
+    const responses = await Promise.all([
+      action(accessToken, order, 'receive'),
+      action(accessToken, order, 'receive'),
+    ]);
+
+    expect(responses.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(responses.find((r) => r.status === 409).body.error.code).toBe('PO_NOT_RECEIVABLE');
+    expect(await stockOf(daal)).toEqual({ warehouse: 15_000, shop: 1000 });
+    expect(await StockMovement.countDocuments()).toBe(3);
+
+    const again = await action(accessToken, order, 'receive').expect(409);
+    expect(again.body.error.message).toBe('This purchase order is already received');
+    expect(await stockOf(daal)).toEqual({ warehouse: 15_000, shop: 1000 });
+  });
+
+  it('rolls everything back when a step fails midway', async () => {
+    const { accessToken, supplier, daal, meat, order } = await setupOrderedPo();
+    const spy = jest
+      .spyOn(Supplier, 'findOneAndUpdate')
+      .mockRejectedValueOnce(new Error('Simulated database failure'));
+
+    try {
+      const response = await action(accessToken, order, 'receive')
+        .send({
+          items: [
+            { lineId: lineFor(order, meat).id, quantity: 500, unitCost: 1, expiryDate: '2027-01-01' },
+          ],
+          paidAmount: 1000,
+        })
+        .expect(500);
+      expect(response.body.error.code).toBe('INTERNAL_ERROR');
+    } finally {
+      spy.mockRestore();
+    }
+
+    const stored = await PurchaseOrder.findById(order.id).lean();
+    expect(stored).toMatchObject({ status: 'ordered', receivedAt: null, receivedTotal: null });
+    expect(stored.items.every((item) => item.receivedQuantity === null)).toBe(true);
+    expect(await stockOf(daal)).toEqual({ warehouse: 5000, shop: 1000 });
+    expect(await stockOf(meat)).toEqual({ warehouse: 0, shop: 0 });
+    expect(await costsOf(daal)).toEqual({ avgCost: 40_000, lastCost: 0 });
+    expect(await StockMovement.countDocuments()).toBe(0);
+    expect(await StockBatch.countDocuments()).toBe(0);
+    expect(await SupplierPayment.countDocuments()).toBe(0);
+    expect(await balanceOf(supplier)).toBe(50_000);
+
+    await action(accessToken, order, 'receive').expect(200);
+  });
+
+  it('rejects paying more than the receipt plus the previous balance', async () => {
+    const { accessToken, user } = await loginAs('manager');
+    const supplier = await createSupplier({ openingBalance: 5000 });
+    const oil = await createOil();
+    const draft = async () =>
+      (await createDraft(accessToken, supplier, [line(oil, 2, 23_000)]).expect(201)).body.data
+        .purchaseOrder;
+
+    const first = await draft();
+    const response = await action(accessToken, first, 'receive')
+      .send({ paidAmount: 51_001 })
+      .expect(400);
+    expect(response.body.error.code).toBe('SUPPLIER_OVERPAYMENT');
+    expect((await PurchaseOrder.findById(first.id).lean()).status).toBe('draft');
+    expect(await stockOf(oil)).toEqual({ warehouse: 0, shop: 0 });
+    expect(await balanceOf(supplier)).toBe(5000);
+
+    const paid = await action(accessToken, first, 'receive').send({ paidAmount: 51_000 }).expect(200);
+    expect(paid.body.data.supplier.balance).toBe(0);
+    expect(await SupplierPayment.find({ createdBy: user.id }).countDocuments()).toBe(1);
+  });
+
+  it('rejects unknown lines, nothing delivered and inactive products', async () => {
+    const { accessToken, daal, meat, oil, order } = await setupOrderedPo();
+    const receive = (body) => action(accessToken, order, 'receive').send(body);
+
+    const unknown = await receive({ items: [{ lineId: FAKE_ID, quantity: 1, unitCost: 1 }] })
+      .expect(400);
+    expect(unknown.body.error).toMatchObject({
+      code: 'PO_LINE_NOT_FOUND',
+      details: [{ lineId: FAKE_ID }],
+    });
+
+    const nothing = await receive({
+      items: [daal, meat, oil].map((product) => ({
+        lineId: lineFor(order, product).id,
+        quantity: 0,
+        unitCost: 0,
+      })),
+    }).expect(400);
+    expect(nothing.body.error.code).toBe('NOTHING_TO_RECEIVE');
+
+    await Product.updateOne({ _id: oil._id }, { isActive: false });
+    const inactive = await receive({}).expect(400);
+    expect(inactive.body.error).toMatchObject({
+      code: 'PRODUCT_UNAVAILABLE',
+      details: [{ productId: String(oil._id) }],
+    });
+
+    // A line that was not delivered may point at an inactive product.
+    await receive({ items: [{ lineId: lineFor(order, oil).id, quantity: 0, unitCost: 0 }] })
+      .expect(200);
+  });
+
+  it('validates the body', async () => {
+    const { accessToken, order } = await setupOrderedPo();
+    const lineId = order.items[0].id;
+
+    for (const body of [
+      { items: [{ lineId, quantity: -1, unitCost: 0 }] },
+      { items: [{ lineId, quantity: 1 }] },
+      { items: [{ lineId, quantity: 1, unitCost: 1 }, { lineId, quantity: 2, unitCost: 1 }] },
+      { items: [{ lineId, quantity: 1, unitCost: 1, expiryDate: 'soon' }] },
+      { paidAmount: -1 },
+      { paidAmount: 1.5 },
+      { receivedTotal: 0 },
+    ]) {
+      const response = await action(accessToken, order, 'receive').send(body);
+      expect(response.status).toBe(400);
+      expect(response.body.error.code).toBe('VALIDATION_ERROR');
+    }
+    expect((await PurchaseOrder.findById(order.id).lean()).status).toBe('ordered');
+  });
+});

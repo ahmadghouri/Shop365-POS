@@ -1,35 +1,52 @@
 /**
- * Seeds one admin and one normal user.
+ * Seeds one super_admin, one manager, and one cashier.
  *
  *   pnpm --filter backend seed
  *
  * - Non-destructive: existing users are left unchanged (no password reset,
  *   nothing deleted). Safe to run many times.
  * - Credentials come from SEED_* env variables. Development defaults are
- *   used only outside production; production requires explicit values.
+ *   used only outside production. Production requires the SEED_ADMIN_*
+ *   values and seeds the manager and cashier only when theirs are set.
  */
 const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
 const { config } = require('../src/config/env');
 const { User } = require('../src/models/User');
-const { registerBody } = require('../src/validators/auth.validators');
+const { createUserBody } = require('../src/validators/admin.validators');
 
 const DEV_DEFAULTS = Object.freeze({
   admin: { name: 'Admin User', email: 'admin@example.com', password: 'Admin12345' },
-  user: { name: 'Normal User', email: 'user@example.com', password: 'User12345' },
+  manager: { name: 'Shop Manager', email: 'manager@example.com', password: 'Manager12345' },
+  cashier: { name: 'Shop Cashier', email: 'cashier@example.com', password: 'Cashier12345' },
 });
+
+const SEED_ACCOUNTS = Object.freeze([
+  {
+    role: 'super_admin',
+    prefix: 'SEED_ADMIN',
+    defaults: DEV_DEFAULTS.admin,
+    requiredInProduction: true,
+  },
+  { role: 'manager', prefix: 'SEED_MANAGER', defaults: DEV_DEFAULTS.manager },
+  { role: 'cashier', prefix: 'SEED_CASHIER', defaults: DEV_DEFAULTS.cashier },
+]);
 
 /** Builds the list of users to seed from env, validating every value. */
 function resolveSeedUsers(env = process.env, { isProduction = config.isProduction } = {}) {
-  const roles = [
-    { role: 'admin', prefix: 'SEED_ADMIN', defaults: DEV_DEFAULTS.admin },
-    { role: 'user', prefix: 'SEED_USER', defaults: DEV_DEFAULTS.user },
-  ];
-
   // Empty values (e.g. `SEED_ADMIN_EMAIL=` copied from .env.example) count as unset.
   const read = (name) => env[name]?.trim() || undefined;
 
-  return roles.map(({ role, prefix, defaults }) => {
+  // In production, accounts other than the admin are seeded only when configured.
+  const accounts = SEED_ACCOUNTS.filter(
+    ({ prefix, requiredInProduction }) =>
+      !isProduction ||
+      requiredInProduction ||
+      read(`${prefix}_EMAIL`) ||
+      read(`${prefix}_PASSWORD`),
+  );
+
+  return accounts.map(({ role, prefix, defaults }) => {
     const email = read(`${prefix}_EMAIL`);
     const password = read(`${prefix}_PASSWORD`);
 
@@ -37,10 +54,11 @@ function resolveSeedUsers(env = process.env, { isProduction = config.isProductio
       throw new Error(`${prefix}_EMAIL and ${prefix}_PASSWORD are required in production`);
     }
 
-    const result = registerBody.safeParse({
+    const result = createUserBody.safeParse({
       name: read(`${prefix}_NAME`) ?? defaults.name,
       email: email ?? defaults.email,
       password: password ?? defaults.password,
+      role,
     });
 
     if (!result.success) {
@@ -50,7 +68,7 @@ function resolveSeedUsers(env = process.env, { isProduction = config.isProductio
       throw new Error(`Invalid seed data: ${problems}`);
     }
 
-    return { ...result.data, role };
+    return result.data;
   });
 }
 
@@ -82,7 +100,8 @@ async function main() {
     for (const { email, role, status } of results) {
       console.log(`[seed] ${status === 'created' ? 'Created' : 'Already exists'}: ${email} (${role})`);
     }
-    if (!process.env.SEED_ADMIN_PASSWORD || !process.env.SEED_USER_PASSWORD) {
+    const usesDefaults = SEED_ACCOUNTS.some(({ prefix }) => !process.env[`${prefix}_PASSWORD`]);
+    if (!config.isProduction && usesDefaults) {
       console.log('[seed] Development default passwords are listed in backend/.env.example');
     }
   } finally {

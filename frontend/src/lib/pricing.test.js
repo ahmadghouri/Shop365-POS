@@ -1,0 +1,83 @@
+import { PRICE_UNIT_SIZE, lineTotal, mulDivRound, roundToCash, unitPrice } from './pricing';
+
+// Same fixture table as backend/tests/unit/pricing.test.js.
+const LINE_TOTAL_CASES = [
+  [250, 50_000, 'weight', 12_500],
+  [1_500, 50_000, 'weight', 75_000],
+  [500, 1, 'weight', 1],
+  [499, 1, 'weight', 0],
+  [333, 1_500, 'weight', 500],
+  [333, 1_499, 'weight', 499],
+  [1, 499, 'weight', 0],
+  [1_000_000, 10_000_000, 'weight', 10_000_000_000],
+  [750, 32_000, 'volume', 24_000],
+  [1, 1_500, 'volume', 2],
+  [3, 5_000, 'piece', 15_000],
+  [0, 5_000, 'piece', 0],
+];
+
+const UNIT_PRICE_CASES = [
+  [{ quantity: 250, priceOverride: null }, { salePrice: 50_000, unitType: 'weight' }, 12_500],
+  [{ quantity: 250 }, { salePrice: 50_000, unitType: 'weight' }, 12_500],
+  [{ quantity: 250, priceOverride: 10_000 }, { salePrice: 50_000, unitType: 'weight' }, 10_000],
+  [{ quantity: 250, priceOverride: 0 }, { salePrice: 50_000, unitType: 'weight' }, 0],
+  [{ quantity: 8, priceOverride: null }, { salePrice: 5_000, unitType: 'piece' }, 40_000],
+  [{ quantity: 333, priceOverride: null }, { salePrice: 1_500, unitType: 'volume' }, 500],
+];
+
+const ROUND_TO_CASH_CASES = [
+  [12_350, 12_400, 50],
+  [12_349, 12_300, -49],
+  [12_300, 12_300, 0],
+  [99, 100, 1],
+  [50, 100, 50],
+  [49, 0, -49],
+  [0, 0, 0],
+];
+
+const MUL_DIV_ROUND_CASES = [
+  [7, 1, 2, 4],
+  [5, 1, 2, 3],
+  [1, 1, 3, 0],
+  [2, 1, 3, 1],
+  [12_345, 37, 100, 4_568],
+  [10_000_000_000, 1_000_000, 3, 3_333_333_333_333_333],
+  [4_503_599_627_370_497, 3, 2, 6_755_399_441_055_746],
+  [Number.MAX_SAFE_INTEGER, 1_000, 1_000, Number.MAX_SAFE_INTEGER],
+];
+
+describe('pricing', () => {
+  it('prices weight and volume per 1000 base units and pieces per unit', () => {
+    expect(PRICE_UNIT_SIZE).toEqual({ weight: 1000, volume: 1000, piece: 1 });
+  });
+
+  it.each(LINE_TOTAL_CASES)('lineTotal(%p, %p, %p) is %p', (quantity, price, unitType, expected) => {
+    expect(lineTotal(quantity, price, unitType)).toBe(expected);
+  });
+
+  it('rejects an unknown unit type', () => {
+    expect(() => lineTotal(1, 100, 'box')).toThrow(RangeError);
+    expect(() => lineTotal(1, 100, 'toString')).toThrow(RangeError);
+  });
+
+  it.each(UNIT_PRICE_CASES)('unitPrice(%p, %p) is %p', (unit, product, expected) => {
+    expect(unitPrice(unit, product)).toBe(expected);
+  });
+
+  it.each(ROUND_TO_CASH_CASES)('roundToCash(%p) is %p with roundOff %p', (net, total, roundOff) => {
+    expect(roundToCash(net)).toEqual({ total, roundOff });
+  });
+
+  it.each(MUL_DIV_ROUND_CASES)('mulDivRound(%p, %p, %p) is %p', (a, b, c, expected) => {
+    expect(mulDivRound(a, b, c)).toBe(expected);
+  });
+
+  it.each([
+    [-1, 1, 1],
+    [1, -1, 1],
+    [1, 1, 0],
+    [1.5, 1, 1],
+  ])('mulDivRound(%p, %p, %p) rejects invalid input', (a, b, c) => {
+    expect(() => mulDivRound(a, b, c)).toThrow(RangeError);
+  });
+});

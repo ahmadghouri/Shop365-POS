@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { LogIn } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { FormAlert } from '@/components/form/FormAlert';
@@ -8,24 +8,17 @@ import { PasswordInput } from '@/components/form/PasswordInput';
 import { SubmitButton } from '@/components/form/SubmitButton';
 import { AuthLayout } from '@/components/layout/AuthLayout';
 import { useAuth } from '@/features/auth/auth-context';
-import { GoogleSignIn } from '@/features/auth/GoogleSignIn';
-import { getGoogleErrorMessage } from '@/features/auth/google';
 import { useFormState } from '@/hooks/use-form-state';
 import { collectErrors, fieldErrorsFromApi, validateEmail } from '@/lib/validation';
 
 export function LoginPage() {
   const { login } = useAuth();
-  const navigate = useNavigate();
   const location = useLocation();
-  const [searchParams] = useSearchParams();
   const { values, errors, setErrors, handleChange } = useFormState({ email: '', password: '' });
   const [formError, setFormError] = useState(null);
   const [pending, setPending] = useState(false);
 
   const notice = location.state?.notice;
-  // Set when the Google sign-in flow redirects back with an error.
-  const googleError = getGoogleErrorMessage(searchParams.get('error'));
-  const redirectTo = location.state?.from?.pathname ?? '/';
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -42,8 +35,8 @@ export function LoginPage() {
 
     setPending(true);
     try {
+      // PublicOnlyRoute sends the signed-in user back to the page they asked for.
       await login({ email: values.email.trim(), password: values.password });
-      navigate(redirectTo, { replace: true });
     } catch (error) {
       setErrors(fieldErrorsFromApi(error));
       setFormError(error.message);
@@ -55,17 +48,8 @@ export function LoginPage() {
     <AuthLayout
       title="Sign in"
       description="Enter your email and password to continue."
-      footer={
-        <>
-          Don&apos;t have an account?{' '}
-          <Link to="/register" className="font-medium text-foreground underline-offset-4 hover:underline">
-            Create one
-          </Link>
-        </>
-      }
+      footer="Accounts are created by your shop admin."
     >
-      <FormAlert message={googleError} />
-      <GoogleSignIn />
       <form className="grid gap-4" onSubmit={handleSubmit} noValidate>
         <FormAlert variant="success" message={notice} />
         <FormAlert message={formError} />

@@ -28,7 +28,7 @@ describe('apiRequest', () => {
 
   it('throws ApiError with the server code, message, and details', async () => {
     mockApi({
-      'POST /api/auth/register': {
+      'POST /api/auth/forgot-password': {
         status: 400,
         body: {
           error: {
@@ -40,9 +40,11 @@ describe('apiRequest', () => {
       },
     });
 
-    const error = await apiRequest('/auth/register', { method: 'POST', body: {}, auth: false }).catch(
-      (caught) => caught,
-    );
+    const error = await apiRequest('/auth/forgot-password', {
+      method: 'POST',
+      body: {},
+      auth: false,
+    }).catch((caught) => caught);
     expect(error).toBeInstanceOf(ApiError);
     expect(error.status).toBe(400);
     expect(error.code).toBe('VALIDATION_ERROR');

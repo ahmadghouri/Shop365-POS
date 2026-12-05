@@ -1,8 +1,9 @@
 const request = require('supertest');
 const { createApp } = require('../../src/app');
+const { User } = require('../../src/models/User');
 const { Session } = require('../../src/models/Session');
 const { useTestDatabase } = require('../helpers/db');
-const { getRefreshCookie, registerUser } = require('../helpers/auth');
+const { getRefreshCookie, createUserAndLogin } = require('../helpers/auth');
 
 useTestDatabase();
 
@@ -18,14 +19,14 @@ const authed = (method, path, token) =>
 
 describe('GET /api/auth/me', () => {
   it('returns the current user for a valid access token', async () => {
-    const { accessToken, user } = await registerUser(app);
+    const { accessToken, user } = await createUserAndLogin(app);
     const response = await authed('get', '/api/auth/me', accessToken).expect(200);
 
     expect(response.body.data.user).toEqual(user);
   });
 
   it('rejects missing, malformed, and tampered tokens', async () => {
-    const { accessToken } = await registerUser(app);
+    const { accessToken } = await createUserAndLogin(app);
 
     await request(app).get('/api/auth/me').expect(401);
     await request(app).get('/api/auth/me').set('Authorization', 'Basic abc').expect(401);
@@ -38,7 +39,7 @@ describe('GET /api/auth/me', () => {
 
 describe('POST /api/auth/refresh', () => {
   it('rotates the refresh token and returns a new access token', async () => {
-    const { refreshCookie } = await registerUser(app);
+    const { refreshCookie } = await createUserAndLogin(app);
 
     const response = await refresh(refreshCookie).expect(200);
     const nextCookie = getRefreshCookie(response);
@@ -65,7 +66,7 @@ describe('POST /api/auth/refresh', () => {
   });
 
   it('rejects a replayed token inside the grace window without revoking the session', async () => {
-    const { refreshCookie } = await registerUser(app);
+    const { refreshCookie } = await createUserAndLogin(app);
     const first = await refresh(refreshCookie).expect(200);
 
     const replay = await refresh(refreshCookie).expect(401);
@@ -76,7 +77,7 @@ describe('POST /api/auth/refresh', () => {
   });
 
   it('revokes the session when an old token is replayed after the grace window', async () => {
-    const { refreshCookie } = await registerUser(app);
+    const { refreshCookie } = await createUserAndLogin(app);
     const first = await refresh(refreshCookie).expect(200);
 
     // Simulate the grace window having passed.
@@ -91,29 +92,41 @@ describe('POST /api/auth/refresh', () => {
     expect(session.revokedReason).toBe('reuse_detected');
   });
 
+  it('rejects a deactivated user and revokes the session', async () => {
+    const { user, refreshCookie } = await createUserAndLogin(app);
+    await User.updateOne({ _id: user.id }, { $set: { isActive: false } });
+
+    const response = await refresh(refreshCookie).expect(401);
+
+    expect(response.body.error.code).toBe('ACCOUNT_DISABLED');
+    expect(response.headers['set-cookie'].join(';')).toMatch(/refresh_token=;/);
+    const session = await Session.findOne({ user: user.id });
+    expect(session.revokedReason).toBe('user_disabled');
+  });
+
   it('rejects an expired session', async () => {
-    const { refreshCookie } = await registerUser(app);
+    const { refreshCookie } = await createUserAndLogin(app);
     await Session.updateMany({}, { $set: { expiresAt: new Date(Date.now() - 1000) } });
 
     await refresh(refreshCookie).expect(401);
   });
 
   it('rejects requests from an untrusted origin (CSRF defence)', async () => {
-    const { refreshCookie } = await registerUser(app);
+    const { refreshCookie } = await createUserAndLogin(app);
     const response = await refresh(refreshCookie).set('Origin', 'https://evil.example').expect(403);
 
     expect(response.body.error.code).toBe('UNTRUSTED_ORIGIN');
   });
 
   it('accepts requests from the configured origin', async () => {
-    const { refreshCookie } = await registerUser(app);
+    const { refreshCookie } = await createUserAndLogin(app);
     await refresh(refreshCookie).set('Origin', 'http://localhost:5173').expect(200);
   });
 });
 
 describe('logout', () => {
   it('POST /logout revokes the session, clears the cookie, and blocks the access token', async () => {
-    const { refreshCookie, accessToken } = await registerUser(app);
+    const { refreshCookie, accessToken } = await createUserAndLogin(app);
 
     const response = await request(app)
       .post('/api/auth/logout')
@@ -132,7 +145,7 @@ describe('logout', () => {
   });
 
   it('POST /logout-all revokes every session of the user', async () => {
-    const { accessToken, credentials, refreshCookie } = await registerUser(app);
+    const { accessToken, credentials, refreshCookie } = await createUserAndLogin(app);
     const secondLogin = await request(app).post('/api/auth/login').send(credentials).expect(200);
 
     await authed('post', '/api/auth/logout-all', accessToken).expect(204);
@@ -144,7 +157,7 @@ describe('logout', () => {
 
 describe('sessions', () => {
   it('lists active sessions and marks the current one', async () => {
-    const { accessToken, credentials } = await registerUser(app);
+    const { accessToken, credentials } = await createUserAndLogin(app);
     await request(app)
       .post('/api/auth/login')
       .set('User-Agent', 'SecondDevice/1.0')
@@ -161,7 +174,7 @@ describe('sessions', () => {
   });
 
   it('revokes another session owned by the user', async () => {
-    const { accessToken, credentials } = await registerUser(app);
+    const { accessToken, credentials } = await createUserAndLogin(app);
     const second = await request(app).post('/api/auth/login').send(credentials).expect(200);
     const sessions = (await authed('get', '/api/auth/sessions', accessToken)).body.data.sessions;
     const other = sessions.find((session) => !session.current);
@@ -173,8 +186,8 @@ describe('sessions', () => {
   });
 
   it("cannot revoke another user's session (returns 404)", async () => {
-    const alice = await registerUser(app, { email: 'alice@example.com' });
-    const bob = await registerUser(app, { email: 'bob@example.com' });
+    const alice = await createUserAndLogin(app, { email: 'alice@example.com' });
+    const bob = await createUserAndLogin(app, { email: 'bob@example.com' });
     const bobSessions = (await authed('get', '/api/auth/sessions', bob.accessToken)).body.data
       .sessions;
 
@@ -189,7 +202,7 @@ describe('sessions', () => {
   });
 
   it('validates the session id', async () => {
-    const { accessToken } = await registerUser(app);
+    const { accessToken } = await createUserAndLogin(app);
     const response = await authed('delete', '/api/auth/sessions/not-an-id', accessToken).expect(
       400,
     );

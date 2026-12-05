@@ -1,8 +1,6 @@
 const { z } = require('zod');
-const { registerBody } = require('./auth.validators');
-
-// Reuse the exact rules from registration so both stay in sync.
-const { name, email, password: newPassword } = registerBody.shape;
+const { objectId } = require('./common.validators');
+const { name, email, newPassword } = require('./auth.validators');
 
 const currentPassword = z
   .string({ error: 'Current password is required' })
@@ -21,8 +19,6 @@ const changePasswordBody = z
     message: 'New password must be different from the current password',
   });
 
-const avatarParams = z.object({
-  userId: z.string().regex(/^[a-f\d]{24}$/i, 'Invalid user id'),
-});
+const avatarParams = z.object({ userId: objectId('user id') });
 
 module.exports = { updateProfileBody, changeEmailBody, changePasswordBody, avatarParams };

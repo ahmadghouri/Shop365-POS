@@ -1,8 +1,6 @@
+import { PageHeader } from '@/components/PageHeader';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { useAuth } from '@/features/auth/auth-context';
-import { useAuthProviders } from '@/features/auth/google';
 import { AppearanceSection } from '@/features/profile/AppearanceSection';
-import { ConnectedAccounts } from '@/features/profile/ConnectedAccounts';
 import { AvatarSection } from '@/features/profile/AvatarSection';
 import { EmailForm, PasswordForm, PersonalInfoForm } from '@/features/profile/ProfileForms';
 
@@ -21,17 +19,11 @@ function Section({ title, description, children }) {
 }
 
 export function ProfilePage() {
-  const { user } = useAuth();
-  const providers = useAuthProviders();
-
   return (
     <div className="grid gap-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Profile</h1>
-        <p className="text-muted-foreground">Manage your personal details, security, and theme.</p>
-      </div>
+      <PageHeader title="Profile" description="Manage your personal details, security, and theme." />
 
-      <Section title="Profile picture" description="Shown in the header and to admins.">
+      <Section title="Profile picture" description="Shown next to your name and on the staff list.">
         <AvatarSection />
       </Section>
 
@@ -49,12 +41,6 @@ export function ProfilePage() {
       >
         <PasswordForm />
       </Section>
-
-      {(providers.google || user.googleLinked) && (
-        <Section title="Connected accounts" description="Sign-in methods linked to your account.">
-          <ConnectedAccounts googleEnabled={providers.google} />
-        </Section>
-      )}
 
       <Section title="Appearance" description="Choose a theme. Saved in this browser.">
         <AppearanceSection />

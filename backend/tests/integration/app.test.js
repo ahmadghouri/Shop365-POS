@@ -3,9 +3,8 @@ const request = require('supertest');
 const { createApp } = require('../../src/app');
 const { authenticate, requireRole } = require('../../src/middleware/authenticate');
 const { errorHandler } = require('../../src/middleware/errorHandler');
-const { User } = require('../../src/models/User');
 const { useTestDatabase } = require('../helpers/db');
-const { registerUser } = require('../helpers/auth');
+const { createUserAndLogin } = require('../helpers/auth');
 
 useTestDatabase();
 
@@ -69,22 +68,19 @@ describe('app hardening', () => {
 
 describe('requireRole', () => {
   const adminApp = express();
-  adminApp.get('/admin', authenticate, requireRole('admin'), (req, res) => res.json({ ok: true }));
+  adminApp.get('/admin', authenticate, requireRole('super_admin', 'manager'), (req, res) =>
+    res.json({ ok: true }),
+  );
   adminApp.use(errorHandler);
 
-  it('blocks users without the role', async () => {
-    const { accessToken } = await registerUser(app);
+  it('blocks users without one of the roles', async () => {
+    const { accessToken } = await createUserAndLogin(app, { role: 'cashier' });
     await request(adminApp).get('/admin').set('Authorization', `Bearer ${accessToken}`).expect(403);
   });
 
-  it('allows users with the role', async () => {
-    const { user, credentials } = await registerUser(app);
-    await User.updateOne({ _id: user.id }, { $set: { role: 'admin' } });
-    const login = await request(app).post('/api/auth/login').send(credentials).expect(200);
+  it.each(['super_admin', 'manager'])('allows the %s role', async (role) => {
+    const { accessToken } = await createUserAndLogin(app, { role });
 
-    await request(adminApp)
-      .get('/admin')
-      .set('Authorization', `Bearer ${login.body.data.accessToken}`)
-      .expect(200);
+    await request(adminApp).get('/admin').set('Authorization', `Bearer ${accessToken}`).expect(200);
   });
 });

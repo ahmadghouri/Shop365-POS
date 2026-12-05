@@ -19,9 +19,15 @@ const forbidden = (code = 'FORBIDDEN', message = 'You are not allowed to perform
   new AppError(403, code, message);
 const notFound = (code = 'NOT_FOUND', message = 'Resource not found') =>
   new AppError(404, code, message);
-const conflict = (code, message) => new AppError(409, code, message);
+const conflict = (code, message, details) => new AppError(409, code, message, details);
 const tooManyRequests = (message = 'Too many requests, please try again later') =>
   new AppError(429, 'RATE_LIMITED', message);
+
+const DUPLICATE_KEY_ERROR = 11000;
+
+/** True when a MongoDB unique index on `field` rejected the write. */
+const isDuplicateKeyError = (error, field) =>
+  error.code === DUPLICATE_KEY_ERROR && Object.hasOwn(error.keyPattern ?? {}, field);
 
 module.exports = {
   AppError,
@@ -31,4 +37,5 @@ module.exports = {
   notFound,
   conflict,
   tooManyRequests,
+  isDuplicateKeyError,
 };
