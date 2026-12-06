@@ -44,4 +44,14 @@ export const supplierService = {
       method: 'POST',
       body: { reason },
     }),
+
+  listReturns: (supplierId, { page, limit } = {}, { signal } = {}) =>
+    apiRequest(`${supplierPath(supplierId)}/returns${toQueryString({ page, limit })}`, { signal }),
+
+  /** Items `[{ productId, quantity, unitCost? }]`; a missing cost uses the last cost from this supplier. */
+  createReturn: (supplierId, { clientRequestId, location, items, reason }) =>
+    apiRequest(`${supplierPath(supplierId)}/returns`, {
+      method: 'POST',
+      body: { clientRequestId, location, items, reason },
+    }),
 };

@@ -1,3 +1,4 @@
+const { assertPermission } = require('../middleware/authenticate');
 const purchaseOrderService = require('../services/purchase-order.service');
 
 async function listPurchaseOrders(req, res) {
@@ -43,6 +44,10 @@ async function cancelPurchaseOrder(req, res) {
 }
 
 async function receivePurchaseOrder(req, res) {
+  // Paying now records a supplier payment, so it needs that switch too.
+  if (req.validated.body.paidAmount > 0) {
+    await assertPermission(req.auth, 'supplierPayments');
+  }
   const result = await purchaseOrderService.receivePurchaseOrder({
     userId: req.auth.userId,
     purchaseOrderId: req.validated.params.purchaseOrderId,

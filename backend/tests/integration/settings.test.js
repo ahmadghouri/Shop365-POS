@@ -4,6 +4,7 @@ const { Settings } = require('../../src/models/Settings');
 const settingsService = require('../../src/services/settings.service');
 const { useTestDatabase } = require('../helpers/db');
 const { createUserAndLogin } = require('../helpers/auth');
+const { createProduct } = require('../helpers/fixtures');
 
 useTestDatabase();
 
@@ -17,6 +18,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   timezone: 'Asia/Karachi',
   receiptFooter: 'Thank you for shopping!',
   maxCashierDiscountPercent: 0,
+  scaleBarcode: { enabled: false, prefix: '27', codeDigits: 5, valueType: 'weight' },
 });
 
 const CHANGES = Object.freeze({
@@ -27,7 +29,10 @@ const CHANGES = Object.freeze({
   timezone: 'Asia/Dubai',
   receiptFooter: 'See you again!',
   maxCashierDiscountPercent: 5,
+  scaleBarcode: { enabled: true, prefix: '28', codeDigits: 4, valueType: 'weight' },
 });
+
+const scale = Object.freeze({ enabled: true, prefix: '27', codeDigits: 5 });
 
 const authed = (method, token) =>
   request(app)[method]('/api/settings').set('Authorization', `Bearer ${token}`);
@@ -91,7 +96,10 @@ describe('PATCH /api/settings', () => {
     const admin = await loginAs('super_admin');
 
     const response = await authed('patch', admin.accessToken).send(CHANGES).expect(200);
-    expect(response.body.data.settings).toEqual({ ...CHANGES, updatedAt: expect.any(String) });
+    expect(response.body.data.settings).toEqual({
+      ...CHANGES,
+      updatedAt: expect.any(String),
+    });
 
     const cashier = await loginAs('cashier');
     const read = await authed('get', cashier.accessToken).expect(200);
@@ -116,6 +124,36 @@ describe('PATCH /api/settings', () => {
       updatedAt: expect.any(String),
     });
     expect(new Date(settings.updatedAt).getTime()).toBeGreaterThan(longAgo.getTime());
+  });
+
+  it('saves the scale barcode settings, and fills them in for older documents', async () => {
+    const { accessToken } = await loginAs('super_admin');
+    await settingsService.getSettings();
+    await Settings.updateOne({}, { $unset: { scaleBarcode: 1 } });
+    expect((await settingsService.getSettings()).scaleBarcode).toEqual(DEFAULT_SETTINGS.scaleBarcode);
+
+    const response = await authed('patch', accessToken).send({ scaleBarcode: scale }).expect(200);
+
+    expect(response.body.data.settings.scaleBarcode).toEqual({ ...scale, valueType: 'weight' });
+  });
+
+  it('refuses fewer code digits while a product has a longer scale code', async () => {
+    const { accessToken } = await loginAs('super_admin');
+    await createProduct({ name: 'Mutton', scaleCode: 12_345 });
+    await createProduct({ name: 'Beef', scaleCode: 999 });
+
+    const response = await authed('patch', accessToken)
+      .send({ scaleBarcode: { ...scale, codeDigits: 4 } })
+      .expect(409);
+
+    expect(response.body.error).toMatchObject({
+      code: 'SCALE_CODES_TOO_LONG',
+      message: '1 product(s) have a scale code longer than 4 digits',
+      details: [{ field: 'scaleBarcode.codeDigits', count: 1 }],
+    });
+    expect((await settingsService.getSettings()).scaleBarcode.codeDigits).toBe(5);
+
+    await authed('patch', accessToken).send({ scaleBarcode: scale }).expect(200);
   });
 
   it('trims text, clears optional text, and stores the canonical time zone name', async () => {
@@ -149,6 +187,13 @@ describe('PATCH /api/settings', () => {
     ['a discount limit over 100', { maxCashierDiscountPercent: 101 }, 'maxCashierDiscountPercent'],
     ['a fractional discount limit', { maxCashierDiscountPercent: 2.5 }, 'maxCashierDiscountPercent'],
     ['a text discount limit', { maxCashierDiscountPercent: '5' }, 'maxCashierDiscountPercent'],
+    ['the in-store scale prefix 20', { scaleBarcode: { ...scale, prefix: '20' } }, 'scaleBarcode.prefix'],
+    ['a 3 digit scale prefix', { scaleBarcode: { ...scale, prefix: '271' } }, 'scaleBarcode.prefix'],
+    ['a non-digit scale prefix', { scaleBarcode: { ...scale, prefix: '2a' } }, 'scaleBarcode.prefix'],
+    ['too few code digits', { scaleBarcode: { ...scale, codeDigits: 3 } }, 'scaleBarcode.codeDigits'],
+    ['too many code digits', { scaleBarcode: { ...scale, codeDigits: 7 } }, 'scaleBarcode.codeDigits'],
+    ['a price scale label', { scaleBarcode: { ...scale, valueType: 'price' } }, 'scaleBarcode.valueType'],
+    ['a missing scale switch', { scaleBarcode: { prefix: '27', codeDigits: 5 } }, 'scaleBarcode.enabled'],
   ])('rejects %s', async (_label, body, field) => {
     const { accessToken } = await loginAs('super_admin');
 
@@ -159,5 +204,34 @@ describe('PATCH /api/settings', () => {
       expect.arrayContaining([expect.objectContaining({ field })]),
     );
     expect(await Settings.countDocuments()).toBe(0);
+  });
+});
+
+describe('removed purchase tax settings', () => {
+  it('no longer serves the purchase tax endpoints', async () => {
+    const { accessToken } = await loginAs('super_admin');
+
+    await request(app)
+      .post('/api/settings/purchase-taxes')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ name: 'GST', type: 'percent', value: 1750 })
+      .expect(404);
+    await request(app)
+      .patch('/api/settings/purchase-taxes/0123456789abcdef01234567')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ isActive: false })
+      .expect(404);
+  });
+
+  it('ignores purchase taxes left in an older settings document', async () => {
+    const { accessToken } = await loginAs('manager');
+    await Settings.collection.insertOne({
+      key: 'app',
+      purchaseTaxes: [{ name: 'GST', type: 'percent', value: 1750, isActive: true }],
+    });
+
+    const response = await authed('get', accessToken).expect(200);
+
+    expect(response.body.data.settings).not.toHaveProperty('purchaseTaxes');
   });
 });

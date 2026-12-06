@@ -1,9 +1,10 @@
 const { z } = require('zod');
-const { SALE_STATUSES } = require('../models/Sale');
+const { SALE_STATUSES, PAYMENT_METHODS } = require('../models/Sale');
 const { objectId, paginationQuery } = require('./common.validators');
 
 const MAX_ITEMS = 200;
 const MAX_QUANTITY = 1_000_000;
+const MAX_REFERENCE_LENGTH = 40;
 
 const clientRequestId = z.uuid('Invalid request id');
 const amount = z.int('Enter a whole number of paisa').min(0, 'Amount cannot be negative');
@@ -46,16 +47,41 @@ const createSaleBody = z
       .min(1, 'Add at least one item')
       .max(MAX_ITEMS, `At most ${MAX_ITEMS} items per sale`),
     discount: amount.default(0),
-    cashReceived: amount,
+    paymentMethod: z.enum(PAYMENT_METHODS, { error: 'Choose a valid payment method' }).default('cash'),
+    // For example a JazzCash transaction id; an empty reference counts as none.
+    paymentReference: z
+      .string({ error: 'Reference must be text' })
+      .trim()
+      .max(MAX_REFERENCE_LENGTH, `At most ${MAX_REFERENCE_LENGTH} characters`)
+      .transform((value) => value || null)
+      .optional(),
+    // Required for cash; a non-cash bill may omit it (the service checks it equals the amount due).
+    cashReceived: amount.optional(),
     expectedTotal: amount,
+    // Khata: the part of the total the customer will owe.
+    customerId: objectId('customer id').optional(),
+    creditAmount: amount.default(0),
   })
-  .strict();
+  .strict()
+  .refine((value) => value.creditAmount === 0 || value.customerId, {
+    message: 'Choose a customer for a khata sale',
+    path: ['customerId'],
+  })
+  .refine((value) => value.paymentMethod !== 'cash' || value.cashReceived !== undefined, {
+    message: 'Enter the cash received',
+    path: ['cashReceived'],
+  })
+  .refine((value) => value.paymentMethod !== 'cash' || !value.paymentReference, {
+    message: 'A reference is only for non-cash payments',
+    path: ['paymentReference'],
+  });
 
 const listSalesQuery = paginationQuery
   .extend({
     ...dateRange,
     cashierId: objectId('cashier id').optional(),
     status: z.enum(SALE_STATUSES).optional(),
+    paymentMethod: z.enum(PAYMENT_METHODS).optional(),
     search: z.string().trim().max(40).optional(),
   })
   .strict()

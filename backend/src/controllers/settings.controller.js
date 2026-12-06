@@ -6,7 +6,7 @@ async function getSettings(req, res) {
 }
 
 async function updateSettings(req, res) {
-  const settings = await settingsService.updateSettings(req.validated.body);
+  const settings = await settingsService.updateSettings(req.validated.body, req.auth.userId);
   res.json({ data: { settings } });
 }
 

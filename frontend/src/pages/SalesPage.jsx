@@ -8,6 +8,7 @@ import { StatusBadge } from '@/components/StatusBadge';
 import { useAuth } from '@/features/auth/auth-context';
 import { DateRangeFilter } from '@/features/reports/DateRangeFilter';
 import { useDateRangeParams } from '@/features/reports/use-date-range-params';
+import { PAYMENT_METHOD_LABELS } from '@/features/sales/payment-methods';
 import { useFindSaleByInvoice, useSales } from '@/features/sales/use-sales';
 import { useSettings } from '@/features/settings/use-settings';
 import { formatDateTime, formatMoney } from '@/lib/format';
@@ -16,6 +17,11 @@ const STATUS_OPTIONS = [
   { value: '', label: 'All statuses' },
   { value: 'completed', label: 'Completed' },
   { value: 'voided', label: 'Voided' },
+];
+
+const PAYMENT_OPTIONS = [
+  { value: '', label: 'All payments' },
+  ...Object.entries(PAYMENT_METHOD_LABELS).map(([value, label]) => ({ value, label })),
 ];
 
 /** A scanned or typed receipt number ("INV-000012", "inv-12" or "12") as an invoice number. */
@@ -30,11 +36,18 @@ export function SalesPage() {
   const { data: settings } = useSettings();
   const { page, filters, searchInput, setSearchInput, setPage, setFilters } = useDateRangeParams({
     status: '',
+    paymentMethod: '',
   });
   // An invoice search covers every day, so an older sale can still be found for a return.
   const searching = filters.search !== '';
   const salesQuery = useSales(
-    searching ? { page, status: filters.status, search: filters.search } : { page, ...filters },
+    searching
+      ? {
+          page,
+          status: filters.status,
+          paymentMethod: filters.paymentMethod,
+          search: filters.search,
+        } : { page, ...filters },
   );
   const navigate = useNavigate();
   const findSale = useFindSaleByInvoice();
@@ -93,6 +106,12 @@ export function SalesPage() {
       cell: (sale) => formatMoney(sale.total, settings?.currencyLabel),
     },
     {
+      id: 'payment',
+      header: 'Payment',
+      className: 'hidden sm:table-cell',
+      cell: (sale) => PAYMENT_METHOD_LABELS[sale.paymentMethod],
+    },
+    {
       id: 'status',
       header: 'Status',
       className: 'pl-6',
@@ -127,6 +146,12 @@ export function SalesPage() {
           value={filters.status}
           options={STATUS_OPTIONS}
           onChange={(status) => setFilters({ status })}
+        />
+        <FilterSelect
+          label="Filter by payment"
+          value={filters.paymentMethod}
+          options={PAYMENT_OPTIONS}
+          onChange={(paymentMethod) => setFilters({ paymentMethod })}
         />
         {searching ? (
           <p className="py-2 text-sm text-muted-foreground">Searching sales from all dates.</p>

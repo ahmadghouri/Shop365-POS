@@ -1,5 +1,5 @@
 const { z } = require('zod');
-const { UNIT_TYPES, MAX_UNITS } = require('../models/Product');
+const { UNIT_TYPES, MAX_UNITS, MAX_SCALE_CODE } = require('../models/Product');
 const { LOCATIONS } = require('../models/Stock');
 const { objectId, paginationQuery } = require('./common.validators');
 
@@ -85,6 +85,11 @@ const editableFields = {
   avgCost: money('Average cost'),
   lowStockThreshold,
   isActive,
+  scaleCode: z
+    .int('Scale code must be a whole number')
+    .min(1, 'Scale code must be from 1 to 99999')
+    .max(MAX_SCALE_CODE, 'Scale code must be from 1 to 99999')
+    .nullable(),
 };
 
 const listProductsQuery = paginationQuery
@@ -109,12 +114,26 @@ const createProductBody = z
     avgCost: editableFields.avgCost.optional(),
     lowStockThreshold: lowStockThreshold.optional(),
     isActive: isActive.optional(),
+    scaleCode: editableFields.scaleCode.optional(),
   })
   .strict();
 
+// Conversion recipe: base units of `toProductId` per price unit of this product; null removes it.
+const conversion = z
+  .object({
+    toProductId: objectId('product id'),
+    quantity: z
+      .int('Quantity must be a whole number')
+      .min(1, 'Quantity must be at least 1')
+      .max(MAX_QUANTITY, 'Quantity is too large'),
+  })
+  .strict()
+  .transform(({ toProductId, quantity }) => ({ toProduct: toProductId, quantity }))
+  .nullable();
+
 // `unitType` is not accepted: it is fixed when the product is created.
 const updateProductBody = z
-  .object({ ...editableFields, units: editedUnits })
+  .object({ ...editableFields, units: editedUnits, conversion })
   .partial()
   .strict()
   .refine((value) => Object.keys(value).length > 0, {

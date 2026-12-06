@@ -14,13 +14,26 @@ can, and also manages staff accounts and shop settings, which the manager cannot
 | Staff accounts, shop settings | yes | no | no |
 | Products, categories, stock, transfers, expiry | yes | yes | no |
 | Suppliers, purchase orders, receiving, supplier payments and their voids | yes | yes | no |
-| Reports (total sales, profit, stock value, supplier dues) | yes | yes | own sales today |
+| Reports (total sales, profit, stock value, supplier dues) and cost prices | yes | with `reports` | own sales today, on the Dashboard, no cost |
 | Sell at the till (`/pos`) | yes | yes | yes |
 | Sales list and receipt reprint | all sales | all sales | own sales |
 | Void a sale, record a return | yes | yes | no |
 
-The backend checks every role on every request; the UI only hides what a role
-cannot use.
+On **Staff**, the super_admin can switch off, per manager, any of these actions
+(products and categories, stock, transfers, suppliers, supplier payments,
+purchase orders, receiving, voids and returns, selling, reports and profit). New
+managers start with everything on. See [AUTH.md](AUTH.md#manager-permissions).
+
+**Cost visibility.** The shop's own costs (average and last cost, margins, profit,
+stock value, movement unit cost, count variance values, conversion values, sale
+line cost) follow the `reports` permission: the super_admin always sees them, a
+manager only with `reports` on, a cashier never. Without it the API omits those
+fields and the UI hides their columns. Supplier bill prices (purchase orders,
+receiving, supplier statements and payments, supplier returns) stay visible to
+managers with the purchase permissions. See [AUTH.md](AUTH.md#cost-visibility).
+
+The backend checks every role and permission on every request; the UI only hides
+what a user cannot use.
 
 ## Money and quantities
 
@@ -50,7 +63,8 @@ of a product share the product's one stock.
 - A unit without a fixed price follows rate changes. "Use auto price" removes a
   fixed price.
 - **Generate** creates an unused in-store EAN-13 barcode (prefix `2`).
-  **Print labels** prints name, price and barcode on 50 mm labels.
+  **Print labels** prints name and barcode on 50 mm labels; the price is optional
+  ("Show price on labels", off by default).
 - **Shop only** marks fresh items such as meat. They are never kept in the
   warehouse: they cannot be transferred, and purchase orders receive them into
   the shop.
@@ -74,13 +88,48 @@ a whole.
   transfers and removals use the batch that expires first. **Inventory → Expiry**
   lists expired and soon-expiring batches; **Remove** takes a batch out as expired.
   The till warns when a product has expired stock in the shop.
+- **Stock counts** (**Inventory → Stock counts**, permission `stock`): a count
+  (`CNT-000001`) lists every active product of one location (or one category)
+  with its stock when the count starts. Scanning a unit barcode adds that unit's
+  quantity to the line; typing sets it. Saving a line snapshots the stock at that
+  moment as its `systemQuantity`, so sales made after the shelf was counted are
+  not treated as variance. Work is saved and can be continued later.
+  **Complete** runs in one transaction: each counted line whose count differs
+  from its snapshot gets a `count_correction` adjustment of that difference (a
+  shortage leaves the earliest-expiring batches first). Lines left empty do not
+  change. The count keeps each line's variance (counted − snapshot) and its
+  value at the average cost, and shows shortage, excess and net totals (values
+  only for users who may see cost, see below).
+  **Cancel** closes an open count without touching stock.
+  API: `GET/POST /api/inventory/counts`, `GET /api/inventory/counts/:id`,
+  `PATCH /api/inventory/counts/:id/lines` (`{ items: [{ productId,
+  countedQuantity }] }`, null clears a line), `POST .../complete`, `POST
+  .../cancel`. Completing an already completed count returns it unchanged.
+- **Conversions** (**Convert stock** in the product menu, permission `stock`)
+  turn stock of one product into another at one location in one transaction,
+  for example one "Atta 50 kg bag" into 50 kg of "Atta (loose)". The source
+  leaves as `convert_out` (earliest-expiring batches first) and the target
+  arrives as `convert_in`; the share that came from batches gets a batch with the
+  earliest expiry taken, the rest is untracked. The value taken out (source
+  avgCost × quantity) becomes the target's cost per kg, L or piece and is
+  weighted into its avgCost; a source with avgCost 0 carries no value and leaves
+  the target's avgCost unchanged. Both products must be
+  active and different; shop-only products cannot be converted in the warehouse.
+  A product can save a recipe (`conversion: { toProductId, quantity }`, base
+  units of the target per price unit of the source) that pre-fills the dialog.
+  The cost preview, value and new cost are shown only to users who may see cost.
+  Each conversion is numbered `CNV-000001`, written to the audit log and listed
+  in **Inventory → Conversions**. API: `GET/POST /api/inventory/conversions`
+  (`{ location, from: { productId, quantity }, to: { productId, quantity },
+  note?, clientRequestId }`).
 - Every stock change accepts a `clientRequestId`, so a retried request is applied
   only once.
 
 ## Purchasing
 
 - **Suppliers** have a balance: what the shop owes them. It starts at the opening
-  balance, grows with each received order and shrinks with each payment.
+  balance, grows with each received order (including its taxes) and shrinks with
+  each payment.
 - **Purchase orders**: `draft → ordered → received`, or `cancelled` from draft or
   ordered. Only drafts can be edited.
 - In the order form, scanning a unit barcode adds that unit's quantity (scanning
@@ -90,10 +139,65 @@ a whole.
   the shop, the rest to the warehouse), the average cost updates, the supplier
   balance grows and an optional payment made now is recorded. A second Receive
   of the same order is rejected.
+- **Kaat** is stock lost before it reaches the shelf (sacking, dust, moisture or
+  torn packets, for example 2 kg short on a 50 kg bag). Each received line can
+  record a `kaatQuantity` in base units, up to the received quantity. The supplier
+  is still billed for the full received quantity, but only the rest goes into
+  stock, and the full line cost is spread over that rest for the average and last
+  cost. A line that is all kaat is billed but adds no stock and leaves costs as
+  they were. The kaat is kept on the purchase order line.
+- **Purchase taxes** (GST and the like) are typed in per bill, there is no tax
+  list in Settings. Each is `{ name, type, value }`: `percent` in basis points
+  (1750 is 17.5%, at most 10000) or `fixed` in paisa (at most Rs 10 lakh); at
+  most 10 per order, names trimmed, non-empty and unique ignoring case (400
+  `VALIDATION_ERROR` otherwise). Create and draft edit take `taxes` (needs
+  `purchaseOrders`); on a draft edit a sent `taxes` list replaces them, left
+  out the draft keeps its taxes and only the amounts follow new lines. The order
+  stores the snapshot `taxes: [{ name, type, value, amount }]`. Percent taxes
+  apply to the goods subtotal (rounded half up), a fixed tax once per bill.
+  `orderTotal` and `receivedTotal` include the taxes. Orders saved before
+  taxes have none; older snapshots that still carry a `taxId` load fine (it is
+  not returned).
+- On **Receive** (needs `receivePurchaseOrders`), the body may send `taxes`
+  (same rules) to replace the order's taxes with the final bill; left out, the
+  order's taxes apply. Percent taxes are recomputed on the received subtotal and
+  fixed taxes stay. The receive audit entry has a `taxes` change with the final
+  taxes and amounts (only when there are taxes). The supplier balance grows by the full total. The tax total is
+  split over the delivered lines in proportion to their cost
+  (`splitByWeight`, shares add up exactly) and kept as each line's
+  `taxAmount`. A line's landed cost per price unit is (line cost + its tax share)
+  over the stocked (net of kaat) quantity; it sets `avgCost`, `lastCost` and the
+  movement `unitCost`, so kaat raises the tax-inclusive cost. Supplier returns cap
+  and default the cost at the tax-inclusive received cost before kaat (the debit
+  note credits back the tax paid on those goods). Reorder suggestions and the
+  kaat report keep the supplier's pre-tax cost.
 - **Direct stock-in** creates the order and opens Receive at once, for goods that
   arrive without an order (for example the daily chicken delivery).
 - Supplier detail shows the statement (purchases, payments, running balance),
   payments and the supplier's orders.
+- **Reorder** (Purchasing → Reorder, `GET /api/reports/reorder?days=14`, 1 to 90,
+  default 14; needs the `reports` permission) suggests what to order for each
+  active product: sales over the last 30 days (less returns) × `days` ÷ 30,
+  rounded up, minus the stock at both locations. A product at or below its
+  total low-stock threshold (warehouse + shop) gets at least threshold × 2 minus
+  stock, even without sales. The quantity is rounded up to whole first units (for
+  example whole boxes). Each row has the last supplier and cost from the latest
+  received order line (no supplier when it is inactive or there is none; the
+  cost then falls back to the product's last cost). With the `purchaseOrders`
+  permission, ticking rows and **Create draft orders** makes one draft per
+  supplier through `POST /api/purchase-orders`; rows without a supplier ask for
+  one first.
+- **Supplier returns** (debit notes, `RET-000001`) send damaged or wrong goods
+  back from the warehouse or the shop (Returns tab, `POST /api/suppliers/:id/returns`,
+  `GET .../returns` and `GET .../returns/:returnId`). One transaction takes the
+  stock out (`supplier_return` movements, never below zero, else
+  `INSUFFICIENT_STOCK`) and lowers the supplier balance by the total. Only products
+  received from this supplier can go back (else `PRODUCT_NOT_FROM_SUPPLIER`); a
+  line's cost defaults to its latest received cost from this supplier, including
+  its taxes, and can be lowered, not raised (`COST_ABOVE_LAST_RECEIVED`). Needs both `purchaseOrders`
+  and `supplierPayments`, since it lowers what we owe. The balance may go below zero: the supplier owes us
+  ("They owe us"). Returns show on the statement, can be printed as a debit note
+  and are in the audit log. Retrying the same `clientRequestId` applies it once.
 
 ## Selling (`/pos`)
 
@@ -103,10 +207,42 @@ a whole.
   priced from the rate).
 - Discount: a cashier can give up to the `maxCashierDiscountPercent` in
   settings; the manager and super_admin can discount up to the subtotal.
-- Cash only: cash received, quick amounts and change. An empty cash field means
-  the exact amount, so a sale can complete as soon as the cart has items.
-  Shortcuts: F2 search, F4 cash, F8 complete and print, F9 complete sale, Esc
-  clear the cart.
+- Payment: cash by default, with cash received, quick amounts and change. An
+  empty cash field means the exact amount, so a sale can complete as soon as the
+  cart has items. **Other** (next to the quick amounts, Alt+O) takes the bill by
+  JazzCash, Easypaisa, Bank transfer or Card instead: the cash box, quick amounts
+  and change make way for "Paid by JazzCash: Rs X", an optional **Reference** (for
+  example the transaction ID, up to 40 characters) and a **Cash** button back.
+  One method per bill (no split cash and card); a khata customer can still put
+  part on khata and pay the rest by the chosen method. F4 and Alt+X switch back
+  to cash. Every new sale starts on cash.
+- `POST /api/sales` takes `paymentMethod` (`cash` default, `jazzcash`,
+  `easypaisa`, `bank`, `card`) and `paymentReference` (trimmed, at most 40
+  characters, non-cash only). Cash needs `cashReceived` (at least the amount due,
+  else `CASH_INSUFFICIENT`). A non-cash bill pays exactly the amount due (total
+  less khata): `cashReceived` is left out or equal to it (else 400
+  `PAYMENT_AMOUNT_MISMATCH` with `amountDue`), and the sale records
+  `cashReceived` 0 and `change` 0. Sales saved before payment methods existed
+  read as cash. `GET /api/sales` filters by `paymentMethod` and each row has it.
+  Shortcuts (one list in `frontend/src/features/shortcuts/shortcuts.js` drives both the keys
+  and the help): F2 search, F4 cash, F6 price check, F8 complete and print, F9
+  complete sale, Esc clear the cart, Alt+C customer, Alt+I discount, Alt+K khata
+  amount, Alt+X exact cash, Alt+O other payment, Alt+S Sales, Alt+B back to the dashboard (managers).
+  Till keys also work while typing, but not inside a dialog or an open picker. On
+  the receipt: Alt+P print, Alt+N new sale.
+- Page shortcuts, on every page except the till and never while typing or inside
+  a dialog: Alt+1 Dashboard, Alt+2 Point of sale, Alt+3 Sales, Alt+4 Customers,
+  Alt+5 Reports, Alt+6 Products, Alt+7 Purchase orders, Alt+8 Transfers. Each
+  works only for a user who sees that page in the menu (same roles and
+  permissions as `nav-items.js`). Alt+digit was chosen because Chrome
+  and Edge on Windows do not reserve it, it is one chord, and the number stays
+  the same for every role.
+- The keyboard button in the till bar and in the app header (or `?` when not
+  typing) lists the shortcuts the signed-in user can use, grouped Till, Receipt,
+  Navigation and General.
+- **Price check** (F6) opens a panel where a scanned or typed product shows its
+  rate, unit prices (the scanned unit highlighted) and shop stock, without
+  touching the cart.
 - Prices always come from the server. If they changed since the till loaded, the
   sale is rejected with the new total and the cart shows the new prices.
 - A sale with too little shop stock is rejected and the short lines are marked.
@@ -115,25 +251,154 @@ a whole.
   **Complete & print** completes the sale and opens the print dialog for its
   receipt in one click.
 - On **Sales**, clicking a sale's row opens it: the items sold, the time, the
-  cashier, the totals and any returns.
+  cashier, the totals, how it was paid (with the reference) and any returns. The
+  list has a **Payment** column and a payment filter. The receipt shows "Paid by:
+  JazzCash (Ref ...)" instead of Cash and Change for a non-cash bill.
 - The receipt ends with a barcode of its invoice number. On **Sales**, scanning
   it (or typing the number, such as `12` or `INV-000012`) and pressing Enter
   opens that sale: what was bought, when and by which cashier. A cashier can
   open only their own sales.
+
+### Scale barcodes
+
+A label scale at the meat or daal counter weighs an item and prints an EAN-13
+label: prefix (2 digits) + the product's scale code (5 digits) + the weight in
+grams (5 digits) + the EAN-13 check digit. Scanning the label at the till (or in
+the price check) adds that product as a custom quantity of that exact weight,
+priced from its rate.
+
+- Setup: a super_admin turns on **Scale barcodes** in **Settings** and sets the
+  prefix (21 to 29, default `27`; `20` belongs to the in-store barcodes that
+  **Generate** creates) and the scale code digits (4, 5 or 6, default 5; the
+  weight takes the rest of the 10 digits, so with 6 code digits the weight is
+  limited to 9.999 kg). Then each weighed product gets a **Scale code** (1 to
+  99999, unique, weight products only) in its form, and the same number is set
+  as the product number on the scale. A scale code must fit the code digits
+  (`SCALE_CODE_TOO_LONG`, 400), and the code digits cannot be lowered while a
+  product has a longer scale code (`SCALE_CODES_TOO_LONG`, 409, with the count).
+- Example: Mutton, Rs 2,000/kg, scale code `1234`. The scale prints
+  `2701234012354` for 1.235 kg: prefix `27`, code `01234`, weight `01235` g,
+  check digit `4`. The till adds Mutton 1.235 kg for Rs 2,470.
+- A unit barcode always wins over a scale label. A label whose code no product
+  has shows "No product has scale code 01234". A wrong check digit or prefix is
+  treated as an ordinary unknown code.
 
 ## Voids and returns
 
 - **Void** cancels a whole sale and puts its stock back in the shop. Only a sale
   without returns can be voided.
 - **Return** takes back part of a sale. The refund is worked out from the price
-  paid after the bill discount. A line sold as a unit (for example a "Box of 8")
-  is returned in whole units. Untick **Back to stock** for items that cannot be
-  sold again (for example spoiled meat).
+  paid after the bill discount and cash rounding (the sale's total), and returns
+  made in steps add up exactly to a full return. A line sold as a unit (for
+  example a "Box of 8") is returned in whole units. Untick **Back to stock** for
+  items that cannot be sold again (for example spoiled meat).
+- A void or return of a khata sale lowers the customer's khata first; only the
+  rest is handed back.
+- The rest goes back by the sale's own payment method: cash for a cash sale,
+  otherwise the sale page says "Rs X by JazzCash" (the shop sends it back that
+  way). Void and return entries in the audit log carry the payment method.
+
+There are no shifts: the till sells, voids, returns and takes khata payments
+without opening a shift, and there is no Z report. Shift data saved by older
+versions (the `shifts` collection, `shiftsRequired` in settings, `shift` on sales
+and khata payments) is ignored.
+
+## Customer khata
+
+A khata is a customer's running credit account.
+
+- **Customers** (needs `sell`) lists customers with search, active and "Owes
+  money" filters. Each customer has a name, an optional unique phone
+  (`CUSTOMER_PHONE_TAKEN`, 409), address, notes, a **credit limit** and a balance.
+- **Credit limit:** the most the customer may owe. **0 means no credit at all.**
+  Only a user with the `customers` permission can set it; a cashier can add a
+  customer from the till, always with limit 0.
+- **At the till**, pick a customer in checkout and enter the **On khata**
+  amount. The rest is paid now, in cash or by the chosen method. A sale over the limit is rejected with 409
+  `CREDIT_LIMIT_EXCEEDED` (details: `creditLimit`, `balance`, `available`);
+  limit 0 gives "No credit limit set for this customer". An inactive customer is
+  409 `CUSTOMER_INACTIVE`. The receipt shows the customer, the khata part and
+  their new balance.
+- **Payments:** cash paid against the khata (`KP-` numbers). More than the
+  balance is 400 `CUSTOMER_OVERPAYMENT`. Voiding a payment (`customers` permission) puts the amount back on the khata.
+- **Statement:** every sale, return, void and payment in a date range with the
+  opening and closing balance. It prints as a khata statement.
+- Customer create and change, and payment create and void, are in the audit log.
+
+| Method | Path | Access | Notes |
+|---|---|---|---|
+| GET | `/api/customers` | signed in | `page, limit, search, status, hasBalance` |
+| POST | `/api/customers` | `sell` (`customers` to set a credit limit) | -> 201 `{ customer }` |
+| GET | `/api/customers/:customerId` | signed in | `{ customer }` |
+| PATCH | `/api/customers/:customerId` | manager + `customers` | `{ customer }` |
+| GET | `/api/customers/:customerId/statement` | signed in | `dateFrom, dateTo` |
+| GET | `/api/customers/:customerId/payments` | signed in | Paged payments |
+| POST | `/api/customers/:customerId/payments` | `sell` | `{ clientRequestId, amount, note? }` -> 201 |
+| POST | `/api/customers/:customerId/payments/:paymentId/void` | manager + `customers` | `{ reason }` |
 
 ## Reports
 
-**Reports** shows sales totals for a date range (in the shop's time zone), top
-products, stock value at average cost, and what is owed to suppliers.
+**Reports** shows sales totals for a date range (in the shop's time zone, this month
+by default), top products, stock value at average cost, and what is owed to suppliers.
+
+**Sales by day** (`GET /api/reports/sales-by-day?dateFrom&dateTo`, default this month
+up to today, at most 366 days, else 400 `RANGE_TOO_LONG`) gives `{ dateFrom, dateTo,
+days, hours, totals }`. Each day (zero days included) has `saleCount`, `netSales`,
+`refunds` (by return date), `revenue` (net sales less refunds) and `grossProfit`,
+with the sales summary's rules, so `totals` equal the summary (and the profit report's
+revenue and gross profit) for the same range. `hours` has 24 rows (`hour`, `saleCount`,
+`netSales`) by bill time. **Sales by month** (`GET /api/reports/sales-by-month?year`,
+default the last 12 months up to today) gives `{ dateFrom, dateTo, months, totals }`
+with the same fields per `month` (`YYYY-MM`). Both need the `reports` permission.
+**Top products** (`GET /api/reports/top-products`) takes `sort=revenue` (default) or
+`sort=quantity` (kg, L and pieces compared alike).
+
+The **Dashboard** of the owner, and of managers with the `reports` permission, shows
+this month against last month (same days), daily and monthly sales charts, top
+products and sales by category. Cashiers keep their own sales today. Every chart has a
+screen reader summary; the Reports page also shows each chart's numbers as a table.
+The kaat report (`GET /api/reports/kaat`) totals kaat by product and supplier
+for orders received in the date range, valued at each line's received cost.
+
+**Profit** (`GET /api/reports/profit?dateFrom&dateTo`) gives `totals`,
+`products` and `categories`, each with `revenue`, `cost`, `grossProfit` and
+`margin` (%, one decimal, null without revenue). Revenue is each sold line's
+share of its bill total (after the bill discount and round-off; the shares of a
+bill add up to its total exactly), less refunds given in the range. Cost is the
+lines' `lineCost`, less the cost of returns put back in stock. The totals match
+the sales summary's gross profit. Products are grouped by their current category.
+
+**Dead stock** (`GET /api/reports/dead-stock?days=30`, 1 to 365, default 30)
+lists active products with stock on hand and no completed sale in the last
+`days` × 24 hours, with the stock per location and its value at average cost,
+largest value first.
+
+Every report table has a **CSV** button: the browser builds the file from the
+table's rows and columns (UTF-8 with a BOM, so Excel shows Urdu names and the
+rupee text correctly) and downloads it. **Print / Save as PDF** opens the
+browser's print dialog with every table of the page; choose "Save as PDF" there.
+
+**Product margins** (`GET /api/reports/margins`, optional `search` and
+`categoryId`) lists every active product with its last cost, average cost, sale
+price and margin (sale price less average cost, per kg, L or piece) and margin %.
+Each unit with its own fixed price gets a row of its own (price, cost of its
+quantity at average cost, margin). Flags: **No cost** (average cost 0), **Loss**
+(negative margin) and **Low margin** (under 5%). The Reports page can search,
+show only flagged products and export the table as CSV.
+
+**Stock in boxes.** Where a product has a unit larger than one piece (or gram or
+ml), stock is shown in its largest unit plus the rest, with the total after it:
+83 biscuits with a "Box of 8" unit show as `10 × Box of 8 + 3 pcs (83 pcs)`.
+Below one unit, the plain quantity is shown. This applies to the Products list,
+dead stock, reorder, product margins and the quantity sold in profit by product.
+
+The sales summary (`GET /api/reports/sales-summary`) also has `byPaymentMethod`:
+one row per method (`cash`, `jazzcash`, `easypaisa`, `bank`, `card`, zeros
+included) with `saleCount`, `received` (bill totals less their khata part),
+`refunds` (by return date, less the part taken off a khata) and `net` (received
+less refunds). Old sales without a method count as cash. Reports shows it as the
+**Payments** table (with CSV); the Dashboard shows it as **Payments today**, where
+the cash one is "Cash in drawer today".
 
 The **Dashboard** shows today's sales (a cashier sees only their own, without
 profit) and, for the manager and super_admin, low stock per location and expired
@@ -146,7 +411,14 @@ pnpm seed                         # staff accounts
 pnpm --filter backend seed:demo   # sample shop
 ```
 
-`seed:demo` runs only outside production and only once. It adds 10 products
-(including the examples above and shop-only chicken), two suppliers, a received
-order, a direct stock-in, an order waiting to be received, a transfer, an expired
-and a soon-expiring batch, and two sales.
+`seed:demo` runs only outside production and only once. It adds 11 products
+(including the examples above, shop-only chicken and an "Atta 50 kg bag" with a
+conversion recipe to loose atta), two suppliers, a received order with 2 kg kaat
+on 50 kg rice, a direct stock-in, an order waiting to be received, a transfer, an
+expired and a soon-expiring batch, one opened atta bag, a supplier return of 2
+damaged biscuit packets, and two khata customers (Bilal owes Rs 550). It turns on
+scale barcodes (prefix 27; Chicken is scale code 101, Daal Mash 102) and prints an
+example label. The cashier has three sales (one on khata) and took a khata
+payment. A completed shop count of Daal & Chawal finds 200 g of daal
+short. Cheeni sells on a low margin (flagged in the margins report), and products
+such as Ketchup never sell (dead stock report).

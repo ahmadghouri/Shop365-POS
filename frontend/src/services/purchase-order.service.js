@@ -13,11 +13,14 @@ export const purchaseOrderService = {
 
   get: (purchaseOrderId, { signal } = {}) => apiRequest(orderPath(purchaseOrderId), { signal }),
 
-  /** `items` is `[{ productId, quantity, unitCost }]`; the order starts as a draft. */
-  create: ({ supplierId, items, expectedDate, notes }) =>
+  /**
+   * `items` is `[{ productId, quantity, unitCost }]`, `taxes` is `[{ name, type, value }]`;
+   * the order starts as a draft.
+   */
+  create: ({ supplierId, items, taxes, expectedDate, notes }) =>
     apiRequest('/purchase-orders', {
       method: 'POST',
-      body: { supplierId, items, expectedDate, notes },
+      body: { supplierId, items, taxes, expectedDate, notes },
     }),
 
   /** Drafts only. `changes` takes the same fields as `create`. */
@@ -29,10 +32,10 @@ export const purchaseOrderService = {
   cancel: (purchaseOrderId) =>
     apiRequest(`${orderPath(purchaseOrderId)}/cancel`, { method: 'POST' }),
 
-  /** Lines left out of `items` are received as ordered. */
-  receive: (purchaseOrderId, { items, supplierInvoiceNo, paidAmount } = {}) =>
+  /** Lines left out of `items` are received as ordered; `taxes` is `[{ name, type, value }]`. */
+  receive: (purchaseOrderId, { items, supplierInvoiceNo, paidAmount, taxes } = {}) =>
     apiRequest(`${orderPath(purchaseOrderId)}/receive`, {
       method: 'POST',
-      body: { items, supplierInvoiceNo, paidAmount },
+      body: { items, supplierInvoiceNo, paidAmount, taxes },
     }),
 };

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { onSessionExpired, setAccessToken } from '@/lib/api-client';
+import { onPermissionDenied, onSessionExpired, setAccessToken } from '@/lib/api-client';
 import { authService } from '@/services/auth.service';
 import { AuthContext } from './auth-context';
 
@@ -69,6 +69,21 @@ export function AuthProvider({ children }) {
       current.status === 'authenticated' ? { ...current, user } : current,
     );
   }, []);
+
+  // Permissions are not in the token, so reload the user when they may have changed.
+  useEffect(() => {
+    if (state.status !== 'authenticated') {
+      return undefined;
+    }
+    const reloadUser = () =>
+      authService.getCurrentUser().then((data) => updateUser(data.user), () => {});
+    window.addEventListener('focus', reloadUser);
+    const unsubscribe = onPermissionDenied(reloadUser);
+    return () => {
+      window.removeEventListener('focus', reloadUser);
+      unsubscribe();
+    };
+  }, [state.status, updateUser]);
 
   const value = useMemo(
     () => ({ ...state, login, logout, logoutAll, updateUser }),

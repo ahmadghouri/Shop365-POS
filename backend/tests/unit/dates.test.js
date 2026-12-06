@@ -1,4 +1,4 @@
-const { zonedDayRange } = require('../../src/lib/dates');
+const { zonedDayRange, zonedToday } = require('../../src/lib/dates');
 
 const KARACHI = 'Asia/Karachi';
 
@@ -52,5 +52,20 @@ describe('zonedDayRange', () => {
     const range = zonedDayRange({ dateFrom: day, dateTo: day, timeZone });
 
     expect(isoRange(range)).toEqual([`${day}T${startTime}:00.000Z`, `${end}:00.000Z`]);
+  });
+});
+
+describe('zonedToday', () => {
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it.each([
+    ['2026-12-06T18:59:59.999Z', '2026-12-06'],
+    ['2026-12-06T19:00:00.000Z', '2026-12-07'],
+  ])('gives the shop day at %s', (now, expected) => {
+    jest.useFakeTimers({ now: new Date(now) });
+
+    expect(zonedToday(KARACHI)).toBe(expected);
   });
 });

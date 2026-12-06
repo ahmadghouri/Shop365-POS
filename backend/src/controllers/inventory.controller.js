@@ -1,7 +1,11 @@
 const inventoryService = require('../services/inventory.service');
+const { canSeeCost } = require('../models/User');
 
 async function listMovements(req, res) {
-  const result = await inventoryService.listMovements(req.validated.query);
+  const result = await inventoryService.listMovements({
+    ...req.validated.query,
+    includeCost: await canSeeCost(req.auth),
+  });
   res.json({ data: result });
 }
 
@@ -9,6 +13,7 @@ async function createAdjustment(req, res) {
   const { movement, stock, replayed } = await inventoryService.createAdjustment({
     userId: req.auth.userId,
     ...req.validated.body,
+    includeCost: await canSeeCost(req.auth),
   });
   res.status(replayed ? 200 : 201).json({ data: { movement, stock } });
 }

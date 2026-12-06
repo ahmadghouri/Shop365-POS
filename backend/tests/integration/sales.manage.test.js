@@ -140,6 +140,7 @@ describe('GET /api/sales', () => {
           cashier: { id: cashier.user.id, name: 'Test cashier' },
           itemCount: 1,
           total: 30_000,
+          paymentMethod: 'cash',
           status: 'completed',
           createdAt: own.createdAt,
         },
@@ -381,6 +382,7 @@ describe('POST /api/sales/:saleId/returns', () => {
       id: expect.any(String),
       items: [{ lineId: surfLine.id, quantity: 1, refund: 28_750, restock: true }],
       refundTotal: 28_750,
+      creditRefund: 0,
       reason: 'Damaged pack',
       createdBy: { id: manager.user.id, name: 'Test manager' },
       createdAt: expect.any(String),
@@ -554,5 +556,57 @@ describe('POST /api/sales/:saleId/returns', () => {
     }).expect(201);
 
     expect(response.body.data.return.refundTotal).toBe(0);
+  });
+
+  it('refunds what was paid after cash rounding, not the subtotal', async () => {
+    const manager = await loginAs('manager');
+    const odd = await createProduct({
+      name: 'Odd Price',
+      unitType: 'piece',
+      salePrice: 12_345,
+      avgCost: 10_000,
+      stock: { warehouse: 0, shop: 5 },
+    });
+    const sale = await sell(manager.accessToken, {
+      items: [{ productId: String(odd._id), quantity: 1 }],
+      expectedTotal: 12_300,
+    });
+
+    const response = await postReturn(manager.accessToken, sale.id, {
+      items: [{ lineId: sale.items[0].id, quantity: 1, restock: true }],
+      reason: 'Full return',
+    }).expect(201);
+
+    expect(response.body.data.return.refundTotal).toBe(12_300);
+  });
+
+  it('adds returns in steps up to exactly what the line paid', async () => {
+    const manager = await loginAs('manager');
+    const sweets = await createProduct({
+      name: 'Toffee',
+      unitType: 'piece',
+      salePrice: 100,
+      avgCost: 50,
+      stock: { warehouse: 0, shop: 5 },
+    });
+    // 3 toffees (Rs 3) with a Rs 1 discount: Rs 2 paid for the line.
+    const sale = await sell(manager.accessToken, {
+      items: [{ productId: String(sweets._id), quantity: 3 }],
+      discount: 100,
+      expectedTotal: 200,
+    });
+
+    const refunds = [];
+    for (let step = 0; step < 3; step += 1) {
+      const response = await postReturn(manager.accessToken, sale.id, {
+        items: [{ lineId: sale.items[0].id, quantity: 1, restock: true }],
+        reason: 'One back',
+      }).expect(201);
+      refunds.push(response.body.data.return.refundTotal);
+    }
+
+    expect(refunds).toEqual([67, 66, 67]);
+    const stored = await Sale.findById(sale.id).lean();
+    expect(stored.returns.reduce((sum, item) => sum + item.items[0].cost, 0)).toBe(150);
   });
 });

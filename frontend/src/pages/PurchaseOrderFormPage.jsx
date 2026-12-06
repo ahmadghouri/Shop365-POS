@@ -11,6 +11,16 @@ import { QueryState } from '@/components/QueryState';
 import { linesError, linesTotal } from '@/features/products/form-rows';
 import { lineErrorMessage } from '@/features/products/line-errors';
 import { LineItemsEditor } from '@/features/products/LineItemsEditor';
+import { formatRate } from '@/features/pos/pos-format';
+import {
+  applyTaxes,
+  costsWithTax,
+  taxesError,
+  taxesFromRows,
+  toTaxRow,
+} from '@/features/purchase-orders/purchase-taxes';
+import { TaxRows } from '@/features/purchase-orders/TaxRows';
+import { TaxSummary } from '@/features/purchase-orders/TaxSummary';
 import {
   useCreatePurchaseOrder,
   usePurchaseOrder,
@@ -44,12 +54,18 @@ function PurchaseOrderForm({ order }) {
   const [expectedDate, setExpectedDate] = useState(order?.expectedDate?.slice(0, 10) ?? '');
   const [notes, setNotes] = useState(order?.notes ?? '');
   const [lines, setLines] = useState(() => toLines(order));
+  const [taxRows, setTaxRows] = useState(() => (order?.taxes ?? []).map(toTaxRow));
   const [message, setMessage] = useState(null);
-  const total = linesTotal(lines);
+  const currencyLabel = settings?.currencyLabel;
+  const subtotal = linesTotal(lines);
+  const { taxes, total } = applyTaxes(taxesFromRows(taxRows), subtotal);
+  const unitCosts = costsWithTax(lines, total - subtotal);
 
   async function handleSubmit(event) {
     event.preventDefault();
-    const problem = supplierId ? linesError(lines, { withCost: true }) : 'Choose a supplier.';
+    const problem = supplierId
+      ? (linesError(lines, { withCost: true }) ?? taxesError(taxRows))
+      : 'Choose a supplier.';
     if (problem) {
       setMessage(problem);
       return;
@@ -58,6 +74,7 @@ function PurchaseOrderForm({ order }) {
 
     const fields = {
       items: lines.map(({ productId, quantity, unitCost }) => ({ productId, quantity, unitCost })),
+      taxes: taxesFromRows(taxRows),
       notes: notes.trim(),
     };
     try {
@@ -108,11 +125,27 @@ function PurchaseOrderForm({ order }) {
         lines={lines}
         onChange={setLines}
         withCost
-        currencyLabel={settings?.currencyLabel}
+        currencyLabel={currencyLabel}
       />
-      <p className="text-right text-lg font-semibold tabular-nums">
-        Total: {formatMoney(total, settings?.currencyLabel)}
-      </p>
+      <TaxRows taxes={taxRows} onChange={setTaxRows} currencyLabel={currencyLabel} />
+      {taxes.length > 0 ? (
+        <>
+          <TaxSummary subtotal={subtotal} taxes={taxes} total={total} currencyLabel={currencyLabel} />
+          <ul aria-label="Cost with tax" className="grid gap-1 text-sm text-muted-foreground">
+            {lines.map((line, index) =>
+              unitCosts[index] === null ? null : (
+                <li key={line.productId}>
+                  {line.productName} with tax: {formatRate(unitCosts[index], line.unitType, currencyLabel)}
+                </li>
+              ),
+            )}
+          </ul>
+        </>
+      ) : (
+        <p className="text-right text-lg font-semibold tabular-nums">
+          Total: {formatMoney(total, currencyLabel)}
+        </p>
+      )}
       <FormField label="Notes (optional)">
         <Textarea
           maxLength={1000}

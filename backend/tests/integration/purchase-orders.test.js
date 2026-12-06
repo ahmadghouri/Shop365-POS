@@ -1,6 +1,8 @@
 const crypto = require('node:crypto');
+const { Types } = require('mongoose');
 const request = require('supertest');
 const { createApp } = require('../../src/app');
+const { AuditLog } = require('../../src/models/AuditLog');
 const { Product } = require('../../src/models/Product');
 const { PurchaseOrder } = require('../../src/models/PurchaseOrder');
 const { Stock } = require('../../src/models/Stock');
@@ -8,6 +10,7 @@ const { StockBatch } = require('../../src/models/StockBatch');
 const { StockMovement } = require('../../src/models/StockMovement');
 const { Supplier } = require('../../src/models/Supplier');
 const { SupplierPayment } = require('../../src/models/SupplierPayment');
+const { User } = require('../../src/models/User');
 const { useTestDatabase } = require('../helpers/db');
 const { createUserAndLogin } = require('../helpers/auth');
 const { createProduct, createSupplier } = require('../helpers/fixtures');
@@ -138,12 +141,15 @@ describe('POST /api/purchase-orders', () => {
           unitCost: 40_000,
           receivedQuantity: null,
           receivedUnitCost: null,
+          kaatQuantity: 0,
+          taxAmount: 0,
           location: 'warehouse',
           expiryDate: null,
         },
         expect.objectContaining({ productName: 'Beef', location: 'shop', unitType: 'weight' }),
         expect.objectContaining({ productName: 'Cooking Oil', location: 'warehouse', unitType: 'piece' }),
       ],
+      taxes: [],
       // 2.5 kg x Rs 400 + 1.5 kg x Rs 1200 + 10 x Rs 250
       orderTotal: 100_000 + 180_000 + 250_000,
       receivedTotal: null,
@@ -538,6 +544,79 @@ describe('POST /api/purchase-orders/:purchaseOrderId/receive', () => {
     expect(await SupplierPayment.countDocuments()).toBe(0);
   });
 
+  it('needs supplierPayments to pay at receive, but not to receive unpaid', async () => {
+    const { accessToken, user, supplier, order } = await setupOrderedPo();
+    await User.updateOne({ _id: user.id }, { deniedPermissions: ['supplierPayments'] });
+
+    const denied = await action(accessToken, order, 'receive').send({ paidAmount: 100 }).expect(403);
+    expect(denied.body.error.code).toBe('PERMISSION_DENIED');
+    expect(await SupplierPayment.countDocuments()).toBe(0);
+    expect(await balanceOf(supplier)).toBe(50_000);
+
+    await action(accessToken, order, 'receive').send({ paidAmount: 0 }).expect(200);
+    expect(await SupplierPayment.countDocuments()).toBe(0);
+  });
+
+  it('stocks only the net of kaat but bills the full quantity', async () => {
+    const { accessToken, supplier, daal, order } = await setupOrderedPo();
+    const daalLine = lineFor(order, daal);
+
+    const response = await action(accessToken, order, 'receive')
+      .send({
+        items: [{ lineId: daalLine.id, quantity: 10_000, unitCost: 46_000, kaatQuantity: 400 }],
+      })
+      .expect(200);
+
+    // 10 kg x Rs 460 + 2 kg x Rs 1200 + 12 x Rs 300, kaat included
+    const receivedTotal = 460_000 + 240_000 + 360_000;
+    const { purchaseOrder } = response.body.data;
+    expect(purchaseOrder.receivedTotal).toBe(receivedTotal);
+    expect(purchaseOrder.items.map((item) => item.kaatQuantity)).toEqual([400, 0, 0]);
+    expect(await balanceOf(supplier)).toBe(50_000 + receivedTotal);
+    expect(await stockOf(daal)).toEqual({ warehouse: 14_600, shop: 1000 });
+
+    // Rs 4600 over 9.6 kg = Rs 479.17 per kg; (6 kg x 400 + 9.6 kg x 479.17) / 15.6 kg = Rs 448.72
+    expect(await costsOf(daal)).toEqual({ avgCost: 44_872, lastCost: 47_917 });
+    const movement = await StockMovement.findOne({ product: daal._id }).lean();
+    expect(movement).toMatchObject({ quantity: 9600, unitCost: 47_917 });
+  });
+
+  it('matches a line id however the client typed its letter case', async () => {
+    const { accessToken, daal, order } = await setupOrderedPo();
+    const lineId = lineFor(order, daal).id.toUpperCase();
+
+    const response = await action(accessToken, order, 'receive')
+      .send({ items: [{ lineId, quantity: 9000, unitCost: 45_000, kaatQuantity: 200 }] })
+      .expect(200);
+
+    expect(lineFor(response.body.data.purchaseOrder, daal)).toMatchObject({
+      receivedQuantity: 9000,
+      receivedUnitCost: 45_000,
+      kaatQuantity: 200,
+    });
+    expect(await stockOf(daal)).toEqual({ warehouse: 13_800, shop: 1000 });
+  });
+
+  it('bills a line that was all kaat without stocking it or changing costs', async () => {
+    const { accessToken } = await loginAs('manager');
+    const supplier = await createSupplier();
+    const oil = await createOil();
+    const created = await createDraft(accessToken, supplier, [line(oil, 12, 30_000)]).expect(201);
+    const order = created.body.data.purchaseOrder;
+
+    const response = await action(accessToken, order, 'receive')
+      .send({
+        items: [{ lineId: order.items[0].id, quantity: 12, unitCost: 30_000, kaatQuantity: 12 }],
+      })
+      .expect(200);
+
+    expect(response.body.data.purchaseOrder.receivedTotal).toBe(360_000);
+    expect(await balanceOf(supplier)).toBe(360_000);
+    expect(await stockOf(oil)).toEqual({ warehouse: 0, shop: 0 });
+    expect(await costsOf(oil)).toEqual({ avgCost: 25_000, lastCost: 0 });
+    expect(await StockMovement.countDocuments()).toBe(0);
+  });
+
   it('sends a line to the shop when the product became shopOnly after ordering', async () => {
     const { accessToken, daal, order } = await setupOrderedPo();
     await Stock.updateOne({ product: daal._id, location: 'warehouse' }, { quantity: 0 });
@@ -664,6 +743,8 @@ describe('POST /api/purchase-orders/:purchaseOrderId/receive', () => {
       { items: [{ lineId, quantity: 1 }] },
       { items: [{ lineId, quantity: 1, unitCost: 1 }, { lineId, quantity: 2, unitCost: 1 }] },
       { items: [{ lineId, quantity: 1, unitCost: 1, expiryDate: 'soon' }] },
+      { items: [{ lineId, quantity: 1, unitCost: 1, kaatQuantity: -1 }] },
+      { items: [{ lineId, quantity: 1, unitCost: 1, kaatQuantity: 0.5 }] },
       { paidAmount: -1 },
       { paidAmount: 1.5 },
       { receivedTotal: 0 },
@@ -673,5 +754,227 @@ describe('POST /api/purchase-orders/:purchaseOrderId/receive', () => {
       expect(response.body.error.code).toBe('VALIDATION_ERROR');
     }
     expect((await PurchaseOrder.findById(order.id).lean()).status).toBe('ordered');
+  });
+
+  it('rejects kaat above the received quantity on that line', async () => {
+    const { accessToken, order } = await setupOrderedPo();
+    const lineId = order.items[0].id;
+
+    const response = await action(accessToken, order, 'receive')
+      .send({ items: [{ lineId, quantity: 500, unitCost: 46_000, kaatQuantity: 501 }] })
+      .expect(400);
+
+    expect(response.body.error.details).toEqual([
+      { field: 'items.0.kaatQuantity', message: 'Kaat cannot be more than the received quantity' },
+    ]);
+  });
+
+  it('rejects kaat that would push the cost per unit past the limit', async () => {
+    const { accessToken, order } = await setupOrderedPo();
+    const lineId = order.items[0].id;
+
+    const response = await action(accessToken, order, 'receive')
+      .send({ items: [{ lineId, quantity: 1_000_000, unitCost: 10_000_000, kaatQuantity: 999_999 }] })
+      .expect(400);
+
+    expect(response.body.error.details).toEqual([
+      { field: 'items.0.kaatQuantity', message: 'Kaat makes the cost per unit too large' },
+    ]);
+    expect((await PurchaseOrder.findById(order.id).lean()).status).toBe('ordered');
+  });
+});
+
+describe('purchase taxes', () => {
+  const GST = { name: 'GST', type: 'percent', value: 2000 };
+  const FREIGHT = { name: 'Freight', type: 'fixed', value: 50_000 };
+
+  it('owner example: 50 kg for Rs 20,000 with 20% tax costs Rs 480/kg', async () => {
+    const { accessToken } = await loginAs('manager');
+    const supplier = await createSupplier();
+    const rice = await createProduct({ name: 'Rice', avgCost: 0 });
+
+    const created = await createDraft(accessToken, supplier, [line(rice, 50_000, 40_000)], {
+      taxes: [{ ...GST, name: '  GST ' }],
+    }).expect(201);
+    const order = created.body.data.purchaseOrder;
+    expect(order).toMatchObject({
+      taxes: [{ name: 'GST', type: 'percent', value: 2000, amount: 400_000 }],
+      orderTotal: 2_400_000,
+    });
+
+    // Left out on receiving, the order's own taxes apply to what arrived.
+    const response = await action(accessToken, order, 'receive').expect(200);
+
+    expect(response.body.data.purchaseOrder).toMatchObject({
+      receivedTotal: 2_400_000,
+      taxes: [{ name: 'GST', type: 'percent', value: 2000, amount: 400_000 }],
+      items: [expect.objectContaining({ taxAmount: 400_000 })],
+    });
+    expect(await balanceOf(supplier)).toBe(2_400_000);
+    expect(await costsOf(rice)).toEqual({ avgCost: 48_000, lastCost: 48_000 });
+    const movement = await StockMovement.findOne({ product: rice._id }).lean();
+    expect(movement).toMatchObject({ quantity: 50_000, unitCost: 48_000 });
+
+    const audit = await AuditLog.findOne({ action: 'purchase_order.receive' }).lean();
+    expect(audit.changes.map(({ field, to }) => ({ field, to }))).toEqual([
+      { field: 'receivedTotal', to: 2_400_000 },
+      { field: 'taxes', to: [{ name: 'GST', type: 'percent', value: 2000, amount: 400_000 }] },
+    ]);
+  });
+
+  it('taxes the received subtotal, adds fixed taxes and spreads the taxes exactly over the lines', async () => {
+    const { accessToken } = await loginAs('manager');
+    const supplier = await createSupplier();
+    const [daal, oil] = [await createDaal(), await createOil()];
+    const created = await createDraft(accessToken, supplier, [
+      line(daal, 10_000, 40_000),
+      line(oil, 3, 33_333),
+    ]).expect(201);
+    const order = created.body.data.purchaseOrder;
+
+    const response = await action(accessToken, order, 'receive')
+      .send({
+        items: [
+          { lineId: lineFor(order, daal).id, quantity: 5000, unitCost: 40_000, kaatQuantity: 200 },
+          { lineId: lineFor(order, oil).id, quantity: 3, unitCost: 33_333 },
+        ],
+        taxes: [GST, FREIGHT],
+      })
+      .expect(200);
+
+    // Subtotal Rs 2000 + Rs 999.99; GST 20% = Rs 599.998 -> Rs 600; Freight Rs 500.
+    const received = response.body.data.purchaseOrder;
+    expect(received.taxes.map((tax) => tax.amount)).toEqual([60_000, 50_000]);
+    expect(received.receivedTotal).toBe(299_999 + 110_000);
+    const shares = received.items.map((item) => item.taxAmount);
+    expect(shares).toEqual([73_334, 36_666]);
+    expect(await balanceOf(supplier)).toBe(409_999);
+
+    // Daal: (Rs 2000 + Rs 733.34) over the 4.8 kg stocked = Rs 569.45/kg.
+    expect((await costsOf(daal)).lastCost).toBe(56_945);
+    // Oil: (Rs 999.99 + Rs 366.66) / 3 = Rs 455.55 each.
+    expect((await costsOf(oil)).lastCost).toBe(45_555);
+  });
+
+  it('recomputes the draft total when its taxes or lines change', async () => {
+    const { accessToken } = await loginAs('manager');
+    const supplier = await createSupplier();
+    const oil = await createOil();
+    const created = await createDraft(accessToken, supplier, [line(oil, 10, 30_000)], {
+      taxes: [GST],
+    }).expect(201);
+    const path = `/api/purchase-orders/${created.body.data.purchaseOrder.id}`;
+
+    const relined = await authed('patch', path, accessToken)
+      .send({ items: [line(oil, 20, 30_000)] })
+      .expect(200);
+    expect(relined.body.data.purchaseOrder).toMatchObject({
+      taxes: [expect.objectContaining({ name: 'GST', amount: 120_000 })],
+      orderTotal: 720_000,
+    });
+
+    const retaxed = await authed('patch', path, accessToken)
+      .send({ taxes: [{ ...GST, value: 1000 }, FREIGHT] })
+      .expect(200);
+    expect(retaxed.body.data.purchaseOrder).toMatchObject({
+      taxes: [
+        expect.objectContaining({ value: 1000, amount: 60_000 }),
+        expect.objectContaining({ name: 'Freight', amount: 50_000 }),
+      ],
+      orderTotal: 710_000,
+    });
+
+    const untaxed = await authed('patch', path, accessToken).send({ taxes: [] }).expect(200);
+    expect(untaxed.body.data.purchaseOrder).toMatchObject({ taxes: [], orderTotal: 600_000 });
+  });
+
+  it('replaces the order taxes with the ones sent on receiving', async () => {
+    const { accessToken } = await loginAs('manager');
+    const supplier = await createSupplier();
+    const oil = await createOil();
+    const created = await createDraft(accessToken, supplier, [line(oil, 10, 30_000)], {
+      taxes: [GST],
+    }).expect(201);
+
+    const response = await action(accessToken, created.body.data.purchaseOrder, 'receive')
+      .send({ taxes: [FREIGHT] })
+      .expect(200);
+
+    expect(response.body.data.purchaseOrder).toMatchObject({
+      taxes: [{ name: 'Freight', type: 'fixed', value: 50_000, amount: 50_000 }],
+      receivedTotal: 350_000,
+    });
+    expect(await balanceOf(supplier)).toBe(350_000);
+  });
+
+  it('receives without taxes as before', async () => {
+    const { accessToken, supplier, order } = await setupOrderedPo();
+
+    const response = await action(accessToken, order, 'receive').send({ taxes: [] }).expect(200);
+
+    expect(response.body.data.purchaseOrder).toMatchObject({
+      taxes: [],
+      receivedTotal: order.orderTotal,
+    });
+    expect(response.body.data.purchaseOrder.items.every((item) => item.taxAmount === 0)).toBe(true);
+    expect(await balanceOf(supplier)).toBe(50_000 + order.orderTotal);
+    const audit = await AuditLog.findOne({ action: 'purchase_order.receive' }).lean();
+    expect(audit.changes.map((change) => change.field)).toEqual(['receivedTotal']);
+  });
+
+  it.each([
+    [{ taxes: [{ ...GST, name: ' ' }] }, 'taxes.0.name', 'Tax name is required'],
+    [{ taxes: [{ ...GST, type: 'vat' }] }, 'taxes.0.type', 'Tax type must be percent or fixed'],
+    [{ taxes: [{ ...GST, value: -1 }] }, 'taxes.0.value', 'Tax cannot be negative'],
+    [{ taxes: [{ ...GST, value: 12.5 }] }, 'taxes.0.value', 'Enter a whole number'],
+    [{ taxes: [{ ...GST, value: 10_001 }] }, 'taxes.0.value', 'Tax is too large (percent at most 100)'],
+    [{ taxes: [{ ...FREIGHT, value: 100_000_001 }] }, 'taxes.0.value', 'Tax is too large (percent at most 100)'],
+    [{ taxes: [GST, { ...FREIGHT, name: 'gst' }] }, 'taxes', 'Each tax name can appear only once'],
+    [{ taxes: Array.from({ length: 11 }, (_, i) => ({ ...FREIGHT, name: `T${i}` })) }, 'taxes', 'At most 10 taxes per purchase order'],
+    [{ taxes: [{ ...GST, taxId: FAKE_ID }] }, 'taxes.0', expect.any(String)],
+  ])('rejects invalid taxes %#', async (body, field, message) => {
+    const { accessToken, supplier, oil, order } = await setupOrderedPo();
+
+    const response = await action(accessToken, order, 'receive').send(body).expect(400);
+    expect(response.body.error.details).toEqual([{ field, message }]);
+    expect((await PurchaseOrder.findById(order.id).lean()).status).toBe('ordered');
+
+    const draft = await createDraft(accessToken, supplier, [line(oil, 1, 100)], body).expect(400);
+    expect(draft.body.error.details).toEqual([{ field, message }]);
+  });
+
+  it('no longer takes taxIds on a purchase order', async () => {
+    const { accessToken } = await loginAs('manager');
+    const supplier = await createSupplier();
+    const oil = await createOil();
+
+    await createDraft(accessToken, supplier, [line(oil, 1, 100)], { taxIds: [] }).expect(400);
+  });
+
+  it('still loads and receives orders saved with settings tax snapshots or before taxes existed', async () => {
+    const { accessToken, supplier, order } = await setupOrderedPo();
+    await PurchaseOrder.collection.updateOne(
+      { poNumber: order.poNumber },
+      {
+        $set: {
+          taxes: [{ taxId: new Types.ObjectId(), name: 'Old GST', type: 'percent', value: 1000, amount: 1 }],
+        },
+        $unset: { 'items.$[].taxAmount': 1 },
+      },
+    );
+
+    const fetched = await authed('get', `/api/purchase-orders/${order.id}`, accessToken).expect(200);
+    expect(fetched.body.data.purchaseOrder.taxes).toEqual([
+      { name: 'Old GST', type: 'percent', value: 1000, amount: 1 },
+    ]);
+    expect(fetched.body.data.purchaseOrder.items[0].taxAmount).toBe(0);
+
+    await PurchaseOrder.collection.updateOne({ poNumber: order.poNumber }, { $unset: { taxes: 1 } });
+    const bare = await authed('get', `/api/purchase-orders/${order.id}`, accessToken).expect(200);
+    expect(bare.body.data.purchaseOrder.taxes).toEqual([]);
+
+    const received = await action(accessToken, order, 'receive').expect(200);
+    expect(received.body.data.purchaseOrder.taxes).toEqual([]);
+    expect(await balanceOf(supplier)).toBe(50_000 + order.orderTotal);
   });
 });

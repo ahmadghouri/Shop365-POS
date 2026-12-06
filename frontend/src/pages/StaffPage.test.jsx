@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/react';
-import { authResponse, mockApi, testUser } from '@/test/mock-api';
+import { authResponse, mockApi, permissionsWith, testUser } from '@/test/mock-api';
 import { renderApp } from '@/test/render';
 
 const superAdmin = {
@@ -318,5 +318,51 @@ describe('StaffPage', () => {
 
     expect(await screen.findByText('Something went wrong')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument();
+  });
+
+  describe('manager permissions', () => {
+    const mona = {
+      ...sara,
+      id: 'user-3',
+      name: 'Mona Manager',
+      email: 'mona@example.com',
+      role: 'manager',
+      permissions: permissionsWith(true),
+    };
+    const otherAdmin = { ...superAdmin, id: 'admin-2', email: 'owner2@example.com' };
+    const team = [{ ...superAdmin, activeSessions: 2 }, sara, mona, otherAdmin];
+
+    it('turns switches off and saves every permission', async () => {
+      // Every key, in the backend's order, with the two switched off.
+      const saved = permissionsWith(true, { stock: false, reports: false });
+      const { fetchMock, user } = await openStaffPage({
+        [LIST]: listResponse(team),
+        'PUT /api/admin/users/user-3/permissions': ok({ user: { ...mona, permissions: saved } }),
+      });
+
+      await openRowAction(user, mona.email, 'Permissions');
+      const dialog = await screen.findByRole('dialog', { name: 'Permissions for Mona Manager' });
+      await user.click(within(dialog).getByRole('switch', { name: 'Stock' }));
+      await user.click(within(dialog).getByRole('switch', { name: 'Reports' }));
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+      expect(await screen.findByText('Permissions saved for Mona Manager.')).toBeInTheDocument();
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/admin/users/user-3/permissions',
+        expect.objectContaining({
+          method: 'PUT',
+          body: JSON.stringify({ permissions: saved }),
+        }),
+      );
+    });
+
+    it.each([sara.email, 'owner2@example.com'])('has no Permissions for %s', async (email) => {
+      const { user } = await openStaffPage({ [LIST]: listResponse(team) });
+
+      await user.click(screen.getByRole('button', { name: `Actions for ${email}` }));
+
+      expect(await screen.findByRole('menuitem', { name: 'Set password' })).toBeInTheDocument();
+      expect(screen.queryByRole('menuitem', { name: 'Permissions' })).not.toBeInTheDocument();
+    });
   });
 });

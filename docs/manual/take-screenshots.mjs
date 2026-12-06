@@ -1,0 +1,822 @@
+// Takes the user manual screenshots from a throwaway copy of the app with demo data.
+//
+// Usage (from the repository root):
+//   node docs/manual/take-screenshots.mjs            starts its own servers (API 5491, web 5490)
+//   node docs/manual/take-screenshots.mjs --reuse    uses servers already running on those ports
+//   node docs/manual/take-screenshots.mjs --only=dashboard,settings   retakes some shots only
+//     The till shots build on each other: retake pos-units,till-cart,price-check,sale-complete,receipt-print together.
+//
+// Purchase taxes are typed on each order (there is no tax list in Settings): the demo orders carry
+// their own taxes, and the Receive shot adds a freight row as on a final bill.
+//
+// The API runs on an in-memory MongoDB (backend/scripts/start-e2e.js), so no real data is touched.
+// Images go to docs/manual/images/. Then run: node docs/manual/build-pdf.mjs
+import { spawn, execSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, '../..');
+const require = createRequire(import.meta.url);
+const { chromium } = require(
+  path.join(root, 'node_modules/.pnpm/playwright@1.65.0/node_modules/playwright'),
+);
+
+const WEB_PORT = 5490;
+const API_PORT = 5491;
+const WEB = `http://localhost:${WEB_PORT}`;
+const API = `http://localhost:${API_PORT}`;
+const IMAGES = path.join(here, 'images');
+const args = process.argv.slice(2);
+const reuse = args.includes('--reuse');
+const only = args.find((arg) => arg.startsWith('--only='))?.slice(7).split(',');
+
+const ADMIN = { email: 'admin@example.com', password: 'Admin12345' };
+const MANAGER = { name: 'Usman Tariq', email: 'usman@madinastore.pk', password: 'Manager12345', role: 'manager' };
+const CASHIER = { name: 'Ayesha Khan', email: 'ayesha@madinastore.pk', password: 'Cashier12345', role: 'cashier' };
+
+const rs = (rupees) => Math.round(rupees * 100);
+const today = (offsetDays = 0) =>
+  new Date(Date.now() + offsetDays * 86_400_000).toISOString().slice(0, 10);
+
+/** EAN-13 with its check digit appended to the first 12 digits. */
+function ean13(first12) {
+  const sum = [...first12].reduce((total, d, i) => total + Number(d) * (i % 2 === 0 ? 1 : 3), 0);
+  return `${first12}${(10 - (sum % 10)) % 10}`;
+}
+let barcodeSeq = 1000;
+const shopBarcode = () => ean13(`20000000${barcodeSeq++}`);
+
+// ---------- servers ----------
+
+const children = [];
+function start(command, cwd, env) {
+  const child = spawn(command, { cwd, env: { ...process.env, ...env }, shell: true, stdio: 'ignore' });
+  children.push(child);
+}
+function stopAll() {
+  for (const child of children) {
+    try {
+      if (process.platform === 'win32') {
+        execSync(`taskkill /pid ${child.pid} /T /F`, { stdio: 'ignore' });
+      } else {
+        process.kill(-child.pid);
+      }
+    } catch {
+      // Already stopped.
+    }
+  }
+}
+async function waitFor(url, label) {
+  for (let i = 0; i < 180; i += 1) {
+    try {
+      if ((await fetch(url)).ok) return;
+    } catch {
+      // Not up yet.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+  throw new Error(`${label} did not start at ${url}`);
+}
+async function startServers() {
+  if (!reuse) {
+    start('node scripts/start-e2e.js', path.join(root, 'backend'), {
+      PORT: String(API_PORT),
+      CORS_ORIGINS: WEB,
+      APP_URL: WEB,
+    });
+    start(`node node_modules/vite/bin/vite.js --port ${WEB_PORT} --strictPort`, path.join(root, 'frontend'), {
+      VITE_API_PROXY_TARGET: API,
+    });
+  }
+  await waitFor(`${API}/api/health/ready`, 'API');
+  await waitFor(WEB, 'Web');
+}
+
+// ---------- API client ----------
+
+async function login({ email, password }) {
+  const response = await fetch(`${API}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  });
+  const body = await response.json();
+  if (!response.ok) throw new Error(`login ${email}: ${JSON.stringify(body)}`);
+  const token = body.data.accessToken;
+  const call = async (method, url, data, { allowFail = false } = {}) => {
+    const res = await fetch(`${API}${url}`, {
+      method,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: data === undefined ? undefined : JSON.stringify(data),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok && !allowFail) throw new Error(`${method} ${url}: ${res.status} ${JSON.stringify(json)}`);
+    return allowFail ? { ok: res.ok, ...json } : json.data;
+  };
+  return {
+    get: (url) => call('GET', url),
+    post: (url, data, opts) => call('POST', url, data ?? {}, opts),
+    patch: (url, data) => call('PATCH', url, data),
+    put: (url, data) => call('PUT', url, data),
+  };
+}
+
+/** Sells `items` as `api`; the expected total is read from the server's price check. */
+async function sell(api, items, extra = {}) {
+  const nonCash = extra.paymentMethod && extra.paymentMethod !== 'cash';
+  const body = { clientRequestId: randomUUID(), items, discount: 0, expectedTotal: 0, ...(nonCash ? {} : { cashReceived: 0 }), ...extra };
+  const first = await api.post('/api/sales', body, { allowFail: true });
+  if (first.ok) return first.data.sale;
+  const total = first.error?.details?.total;
+  if (total === undefined) throw new Error(`sale: ${JSON.stringify(first)}`);
+  const cashDue = total - (body.creditAmount ?? 0);
+  const cashReceived = extra.cashReceived ?? Math.ceil(cashDue / 50_000) * 50_000;
+  const { sale } = await api.post('/api/sales', { ...body, expectedTotal: total, ...(nonCash ? {} : { cashReceived }) });
+  return sale;
+}
+
+// ---------- demo data ----------
+
+async function seed() {
+  const admin = await login(ADMIN);
+  await admin.patch('/api/profile', { name: 'Haji Abdul Rauf' });
+  await admin.post('/api/admin/users', MANAGER);
+  await admin.post('/api/admin/users', CASHIER);
+  const { user: kamran } = await admin.post('/api/admin/users', { name: 'Kamran Shah', email: 'kamran@madinastore.pk', password: 'Manager12345', role: 'manager' });
+  await admin.put(`/api/admin/users/${kamran.id}/permissions`, {
+    permissions: {
+      catalog: true, stock: true, transfers: true, suppliers: true, supplierPayments: false,
+      purchaseOrders: true, receivePurchaseOrders: true, voidsAndReturns: true, sell: true,
+      customers: true, reports: false,
+    },
+  });
+
+  await admin.patch('/api/settings', {
+    shopName: 'Madina Super Store',
+    phone: '0300-1234567',
+    address: 'Shop 12, Main Bazaar, Lahore',
+    currencyLabel: 'Rs',
+    timezone: 'Asia/Karachi',
+    receiptFooter: 'Thank you for shopping with us! Exchange within 3 days with receipt.',
+    maxCashierDiscountPercent: 5,
+    scaleBarcode: { enabled: true, prefix: '27', codeDigits: 5 },
+  });
+
+  const mgr = await login(MANAGER);
+  const cat = {};
+  for (const name of ['Daal & Chawal', 'Atta & Flour', 'Ghee & Oil', 'Tea & Beverages', 'Biscuits & Snacks', 'Meat & Poultry']) {
+    cat[name] = (await mgr.post('/api/categories', { name })).category.id;
+  }
+
+  const product = async (fields) => (await mgr.post('/api/products', fields)).product;
+  const p = {};
+  p.daalMash = await product({
+    name: 'Daal Mash', sku: 'DM-01', categoryId: cat['Daal & Chawal'], unitType: 'weight', salePrice: rs(480),
+    scaleCode: 102, lowStockThreshold: { warehouse: 10_000, shop: 3_000 },
+    units: [
+      { label: '250 g', quantity: 250, barcode: shopBarcode() },
+      { label: '500 g', quantity: 500, barcode: shopBarcode() },
+      { label: '1 kg', quantity: 1000, barcode: shopBarcode() },
+    ],
+  });
+  p.daalChana = await product({
+    name: 'Daal Chana', sku: 'DC-01', categoryId: cat['Daal & Chawal'], unitType: 'weight', salePrice: rs(320),
+    lowStockThreshold: { warehouse: 10_000, shop: 3_000 },
+    units: [
+      { label: '500 g', quantity: 500, barcode: shopBarcode() },
+      { label: '1 kg', quantity: 1000, barcode: shopBarcode() },
+    ],
+  });
+  p.chawal = await product({
+    name: 'Basmati Chawal Super Kernel', sku: 'CH-01', categoryId: cat['Daal & Chawal'], unitType: 'weight', salePrice: rs(420),
+    lowStockThreshold: { warehouse: 25_000, shop: 5_000 },
+    units: [
+      { label: '1 kg', quantity: 1000, barcode: shopBarcode() },
+      { label: '5 kg bag', quantity: 5000, barcode: shopBarcode(), priceOverride: rs(2050) },
+    ],
+  });
+  p.atta = await product({
+    name: 'Chakki Atta', sku: 'AT-01', categoryId: cat['Atta & Flour'], unitType: 'weight', salePrice: rs(120),
+    lowStockThreshold: { warehouse: 50_000, shop: 10_000 },
+    units: [
+      { label: '5 kg', quantity: 5000, barcode: shopBarcode() },
+      { label: '10 kg bag', quantity: 10_000, barcode: shopBarcode(), priceOverride: rs(1150) },
+    ],
+  });
+  p.ghee = await product({
+    name: 'Banaspati Ghee 1 kg pouch', sku: 'GH-01', categoryId: cat['Ghee & Oil'], unitType: 'piece', salePrice: rs(560),
+    lowStockThreshold: { warehouse: 24, shop: 12 },
+    units: [
+      { label: 'Pouch', quantity: 1, barcode: '8961234500017' },
+      { label: 'Carton of 12', quantity: 12, barcode: shopBarcode(), priceOverride: rs(6600) },
+    ],
+  });
+  p.oil = await product({
+    name: 'Cooking Oil', sku: 'OL-01', categoryId: cat['Ghee & Oil'], unitType: 'volume', salePrice: rs(550),
+    lowStockThreshold: { warehouse: 10_000, shop: 3_000 },
+    units: [
+      { label: '1 L', quantity: 1000, barcode: shopBarcode() },
+      { label: '5 L tin', quantity: 5000, barcode: shopBarcode(), priceOverride: rs(2650) },
+    ],
+  });
+  p.chai = await product({
+    name: 'Chai Patti (loose)', sku: 'TE-01', categoryId: cat['Tea & Beverages'], unitType: 'weight', salePrice: rs(1600),
+    lowStockThreshold: { warehouse: 5_000, shop: 2_000 },
+    units: [
+      { label: '250 g', quantity: 250, barcode: shopBarcode() },
+      { label: '500 g', quantity: 500, barcode: shopBarcode() },
+    ],
+  });
+  p.biscuits = await product({
+    name: 'Zeera Biscuits', sku: 'BS-01', categoryId: cat['Biscuits & Snacks'], unitType: 'piece', salePrice: rs(50),
+    lowStockThreshold: { warehouse: 40, shop: 16 },
+    units: [
+      { label: 'Packet', quantity: 1, barcode: '8964000100015' },
+      { label: 'Box of 8', quantity: 8, barcode: '8964000100022', priceOverride: rs(380) },
+    ],
+  });
+  p.chicken = await product({
+    name: 'Chicken (fresh)', sku: 'MT-01', categoryId: cat['Meat & Poultry'], unitType: 'weight', salePrice: rs(650),
+    shopOnly: true, scaleCode: 101, lowStockThreshold: { shop: 5_000 },
+    units: [
+      { label: '500 g', quantity: 500 },
+      { label: '1 kg', quantity: 1000 },
+    ],
+  });
+  p.ketchup = await product({
+    name: 'Tomato Ketchup 800 g', sku: 'SN-02', categoryId: cat['Biscuits & Snacks'], unitType: 'piece', salePrice: rs(390),
+    units: [{ label: 'Bottle', quantity: 1, barcode: '8961000200019' }],
+  });
+  p.attaBag = await product({
+    name: 'Chakki Atta 50 kg bag', sku: 'AT-50', categoryId: cat['Atta & Flour'], unitType: 'piece', salePrice: rs(5800),
+    units: [{ label: 'Bag', quantity: 1 }],
+  });
+  await mgr.patch(`/api/products/${p.attaBag.id}`, { conversion: { toProductId: p.atta.id, quantity: 50_000 } });
+
+  const { supplier: rehman } = await mgr.post('/api/suppliers', {
+    name: 'Al-Rehman Traders', phone: '0321-7654321', address: 'Akbari Mandi, Lahore', openingBalance: rs(15_000),
+    notes: 'Daal, chawal, atta, ghee. Delivery on Mondays.',
+  });
+  const { supplier: poultry } = await mgr.post('/api/suppliers', {
+    name: 'Bismillah Poultry', phone: '0333-1122334', address: 'Chungi Amar Sidhu, Lahore',
+  });
+  const { supplier: biscuitCo } = await mgr.post('/api/suppliers', { name: 'Hamza Distributors', phone: '0345-9988776' });
+
+  // Opening stock for products bought before the POS started.
+  const adjust = (productId, location, quantity, reason, extra = {}) =>
+    mgr.post('/api/inventory/adjustments', { clientRequestId: randomUUID(), productId, location, mode: 'delta', quantity, reason, ...extra });
+  await adjust(p.daalChana.id, 'warehouse', 20_000, 'opening_stock', { unitCost: rs(270) });
+  await adjust(p.daalChana.id, 'shop', 6_000, 'opening_stock', { unitCost: rs(270) });
+  await adjust(p.ketchup.id, 'shop', 12, 'opening_stock', { unitCost: rs(330) });
+  await adjust(p.attaBag.id, 'warehouse', 4, 'opening_stock', { unitCost: rs(5200) });
+  await adjust(p.chai.id, 'shop', 500, 'stock_in', { unitCost: rs(1300), expiryDate: today(-3) }).catch(() => {});
+
+  // A received purchase order with GST and freight, kaat and a part payment.
+  const gst = { name: 'GST', type: 'percent', value: 1800 };
+  const freight = { name: 'Freight', type: 'fixed', value: rs(500) };
+  const { purchaseOrder: po1 } = await mgr.post('/api/purchase-orders', {
+    supplierId: rehman.id,
+    expectedDate: today(),
+    items: [
+      { productId: p.daalMash.id, quantity: 25_000, unitCost: rs(360) },
+      { productId: p.chawal.id, quantity: 50_000, unitCost: rs(300) },
+      { productId: p.atta.id, quantity: 100_000, unitCost: rs(88) },
+      { productId: p.ghee.id, quantity: 36, unitCost: rs(420) },
+      { productId: p.oil.id, quantity: 20_000, unitCost: rs(400) },
+      { productId: p.chai.id, quantity: 5_000, unitCost: rs(1100) },
+    ],
+    taxes: [gst, freight],
+  });
+  await mgr.post(`/api/purchase-orders/${po1.id}/order`);
+  await mgr.post(`/api/purchase-orders/${po1.id}/receive`, {
+    supplierInvoiceNo: 'ART-2291',
+    paidAmount: rs(50_000),
+    items: po1.items.map((line) => ({
+      lineId: line.id,
+      quantity: line.quantity,
+      unitCost: line.unitCost,
+      kaatQuantity: line.productId === p.chawal.id || line.product?.id === p.chawal.id ? 2_000 : 0,
+      ...(line.productId === p.chai.id || line.product?.id === p.chai.id ? { expiryDate: today(240) } : {}),
+    })),
+  });
+
+  // Biscuits from another supplier, with an expiry date soon.
+  const { purchaseOrder: po2 } = await mgr.post('/api/purchase-orders', {
+    supplierId: biscuitCo.id,
+    items: [
+      { productId: p.biscuits.id, quantity: 160, unitCost: rs(40) },
+      { productId: p.ketchup.id, quantity: 12, unitCost: rs(330) },
+    ],
+  });
+  await mgr.post(`/api/purchase-orders/${po2.id}/order`);
+  await mgr.post(`/api/purchase-orders/${po2.id}/receive`, {
+    paidAmount: 0,
+    items: po2.items.map((line) => ({ lineId: line.id, quantity: line.quantity, unitCost: line.unitCost, expiryDate: today(12) })),
+  });
+
+  // Direct stock-in of chicken (shop only, goes straight to the shop).
+  const { purchaseOrder: chickenPo } = await mgr.post('/api/purchase-orders', {
+    supplierId: poultry.id,
+    items: [{ productId: p.chicken.id, quantity: 25_000, unitCost: rs(540) }],
+  });
+  await mgr.post(`/api/purchase-orders/${chickenPo.id}/order`);
+  await mgr.post(`/api/purchase-orders/${chickenPo.id}/receive`, {
+    paidAmount: rs(13_500),
+    items: chickenPo.items.map((line) => ({ lineId: line.id, quantity: line.quantity, unitCost: line.unitCost })),
+  });
+
+  // An order waiting to be received (used for the Receive screenshot), and a draft.
+  const { purchaseOrder: po3 } = await mgr.post('/api/purchase-orders', {
+    supplierId: rehman.id,
+    expectedDate: today(1),
+    items: [
+      { productId: p.chawal.id, quantity: 50_000, unitCost: rs(305) },
+      { productId: p.atta.id, quantity: 50_000, unitCost: rs(89) },
+      { productId: p.daalMash.id, quantity: 10_000, unitCost: rs(365) },
+    ],
+    taxes: [gst],
+  });
+  await mgr.post(`/api/purchase-orders/${po3.id}/order`);
+  await mgr.post('/api/purchase-orders', {
+    supplierId: rehman.id,
+    items: [
+      { productId: p.ghee.id, quantity: 24, unitCost: rs(425) },
+      { productId: p.oil.id, quantity: 10_000, unitCost: rs(405) },
+    ],
+    taxes: [gst, { name: 'Freight', type: 'fixed', value: rs(300) }],
+  });
+
+  // Move stock to the shop.
+  await mgr.post('/api/inventory/transfers', {
+    clientRequestId: randomUUID(),
+    from: 'warehouse',
+    to: 'shop',
+    note: 'Morning shelf filling',
+    items: [
+      { productId: p.daalMash.id, quantity: 8_000 },
+      { productId: p.chawal.id, quantity: 20_000 },
+      { productId: p.atta.id, quantity: 40_000 },
+      { productId: p.ghee.id, quantity: 14 },
+      { productId: p.oil.id, quantity: 8_000 },
+      { productId: p.chai.id, quantity: 2_000 },
+      { productId: p.biscuits.id, quantity: 96 },
+    ],
+  });
+
+  // Open one atta bag into loose atta.
+  await mgr.post('/api/inventory/conversions', {
+    clientRequestId: randomUUID(),
+    location: 'warehouse',
+    from: { productId: p.attaBag.id, quantity: 1 },
+    to: { productId: p.atta.id, quantity: 50_000 },
+    note: 'Opened one bag for loose atta',
+  });
+
+  // Damaged biscuits go back to the supplier.
+  await mgr.post(`/api/suppliers/${biscuitCo.id}/returns`, {
+    clientRequestId: randomUUID(),
+    location: 'warehouse',
+    reason: 'Two packets crushed in delivery',
+    items: [{ productId: p.biscuits.id, quantity: 2 }],
+  }).catch((error) => console.warn('supplier return skipped:', error.message));
+  await mgr.post(`/api/suppliers/${rehman.id}/payments`, { clientRequestId: randomUUID(), amount: rs(20_000), note: 'Cash, paid to the driver' }).catch(() => {});
+
+  // Customers.
+  const { customer: bilal } = await mgr.post('/api/customers', {
+    name: 'Bilal Ahmed', phone: '0321-4567890', address: 'House 45, Street 7, Garden Town', creditLimit: rs(10_000),
+  });
+  await mgr.post('/api/customers', { name: 'Nasreen Bibi', phone: '0300-9876543', creditLimit: rs(5_000) });
+  await mgr.post('/api/customers', { name: 'Imran Butt', phone: '0322-1112223' });
+
+  // Sales by the manager.
+  const unit = (prod, label) => prod.units.find((u) => u.label === label).id;
+  const s1 = await sell(mgr, [
+    { productId: p.daalMash.id, unitId: unit(p.daalMash, '1 kg'), count: 1 },
+    { productId: p.atta.id, unitId: unit(p.atta, '10 kg bag'), count: 1 },
+    { productId: p.ghee.id, unitId: unit(p.ghee, 'Pouch'), count: 2 },
+  ]);
+  await sell(mgr, [
+    { productId: p.chicken.id, quantity: 1_500 },
+    { productId: p.biscuits.id, unitId: unit(p.biscuits, 'Box of 8'), count: 1 },
+  ]);
+  await sell(mgr, [
+    { productId: p.chawal.id, unitId: unit(p.chawal, '5 kg bag'), count: 1 },
+    { productId: p.chai.id, unitId: unit(p.chai, '250 g'), count: 1 },
+    { productId: p.oil.id, unitId: unit(p.oil, '1 L'), count: 2 },
+  ], { customerId: bilal.id, creditAmount: rs(2_500) });
+  const toVoid = await sell(mgr, [{ productId: p.biscuits.id, unitId: unit(p.biscuits, 'Packet'), count: 3 }]);
+  await mgr.post(`/api/sales/${toVoid.id}/void`, { reason: 'Customer changed mind before paying' });
+  await mgr.post(`/api/sales/${s1.id}/returns`, {
+    reason: 'One ghee pouch was leaking',
+    items: [{ lineId: s1.items.find((line) => line.productId === p.ghee.id || line.product?.id === p.ghee.id)?.id ?? s1.items[2].id, quantity: 1, restock: false }],
+  }).catch((error) => console.warn('return skipped:', error.message));
+  await mgr.post(`/api/customers/${bilal.id}/payments`, { clientRequestId: randomUUID(), amount: rs(1_000), note: 'Part payment' });
+
+  // A few sales by the cashier.
+  const cashier = await login(CASHIER);
+  await sell(cashier, [
+    { productId: p.daalChana.id, unitId: unit(p.daalChana, '1 kg'), count: 2 },
+    { productId: p.biscuits.id, unitId: unit(p.biscuits, 'Packet'), count: 4 },
+  ]);
+  await sell(cashier, [
+    { productId: p.atta.id, unitId: unit(p.atta, '5 kg'), count: 1 },
+    { productId: p.chicken.id, quantity: 1_000 },
+  ]);
+  await sell(cashier, [{ productId: p.chawal.id, unitId: unit(p.chawal, '1 kg'), count: 3 }]);
+  // Non-cash bills, for the payment columns, Payments today and the Payments report.
+  await sell(cashier, [{ productId: p.ghee.id, unitId: unit(p.ghee, 'Pouch'), count: 2 }], { paymentMethod: 'jazzcash', paymentReference: '4471902385' });
+  await sell(cashier, [{ productId: p.oil.id, unitId: unit(p.oil, '5 L tin'), count: 1 }], { paymentMethod: 'easypaisa' });
+  await sell(mgr, [{ productId: p.chai.id, unitId: unit(p.chai, '500 g'), count: 1 }], { paymentMethod: 'card', paymentReference: 'AUTH 22817' });
+
+  // A stock count in progress (shop, Daal & Chawal).
+  const { count } = await mgr.post('/api/inventory/counts', {
+    clientRequestId: randomUUID(), location: 'shop', categoryId: cat['Daal & Chawal'], note: 'Weekly count',
+  });
+  await mgr.patch(`/api/inventory/counts/${count.id}/lines`, {
+    items: [
+      { productId: p.daalMash.id, countedQuantity: 6_800 },
+      { productId: p.daalChana.id, countedQuantity: 4_000 },
+    ],
+  });
+
+  return { p, cat, suppliers: { rehman, poultry, biscuitCo }, bilal, po3, count };
+}
+
+
+// ---------- screenshots ----------
+
+const failures = [];
+const taken = [];
+
+async function newPage(browser, account) {
+  const context = await browser.newContext({
+    baseURL: WEB,
+    viewport: { width: 1360, height: 860 },
+    deviceScaleFactor: 1.25,
+    colorScheme: 'light',
+    timezoneId: 'Asia/Karachi',
+  });
+  await context.addInitScript(() => {
+    localStorage.setItem('theme', 'light');
+    // Printing is checked by screenshot only; the real dialog would block the browser.
+    window.print = () => {};
+  });
+  const page = await context.newPage();
+  if (account) {
+    await page.goto('/login');
+    await page.getByLabel('Email').fill(account.email);
+    await page.getByLabel('Password', { exact: true }).fill(account.password);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await page.waitForURL((url) => !url.pathname.startsWith('/login'));
+  }
+  return page;
+}
+
+/** Waits for loaders to finish and animations to settle. */
+async function settle(page) {
+  await page.waitForLoadState('networkidle').catch(() => {});
+  await page
+    .waitForFunction(() => !document.querySelector('[aria-label^="Loading"], [data-slot="skeleton"]'), null, { timeout: 8000 })
+    .catch(() => {});
+  await page.waitForTimeout(1500);
+}
+
+/** Runs `fn` and saves `target` (the page or a locator returned by `fn`) as images/<name>.png. */
+async function shot(name, page, fn, { fullPage = false } = {}) {
+  if (only && !only.includes(name)) return;
+  try {
+    const result = await fn();
+    // page.goto returns a response, so only a locator (or the page) is a screenshot target.
+    const target = typeof result?.screenshot === 'function' ? result : page;
+    await settle(page);
+    const file = path.join(IMAGES, `${name}.png`);
+    if (target === page && !fullPage) {
+      // Cut the empty space under short pages.
+      const { width, height } = page.viewportSize();
+      const bottom = await page.evaluate(() => {
+        const main = document.querySelector('main');
+        if (!main) return Infinity;
+        return Math.max(...[...main.querySelectorAll('*')].map((element) => element.getBoundingClientRect().bottom));
+      });
+      await page.screenshot({ path: file, clip: { x: 0, y: 0, width, height: Math.min(height, Math.max(420, bottom + 28)) } });
+    } else if (target === page) await page.screenshot({ path: file, fullPage });
+    else await target.screenshot({ path: file });
+    taken.push(name);
+    console.log(`  saved ${name}.png`);
+  } catch (error) {
+    failures.push(`${name}: ${error.message.split('\n')[0]}`);
+    console.warn(`  FAILED ${name}: ${error.message.split('\n')[0]}`);
+    await page.keyboard.press('Escape').catch(() => {});
+  }
+}
+
+const dialog = (page, name) => (name ? page.getByRole('dialog', { name }) : page.getByRole('dialog').last());
+
+async function openRowMenu(page, label, item) {
+  await page.getByRole('button', { name: label }).click();
+  await page.getByRole('menuitem', { name: item }).click();
+}
+
+/** Prints through the app (window.print is a no-op) and captures the print layout. */
+async function printPreview(page, click) {
+  await click();
+  await page.waitForTimeout(300);
+  // A narrow window, about the width of the paper roll, so the picture is not mostly margin.
+  await page.setViewportSize({ width: 360, height: 860 });
+  await page.emulateMedia({ media: 'print' });
+  await page.waitForTimeout(300);
+  return page.locator('.print-area > div').last();
+}
+
+async function takeScreenshots(data) {
+  mkdirSync(IMAGES, { recursive: true });
+  const browser = await chromium.launch();
+  const { p, suppliers, bilal, po3, count } = data;
+  const mgrApi = await login(MANAGER);
+  const { purchaseOrders } = await mgrApi.get('/api/purchase-orders?limit=50');
+  const received = purchaseOrders.find((order) => order.status === 'received' && order.supplier.id === suppliers.rehman.id);
+  const draft = purchaseOrders.find((order) => order.status === 'draft');
+  const { sales } = await mgrApi.get('/api/sales?limit=50');
+  const returnedSale = sales.find((sale) => sale.returns?.length || sale.status === 'partially_returned') ?? sales.at(-1);
+
+  console.log('Owner (super admin) screens');
+  {
+    const page = await newPage(browser);
+    await shot('login', page, async () => {
+      await page.goto('/login');
+      await page.getByLabel('Email').fill('owner@madinastore.pk');
+    });
+    await page.context().close();
+  }
+  {
+    const page = await newPage(browser, ADMIN);
+    await shot('dashboard', page, () => page.goto('/'));
+    await shot('staff', page, () => page.goto('/staff'));
+    await shot('staff-permissions', page, async () => {
+      await page.goto('/staff');
+      await settle(page);
+      await openRowMenu(page, 'Actions for kamran@madinastore.pk', 'Permissions');
+      return dialog(page);
+    });
+    await page.keyboard.press('Escape');
+    await shot('staff-add', page, async () => {
+      await page.goto('/staff');
+      await page.getByRole('button', { name: 'Add staff' }).click();
+      const d = dialog(page, 'Add staff');
+      await d.getByLabel('Name').fill('Sana Iqbal');
+      await d.getByLabel('Email').fill('sana@madinastore.pk');
+      return d;
+    });
+    await page.keyboard.press('Escape');
+    await shot('settings', page, () => page.goto('/settings'), { fullPage: true });
+    await shot('audit-log', page, () => page.goto('/audit-log'));
+    await page.context().close();
+  }
+
+  console.log('Manager screens');
+  {
+    const page = await newPage(browser, MANAGER);
+    await shot('products', page, () => page.goto('/products'));
+    await shot('product-form', page, async () => {
+      await page.goto('/products');
+      await settle(page);
+      await page.setViewportSize({ width: 1360, height: 1500 });
+      await openRowMenu(page, 'Actions for Daal Mash', 'Edit');
+      await page.evaluate(() => document.activeElement?.blur());
+      return dialog(page);
+    });
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: 1360, height: 860 });
+    await shot('barcode-labels', page, async () => {
+      await page.goto('/products');
+      await settle(page);
+      await openRowMenu(page, 'Actions for Zeera Biscuits', 'Print labels');
+      const d = dialog(page);
+      await d.getByLabel('Copies of Packet').fill('3');
+      await d.getByLabel('Copies of Box of 8').fill('1');
+      return d;
+    });
+    await shot('labels-print', page, () =>
+      printPreview(page, () => dialog(page).getByRole('button', { name: /^Print \d+ labels?/ }).click()),
+    );
+    await page.emulateMedia({ media: 'screen' });
+    await page.setViewportSize({ width: 1360, height: 860 });
+    await page.keyboard.press('Escape');
+    await shot('adjust-stock', page, async () => {
+      await page.goto('/products');
+      await settle(page);
+      await openRowMenu(page, 'Actions for Daal Chana', 'Adjust stock');
+      return dialog(page);
+    });
+    await page.keyboard.press('Escape');
+    await shot('convert-stock', page, async () => {
+      await page.goto('/products');
+      await settle(page);
+      await openRowMenu(page, 'Actions for Chakki Atta 50 kg bag', 'Convert stock');
+      return dialog(page);
+    });
+    await page.keyboard.press('Escape');
+    await shot('categories', page, () => page.goto('/categories'));
+    await shot('purchase-orders', page, () => page.goto('/purchase-orders'));
+    await shot('po-form', page, () => page.goto(`/purchase-orders/${draft.id}/edit`), { fullPage: true });
+    await shot('po-receive', page, async () => {
+      await page.goto(`/purchase-orders/${po3.id}`);
+      await settle(page);
+      await page.getByRole('button', { name: 'Receive', exact: true }).click();
+      const d = dialog(page);
+      await d.getByLabel('Kaat of Basmati Chawal Super Kernel').fill('2');
+      // The final bill adds freight to the GST that was on the order.
+      await d.getByRole('button', { name: 'Add tax' }).click();
+      await d.getByLabel('Tax 2 name').fill('Freight');
+      await d.getByRole('combobox', { name: 'Tax 2 type' }).click();
+      await page.getByRole('option', { name: 'Fixed amount' }).click();
+      await d.getByLabel('Tax 2 value').fill('500');
+      await d.getByLabel('Supplier invoice number (optional)').fill('ART-2307');
+      return d;
+    });
+    await page.keyboard.press('Escape');
+    await shot('po-detail', page, () => page.goto(`/purchase-orders/${received.id}`), { fullPage: true });
+    await shot('suppliers', page, () => page.goto('/suppliers'));
+    await shot('supplier-detail', page, () => page.goto(`/suppliers/${suppliers.rehman.id}`), { fullPage: true });
+    await shot('supplier-return', page, async () => {
+      await page.goto(`/suppliers/${suppliers.biscuitCo.id}`);
+      await settle(page);
+      await page.getByRole('tab', { name: 'Returns' }).click();
+    });
+    await shot('transfers', page, () => page.goto('/inventory/transfers'));
+    await shot('transfer-new', page, async () => {
+      await page.goto('/inventory/transfers');
+      await settle(page);
+      await page.getByRole('button', { name: 'New transfer' }).click();
+      const d = dialog(page);
+      const search = d.getByRole('combobox', { name: 'Search products' });
+      await search.fill('Daal Mash');
+      await d.getByRole('option', { name: /Daal Mash/ }).first().click();
+      await page.waitForTimeout(300);
+      await search.fill('8964000100022');
+      await search.press('Enter');
+      return d;
+    });
+    await page.keyboard.press('Escape');
+    await shot('movements', page, () => page.goto('/inventory/movements'));
+    await shot('expiry', page, () => page.goto('/inventory/expiry'));
+    await shot('stock-count', page, () => page.goto(`/inventory/counts/${count.id}`), { fullPage: true });
+    await shot('conversions', page, () => page.goto('/inventory/conversions'));
+    await shot('reorder', page, () => page.goto('/reorder'));
+    await shot('customers', page, () => page.goto('/customers'));
+    await shot('customer-khata', page, () => page.goto(`/customers/${bilal.id}`), { fullPage: true });
+    await shot('sales', page, () => page.goto('/sales'));
+    await shot('sale-detail', page, () => page.goto(`/sales/${returnedSale.id}`), { fullPage: true });
+    await shot('return-items', page, async () => {
+      await page.goto(`/sales/${sales[0].id}`);
+      await settle(page);
+      await page.getByRole('button', { name: 'Return items' }).click();
+      return dialog(page);
+    });
+    await page.keyboard.press('Escape');
+    await shot('reports', page, () => page.goto('/reports'));
+    // The sales charts are new: each card is saved only when it exists on that page.
+    const reportCard = async (url, title) => {
+      await page.goto(url);
+      await settle(page);
+      const card = page
+        .locator('[data-slot="card"]')
+        .filter({ has: page.getByRole('heading', { name: title, exact: true }) })
+        .first();
+      await card.waitFor({ timeout: 5000 }).catch(() => {
+        throw new Error(`the "${title}" card is not on ${url} yet`);
+      });
+      // The sticky top bar would cover a card that is scrolled into view.
+      await page.addStyleTag({ content: 'header { position: static !important; }' });
+      await card.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(1500);
+      return card;
+    };
+    await shot('payments-today', page, () => reportCard('/', 'Payments today'));
+    await shot('reports-daily', page, () => reportCard('/', 'Daily sales'));
+    await shot('reports-monthly', page, () => reportCard('/', 'Monthly sales'));
+    await shot('reports-top-products', page, () => reportCard('/', 'Top products'));
+    await shot('reports-categories', page, () => reportCard('/', 'Sales by category'));
+    await shot('reports-by-month', page, () => reportCard('/reports', 'Sales by month'));
+    await shot('reports-by-hour', page, () => reportCard('/reports', 'Sales by hour'));
+    await shot('reports-profit', page, () => reportCard('/reports', 'Profit'));
+    await shot('reports-margins', page, () => reportCard('/reports', 'Product margins'));
+    await page.context().close();
+  }
+
+  console.log('Cashier screens');
+  {
+    const page = await newPage(browser, CASHIER);
+    await shot('dashboard-cashier', page, () => page.goto('/'));
+    await page.goto('/pos');
+    await settle(page);
+    const search = page.getByRole('combobox', { name: 'Search products' });
+    const scan = async (code) => {
+      await search.fill(code);
+      await search.press('Enter');
+      await page.waitForTimeout(250);
+    };
+    const unitBarcode = (prod, label) => prod.units.find((u) => u.label === label).barcode;
+    await shot('pos-units', page, async () => {
+      await search.fill('Chicken');
+      await page.getByRole('option', { name: /Chicken/ }).first().click();
+      const d = dialog(page);
+      await d.getByLabel('Custom quantity', { exact: true }).fill('1.25');
+      return d;
+    });
+    await dialog(page).getByRole('button', { name: 'Add to cart' }).click().catch(() => {});
+    await scan(unitBarcode(p.daalMash, '1 kg'));
+    await scan(unitBarcode(p.biscuits, 'Box of 8'));
+    await scan(unitBarcode(p.ghee, 'Pouch'));
+    await scan(unitBarcode(p.ghee, 'Pouch'));
+    await scan(unitBarcode(p.atta, '5 kg'));
+    await page.getByLabel('Discount').fill('20');
+    await page.getByLabel('Cash received (F4)').fill('5000');
+    await shot('till-cart', page, async () => page);
+    await shot('price-check', page, async () => {
+      await page.keyboard.press('F6');
+      const d = dialog(page, 'Price check');
+      const box = d.getByRole('combobox', { name: 'Search products' });
+      await box.fill(unitBarcode(p.daalMash, '500 g'));
+      await box.press('Enter');
+      return d;
+    });
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+    await shot('sale-complete', page, async () => {
+      await page.getByRole('button', { name: /Complete sale/ }).click();
+      return dialog(page, 'Sale complete');
+    });
+    await shot('receipt-print', page, () =>
+      printPreview(page, () => dialog(page, 'Sale complete').getByRole('button', { name: 'Print receipt' }).click()),
+    );
+    await page.emulateMedia({ media: 'screen' });
+    await page.setViewportSize({ width: 1360, height: 860 });
+    await dialog(page).getByRole('button', { name: 'New sale' }).click().catch(() => {});
+    const checkout = page.getByRole('form', { name: 'Checkout' });
+    await shot('pos-other-menu', page, async () => {
+      await page.goto('/pos');
+      await settle(page);
+      await scan(unitBarcode(p.ghee, 'Pouch'));
+      await scan(unitBarcode(p.daalMash, '1 kg'));
+      await checkout.getByRole('button', { name: 'Other' }).click();
+      await page.getByRole('menuitem', { name: 'JazzCash' }).waitFor();
+      // The menu floats outside the form, so the shot covers the right-hand column of the page.
+      const box = await checkout.boundingBox();
+      const clip = { x: box.x - 8, y: box.y - 8, width: box.width + 16, height: Math.min(852 - box.y, box.height + 200) };
+      return { screenshot: (options) => page.screenshot({ ...options, clip }) };
+    });
+    await page.getByRole('menuitem', { name: 'JazzCash' }).click().catch(() => {});
+    await shot('pos-paid-by', page, async () => {
+      await checkout.getByLabel('Reference').fill('4471903120');
+      return checkout;
+    });
+    // Complete it, so the khata shot starts with an empty cart on cash.
+    await page.keyboard.press('F9');
+    await dialog(page, 'Sale complete').getByRole('button', { name: 'New sale' }).click().catch(() => {});
+    await shot('pos-khata', page, async () => {
+      await page.goto('/pos');
+      await settle(page);
+      await scan(unitBarcode(p.chawal, '5 kg bag'));
+      await scan(unitBarcode(p.oil, '5 L tin'));
+      await page.getByText('Walk-in customer').click();
+      await page.getByPlaceholder('Search by name or phone').fill('Bilal');
+      await page.getByRole('option', { name: /Bilal Ahmed/ }).click();
+      await page.getByLabel('On khata').fill('3000');
+      return page.getByRole('form', { name: 'Checkout' });
+    });
+    await shot('keyboard-shortcuts', page, async () => {
+      await page.goto('/pos');
+      await settle(page);
+      await page.setViewportSize({ width: 1360, height: 1300 });
+      await page.getByRole('button', { name: 'Keyboard shortcuts' }).click();
+      return dialog(page, 'Keyboard shortcuts');
+    });
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: 1360, height: 860 });
+    await page.context().close();
+  }
+  await browser.close();
+}
+
+async function main() {
+  try {
+    console.log(reuse ? 'Using running servers' : 'Starting servers on ports 5490 and 5491');
+    await startServers();
+    console.log('Adding demo data');
+    const data = await seed();
+    await takeScreenshots(data);
+  } finally {
+    stopAll();
+  }
+  console.log(`\nSaved ${taken.length} screenshots in ${IMAGES}`);
+  if (failures.length) {
+    console.log(`Not taken (${failures.length}):\n  ${failures.join('\n  ')}`);
+  }
+}
+
+await main();

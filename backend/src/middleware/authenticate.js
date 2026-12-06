@@ -52,14 +52,19 @@ function requireRole(...roles) {
   };
 }
 
+/** Throws 403 PERMISSION_DENIED when `key` is switched off for this user. */
+async function assertPermission(auth, key) {
+  if (!(await checkPermission(auth, key))) {
+    throw forbidden('PERMISSION_DENIED', 'The owner has turned this off for your account.');
+  }
+}
+
 /** Use after `authenticate` and any role guard. Applies a manager's switches on every request. */
 function requirePermission(key) {
   return async (req, res, next) => {
-    if (!(await checkPermission(req.auth, key))) {
-      throw forbidden('PERMISSION_DENIED', 'The owner has turned this off for your account.');
-    }
+    await assertPermission(req.auth, key);
     next();
   };
 }
 
-module.exports = { authenticate, requireRole, requirePermission };
+module.exports = { authenticate, requireRole, requirePermission, assertPermission };

@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { RefreshCw, Trash2 } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { RefreshCw, Tag, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { FormAlert } from '@/components/form/FormAlert';
@@ -16,6 +16,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/features/auth/auth-context';
 import { Cart } from '@/features/pos/Cart';
 import { CheckoutPanel } from '@/features/pos/CheckoutPanel';
+import { PriceCheckDialog } from '@/features/pos/PriceCheckDialog';
 import { ProductSearch } from '@/features/pos/ProductSearch';
 import { QuantityDialog } from '@/features/pos/QuantityDialog';
 import { PrintReceiptButton, Receipt } from '@/features/pos/Receipt';
@@ -23,6 +24,7 @@ import { saleErrorMessage, saleLineIssues } from '@/features/pos/sale-errors';
 import { MAX_CART_LINES, priceCart, toSaleItems, useCart } from '@/features/pos/use-cart';
 import { useCompleteSale, usePosCatalog } from '@/features/pos/use-pos';
 import { useSettings } from '@/features/settings/use-settings';
+import { useShortcuts } from '@/features/shortcuts/shortcuts';
 
 const NO_PRODUCTS = [];
 
@@ -35,10 +37,8 @@ export function PosPage() {
   const completeSale = useCompleteSale();
   const [pickedProduct, setPickedProduct] = useState(null);
   const [receipt, setReceipt] = useState(null);
+  const [priceCheckOpen, setPriceCheckOpen] = useState(false);
   const searchInputRef = useRef(null);
-  const cashInputRef = useRef(null);
-  const completeButtonRef = useRef(null);
-  const printButtonRef = useRef(null);
   const clearButtonRef = useRef(null);
 
   const currencyLabel = settings?.currencyLabel;
@@ -47,26 +47,14 @@ export function PosPage() {
   const { lines, subtotal } = priceCart(cart.lines, productsById);
   const issues = saleLineIssues(completeSale.error, productsById);
 
-  // F2 search, F4 cash, F8 complete and print, F9 complete, Esc clear. Keys in a dialog stay there.
-  useEffect(() => {
-    const shortcuts = {
-      F2: () => searchInputRef.current?.focus(),
-      F4: () => cashInputRef.current?.focus(),
-      F8: () => printButtonRef.current?.click(),
-      F9: () => completeButtonRef.current?.click(),
-      Escape: () => clearButtonRef.current?.click(),
-    };
-    function handleKeyDown(event) {
-      const action = shortcuts[event.key];
-      if (!action || event.defaultPrevented || event.target.closest?.('[role="dialog"], [role="alertdialog"]')) {
-        return;
-      }
-      event.preventDefault();
-      action();
-    }
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  // The checkout panel and the till bar handle their own keys; see features/shortcuts.
+  useShortcuts({
+    search: () => searchInputRef.current?.focus(),
+    priceCheck: () => setPriceCheckOpen(true),
+    clear: () => clearButtonRef.current?.click(),
+    printReceipt: receipt && (() => window.print()),
+    newSale: receipt && closeReceipt,
+  });
 
   function addToCart(product, added) {
     setPickedProduct(null);
@@ -93,15 +81,9 @@ export function PosPage() {
     searchInputRef.current?.focus();
   }
 
-  function handleComplete({ discount, cashReceived, expectedTotal, print }) {
+  function handleComplete({ print, ...payment }) {
     completeSale.mutate(
-      {
-        clientRequestId: cart.requestId,
-        items: toSaleItems(cart.lines),
-        discount,
-        cashReceived,
-        expectedTotal,
-      },
+      { clientRequestId: cart.requestId, items: toSaleItems(cart.lines), ...payment },
       {
         onSuccess: ({ sale }) => {
           cart.clear();
@@ -135,9 +117,13 @@ export function PosPage() {
             products={products}
             currencyLabel={currencyLabel}
             inputRef={searchInputRef}
+            scaleBarcode={settings?.scaleBarcode}
             onScan={(product, unit) => addToCart(product, cart.addUnit(product, unit))}
+            onScaleScan={(product, quantity) =>
+              addToCart(product, cart.addQuantity(product, quantity))
+            }
             onPick={handlePick}
-            onNotFound={(code) => toast.error(`No product found for "${code}".`)}
+            onNotFound={(code, message = `No product found for "${code}".`) => toast.error(message)}
           />
         )}
 
@@ -146,18 +132,34 @@ export function PosPage() {
             <h1 className="font-semibold">
               Cart <span className="text-muted-foreground">({lines.length})</span>
             </h1>
-            <ConfirmDialog
-              title="Clear the cart?"
-              description="Every item in this sale is removed."
-              confirmLabel="Clear cart"
-              destructive
-              onConfirm={clearCart}
-            >
-              <Button ref={clearButtonRef} variant="ghost" size="sm" disabled={lines.length === 0}>
-                <Trash2 aria-hidden="true" />
-                Clear (Esc)
+            <div className="flex gap-1">
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={!catalog.isSuccess}
+                onClick={() => setPriceCheckOpen(true)}
+              >
+                <Tag aria-hidden="true" />
+                Price check (F6)
               </Button>
-            </ConfirmDialog>
+              <ConfirmDialog
+                title="Clear the cart?"
+                description="Every item in this sale is removed."
+                confirmLabel="Clear cart"
+                destructive
+                onConfirm={clearCart}
+              >
+                <Button
+                  ref={clearButtonRef}
+                  variant="ghost"
+                  size="sm"
+                  disabled={lines.length === 0}
+                >
+                  <Trash2 aria-hidden="true" />
+                  Clear (Esc)
+                </Button>
+              </ConfirmDialog>
+            </div>
           </div>
           <Cart
             lines={lines}
@@ -179,9 +181,6 @@ export function PosPage() {
           currencyLabel={currencyLabel}
           pending={completeSale.isPending}
           error={completeSale.error && saleErrorMessage(completeSale.error, currencyLabel)}
-          cashInputRef={cashInputRef}
-          completeButtonRef={completeButtonRef}
-          printButtonRef={printButtonRef}
           onComplete={handleComplete}
         />
       </section>
@@ -198,6 +197,14 @@ export function PosPage() {
           }
         />
       )}
+
+      <PriceCheckDialog
+        open={priceCheckOpen}
+        onOpenChange={setPriceCheckOpen}
+        products={products}
+        currencyLabel={currencyLabel}
+        scaleBarcode={settings?.scaleBarcode}
+      />
 
       <Dialog open={Boolean(receipt)} onOpenChange={closeReceipt}>
         {receipt && (

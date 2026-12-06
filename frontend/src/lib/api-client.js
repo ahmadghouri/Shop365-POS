@@ -24,6 +24,7 @@ export class ApiError extends Error {
 let accessToken = null;
 let refreshPromise = null;
 const sessionExpiredListeners = new Set();
+const permissionDeniedListeners = new Set();
 
 export function getAccessToken() {
   return accessToken;
@@ -41,6 +42,12 @@ export function onSessionExpired(listener) {
 
 function notifySessionExpired() {
   sessionExpiredListeners.forEach((listener) => listener());
+}
+
+/** Called when the owner has turned an action off for this user. Returns an unsubscribe. */
+export function onPermissionDenied(listener) {
+  permissionDeniedListeners.add(listener);
+  return () => permissionDeniedListeners.delete(listener);
 }
 
 async function parseResponse(response) {
@@ -118,6 +125,9 @@ export async function apiRequest(path, options = {}) {
   try {
     return await send(path, options);
   } catch (error) {
+    if (error instanceof ApiError && error.code === 'PERMISSION_DENIED') {
+      permissionDeniedListeners.forEach((listener) => listener());
+    }
     const shouldRefresh =
       options.auth !== false && error instanceof ApiError && error.status === 401;
     if (!shouldRefresh) {

@@ -22,5 +22,9 @@ export const staffService = {
   updateRole: (userId, role) =>
     apiRequest(`${userPath(userId)}/role`, { method: 'PATCH', body: { role } }),
 
+  /** Managers only; `permissions` has every switch as a boolean. */
+  updatePermissions: (userId, permissions) =>
+    apiRequest(`${userPath(userId)}/permissions`, { method: 'PUT', body: { permissions } }),
+
   revokeSessions: (userId) => apiRequest(`${userPath(userId)}/sessions`, { method: 'DELETE' }),
 };

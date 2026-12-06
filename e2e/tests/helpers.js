@@ -11,22 +11,34 @@ export function newStaff(role = 'cashier') {
 }
 
 /**
- * Signs in as `account` through the same `/api` proxy the app uses and returns
- * `post(path, data)`, which sends with that token and returns the response `data`.
+ * Signs in as `account` through the same `/api` proxy the app uses. `get`, `post`, `patch` and
+ * `put` send with that token, expect success and return the response `data`; `send` returns the
+ * raw response.
  */
-export async function apiAs(request, { email, password }) {
+export async function apiClientAs(request, { email, password }) {
   const login = await request.post('/api/auth/login', { data: { email, password } });
   expect(login.ok()).toBe(true);
   const { accessToken } = (await login.json()).data;
-
-  return async (path, data) => {
-    const response = await request.post(path, {
-      data,
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
-    expect(response.ok()).toBe(true);
+  const send = (method, path, data) =>
+    request.fetch(path, { method, data, headers: { Authorization: `Bearer ${accessToken}` } });
+  const call = async (method, path, data) => {
+    const response = await send(method, path, data);
+    expect(response.ok(), `${method} ${path}: ${response.status()}`).toBe(true);
     return (await response.json()).data;
   };
+
+  return {
+    send,
+    get: (path) => call('GET', path),
+    post: (path, data) => call('POST', path, data),
+    patch: (path, data) => call('PATCH', path, data),
+    put: (path, data) => call('PUT', path, data),
+  };
+}
+
+/** Signs in as `account` and returns `post(path, data)`, which returns the response `data`. */
+export async function apiAs(request, account) {
+  return (await apiClientAs(request, account)).post;
 }
 
 /** Creates a staff account as the seeded super_admin. Returns `{ name, email, password, role }`. */
@@ -51,4 +63,14 @@ export async function loginViaUi(page, { email, password }) {
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
+}
+
+/** Opens the till and waits until its product catalog and settings have loaded. */
+export async function openTill(page) {
+  const loaded = (path) =>
+    page.waitForResponse(
+      (response) => response.url().endsWith(path) && response.request().method() === 'GET',
+    );
+  await Promise.all([loaded('/api/products/catalog'), loaded('/api/settings'), page.goto('/pos')]);
+  await expect(page.getByRole('combobox', { name: 'Search products' })).toBeVisible();
 }

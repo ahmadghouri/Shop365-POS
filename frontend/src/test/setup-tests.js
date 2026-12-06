@@ -10,3 +10,14 @@ afterEach(() => {
   jest.restoreAllMocks();
   delete globalThis.fetch;
 });
+
+// jsdom has no layout, so charts get a fixed size instead of warning about a 0 × 0 box.
+jest.mock('recharts', () => {
+  const { createElement } = jest.requireActual('react');
+  const recharts = jest.requireActual('recharts');
+  return {
+    ...recharts,
+    ResponsiveContainer: ({ children }) =>
+      createElement(recharts.ResponsiveContainer, { width: 640, height: 256 }, children),
+  };
+});

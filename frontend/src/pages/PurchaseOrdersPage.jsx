@@ -4,6 +4,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { FilterSelect } from '@/components/data-table/FilterSelect';
 import { PageHeader } from '@/components/PageHeader';
+import { useAuth } from '@/features/auth/auth-context';
+import { can } from '@/features/auth/roles';
 import { PurchaseOrdersTable } from '@/features/purchase-orders/PurchaseOrdersTable';
 import { usePurchaseOrderList } from '@/features/purchase-orders/use-purchase-orders';
 import { SupplierSelect } from '@/features/suppliers/SupplierSelect';
@@ -20,6 +22,8 @@ const STATUS_OPTIONS = [
 
 /** Purchase orders with filters, a new order, and direct stock-in (order and receive at once). */
 export function PurchaseOrdersPage() {
+  const { user } = useAuth();
+  const canOrder = can(user, 'purchaseOrders');
   const { page, filters, searchInput, setSearchInput, setPage, setFilters } =
     useListParams(FILTER_DEFAULTS);
   const ordersQuery = usePurchaseOrderList({ page, ...filters });
@@ -30,20 +34,24 @@ export function PurchaseOrdersPage() {
         title="Purchase orders"
         description="Order stock from suppliers. Receiving an order adds its stock in one step."
         actions={
-          <>
-            <Button variant="outline" asChild>
-              <Link to="/purchase-orders/new?direct=1">
-                <PackageCheck aria-hidden="true" />
-                Direct stock-in
-              </Link>
-            </Button>
-            <Button asChild>
-              <Link to="/purchase-orders/new">
-                <Plus aria-hidden="true" />
-                New purchase order
-              </Link>
-            </Button>
-          </>
+          canOrder && (
+            <>
+              {can(user, 'receivePurchaseOrders') && (
+                <Button variant="outline" asChild>
+                  <Link to="/purchase-orders/new?direct=1">
+                    <PackageCheck aria-hidden="true" />
+                    Direct stock-in
+                  </Link>
+                </Button>
+              )}
+              <Button asChild>
+                <Link to="/purchase-orders/new">
+                  <Plus aria-hidden="true" />
+                  New purchase order
+                </Link>
+              </Button>
+            </>
+          )
         }
       />
 

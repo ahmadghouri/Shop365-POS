@@ -15,7 +15,14 @@ const values = Object.freeze({
   maxCashierDiscountPercent: 5,
 });
 
-const settings = Object.freeze({ ...values, updatedAt: '2026-01-01T00:00:00.000Z' });
+const scaleBarcode = Object.freeze({ enabled: false, prefix: '27', codeDigits: 5 });
+
+const settings = Object.freeze({
+  ...values,
+  scaleBarcode: { ...scaleBarcode, valueType: 'weight' },
+  purchaseTaxes: [],
+  updatedAt: '2026-01-01T00:00:00.000Z',
+});
 
 const settingsResponse = (value = settings) => ({ status: 200, body: { data: { settings: value } } });
 
@@ -74,7 +81,13 @@ describe('SettingsPage', () => {
     expect(await screen.findByText('Settings saved.')).toBeInTheDocument();
     // The form shows the server's normalized time zone name.
     expect(screen.getByLabelText('Time zone')).toHaveValue('Asia/Dubai');
-    const sent = { ...values, shopName: 'Fresh Mart', timezone: 'asia/dubai', maxCashierDiscountPercent: 10 };
+    const sent = {
+      ...values,
+      shopName: 'Fresh Mart',
+      timezone: 'asia/dubai',
+      maxCashierDiscountPercent: 10,
+      scaleBarcode,
+    };
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/settings',
       expect.objectContaining({ method: 'PATCH', body: JSON.stringify(sent) }),
@@ -119,6 +132,52 @@ describe('SettingsPage', () => {
     expect(await screen.findByText('Shop name is required')).toBeInTheDocument();
     expect(screen.getByText('Enter a whole number from 0 to 100')).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalledWith('/api/settings', expect.objectContaining({ method: 'PATCH' }));
+  });
+
+  it('turns on scale barcodes with a prefix and code length', async () => {
+    const fetchMock = mockApi({ ...routes, 'PATCH /api/settings': settingsResponse() });
+    const { user } = renderApp('/settings');
+
+    await user.click(await screen.findByLabelText('Sell weighed items from scale labels'));
+    await replaceValue(user, 'Scale prefix', '28');
+    await replaceValue(user, 'Scale code digits', '4');
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+
+    expect(await screen.findByText('Settings saved.')).toBeInTheDocument();
+    const patch = fetchMock.mock.calls.find(([, options]) => options?.method === 'PATCH');
+    expect(JSON.parse(patch[1].body).scaleBarcode).toEqual({ enabled: true, prefix: '28', codeDigits: 4 });
+  });
+
+  it('checks the scale prefix and code length, and shows server errors on them', async () => {
+    const fetchMock = mockApi({
+      ...routes,
+      'PATCH /api/settings': {
+        status: 400,
+        body: {
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Please check the highlighted fields',
+            details: [{ field: 'scaleBarcode.prefix', message: 'Prefix rejected by the server' }],
+          },
+        },
+      },
+    });
+    const { user } = renderApp('/settings');
+
+    await replaceValue(user, 'Scale prefix', '20');
+    await replaceValue(user, 'Scale code digits', '7');
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+
+    expect(await screen.findByText('Enter 2 digits from 21 to 29')).toBeInTheDocument();
+    expect(screen.getByText('Enter 4, 5 or 6')).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/settings', expect.objectContaining({ method: 'PATCH' }));
+
+    await replaceValue(user, 'Scale prefix', '29');
+    await replaceValue(user, 'Scale code digits', '5');
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+
+    expect(await screen.findByText('Prefix rejected by the server')).toBeInTheDocument();
+    expect(screen.getByLabelText('Scale prefix')).toHaveAttribute('aria-invalid', 'true');
   });
 
   it.each(['manager', 'cashier'])('redirects the %s role away from the page', async (role) => {

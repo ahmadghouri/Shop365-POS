@@ -42,9 +42,9 @@ const envSchema = z
     CORS_ORIGINS: commaSeparatedList.default(['http://localhost:5173']),
     APP_URL: z.url().default('http://localhost:5173'),
 
-    RATE_LIMIT_API_MAX: z.coerce.number().int().min(1).default(300),
-    RATE_LIMIT_AUTH_MAX: z.coerce.number().int().min(1).default(20),
-    RATE_LIMIT_REFRESH_MAX: z.coerce.number().int().min(1).default(100),
+    RATE_LIMIT_API_MAX: z.coerce.number().int().min(1).default(3000),
+    RATE_LIMIT_AUTH_MAX: z.coerce.number().int().min(1).default(30),
+    RATE_LIMIT_REFRESH_MAX: z.coerce.number().int().min(1).default(500),
 
     EMAIL_TRANSPORT: z.enum(['smtp', 'console', 'memory']).default('console'),
     EMAIL_FROM: z.string().min(1).default('Starter Kit <no-reply@example.com>'),

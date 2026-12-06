@@ -13,6 +13,8 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { DataTable } from '@/components/data-table/DataTable';
 import { PageHeader } from '@/components/PageHeader';
 import { StatusBadge } from '@/components/StatusBadge';
+import { useAuth } from '@/features/auth/auth-context';
+import { can } from '@/features/auth/roles';
 import { CategoryFormDialog } from '@/features/categories/CategoryFormDialog';
 import { useCategories, useUpdateCategory } from '@/features/categories/use-categories';
 import { formatDate } from '@/lib/format';
@@ -96,15 +98,17 @@ const columns = [
     className: 'hidden text-muted-foreground sm:table-cell',
     cell: (category) => formatDate(category.createdAt),
   },
-  {
-    id: 'actions',
-    header: <span className="sr-only">Actions</span>,
-    className: 'text-right',
-    cell: (category) => <CategoryActions category={category} />,
-  },
 ];
+const actionsColumn = {
+  id: 'actions',
+  header: <span className="sr-only">Actions</span>,
+  className: 'text-right',
+  cell: (category) => <CategoryActions category={category} />,
+};
 
 export function CategoriesPage() {
+  const { user } = useAuth();
+  const canEdit = can(user, 'catalog');
   const categoriesQuery = useCategories();
   const [adding, setAdding] = useState(false);
 
@@ -114,16 +118,18 @@ export function CategoriesPage() {
         title="Categories"
         description="Group products for the product list and the till."
         actions={
-          <Button onClick={() => setAdding(true)}>
-            <Plus aria-hidden="true" />
-            Add category
-          </Button>
+          canEdit && (
+            <Button onClick={() => setAdding(true)}>
+              <Plus aria-hidden="true" />
+              Add category
+            </Button>
+          )
         }
       />
 
       <DataTable
         caption="Categories"
-        columns={columns}
+        columns={canEdit ? [...columns, actionsColumn] : columns}
         rows={categoriesQuery.data}
         query={categoriesQuery}
         emptyMessage="No categories yet. Add one to start adding products."

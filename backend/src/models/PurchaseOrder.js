@@ -3,6 +3,7 @@ const { UNIT_TYPES } = require('./Product');
 const { LOCATIONS } = require('./Stock');
 
 const PO_STATUSES = Object.freeze(['draft', 'ordered', 'received', 'cancelled']);
+const PURCHASE_TAX_TYPES = Object.freeze(['percent', 'fixed']);
 
 /** One ordered product. Quantities are base units; costs are paisa per price unit. */
 const purchaseOrderItemSchema = new Schema({
@@ -15,8 +16,23 @@ const purchaseOrderItemSchema = new Schema({
   location: { type: String, enum: LOCATIONS, required: true },
   receivedQuantity: { type: Number, default: null },
   receivedUnitCost: { type: Number, default: null },
+  // Received but lost in transit ("kaat"): billed by the supplier, never stocked.
+  kaatQuantity: { type: Number, default: 0 },
+  // This line's share of the received taxes, in paisa; part of its landed cost.
+  taxAmount: { type: Number, default: 0 },
   expiryDate: { type: Date, default: null },
 });
+
+/** A tax on the supplier bill: percent in basis points (1750 = 17.5%) or fixed paisa, with its amount. */
+const purchaseOrderTaxSchema = new Schema(
+  {
+    name: { type: String, required: true },
+    type: { type: String, enum: PURCHASE_TAX_TYPES, required: true },
+    value: { type: Number, required: true, min: 0 },
+    amount: { type: Number, required: true, min: 0 },
+  },
+  { _id: false },
+);
 
 /** A purchase order. The receipt is embedded: receiving fills the `received*` fields. */
 const purchaseOrderSchema = new Schema(
@@ -26,6 +42,9 @@ const purchaseOrderSchema = new Schema(
     supplierName: { type: String, required: true },
     status: { type: String, enum: PO_STATUSES, default: 'draft' },
     items: { type: [purchaseOrderItemSchema], required: true },
+    // Amounts are on the order subtotal until receiving, then on the received subtotal.
+    taxes: { type: [purchaseOrderTaxSchema], default: [] },
+    // Totals include the taxes.
     orderTotal: { type: Number, required: true },
     receivedTotal: { type: Number, default: null },
     supplierInvoiceNo: { type: String, trim: true, maxlength: 60, default: '' },
@@ -60,6 +79,8 @@ function toPublicPurchaseOrderItem(item) {
     unitCost: item.unitCost,
     receivedQuantity: item.receivedQuantity,
     receivedUnitCost: item.receivedUnitCost,
+    kaatQuantity: item.kaatQuantity ?? 0,
+    taxAmount: item.taxAmount ?? 0,
     location: item.location,
     expiryDate: item.expiryDate,
   };
@@ -73,6 +94,12 @@ function toPublicPurchaseOrder(order) {
     supplier: { id: String(order.supplier), name: order.supplierName },
     status: order.status,
     items: order.items.map(toPublicPurchaseOrderItem),
+    taxes: (order.taxes ?? []).map((tax) => ({
+      name: tax.name,
+      type: tax.type,
+      value: tax.value,
+      amount: tax.amount,
+    })),
     orderTotal: order.orderTotal,
     receivedTotal: order.receivedTotal,
     supplierInvoiceNo: order.supplierInvoiceNo,
@@ -89,4 +116,4 @@ function toPublicPurchaseOrder(order) {
 
 const PurchaseOrder = model('PurchaseOrder', purchaseOrderSchema);
 
-module.exports = { PurchaseOrder, PO_STATUSES, toPublicPurchaseOrder };
+module.exports = { PurchaseOrder, PO_STATUSES, PURCHASE_TAX_TYPES, toPublicPurchaseOrder };

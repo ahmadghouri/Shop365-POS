@@ -20,6 +20,7 @@ const ALL_PERMISSIONS = Object.freeze({
   receivePurchaseOrders: true,
   voidsAndReturns: true,
   sell: true,
+  customers: true,
   reports: true,
 });
 const CASHIER_PERMISSIONS = Object.freeze({
@@ -32,6 +33,7 @@ const CASHIER_PERMISSIONS = Object.freeze({
   receivePurchaseOrders: false,
   voidsAndReturns: false,
   sell: true,
+  customers: false,
   reports: false,
 });
 

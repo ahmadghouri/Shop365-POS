@@ -1,6 +1,9 @@
 import { screen, within } from '@testing-library/react';
-import { mockApi } from '@/test/mock-api';
+import { mockApi, permissionsWith } from '@/test/mock-api';
 import {
+  biscuits,
+  catalogRoute,
+  daal,
   lastBody,
   manager,
   ok,
@@ -140,4 +143,109 @@ describe('SupplierDetailPage', () => {
 
     expect(await screen.findByRole('button', { name: 'Void PAY-000001' })).toBeInTheDocument();
   });
+});
+
+describe('SupplierDetailPage returns', () => {
+  const supplierReturn = {
+    id: 'return-1',
+    returnNumber: 'RET-000001',
+    supplier: { id: supplier.id, name: supplier.name },
+    location: 'warehouse',
+    items: [{ productId: daal.id, productName: daal.name, unitType: 'weight', quantity: 2000, unitCost: 42000 }],
+    total: 84000,
+    reason: 'Torn bags',
+    createdBy: { id: manager.id, name: manager.name },
+    createdAt: '2026-12-01T06:00:00.000Z',
+  };
+  const returnRoutes = {
+    ...routes,
+    ...catalogRoute([daal, biscuits]),
+    'GET /api/suppliers/supplier-1/returns?page=1': ok({
+      returns: [supplierReturn],
+      pagination: onePage(1),
+    }),
+  };
+
+  it('shows a return as a statement row and what the supplier owes us', async () => {
+    mockApi({
+      ...returnRoutes,
+      'GET /api/suppliers/supplier-1': ok({ supplier: { ...supplier, balance: -58000 } }),
+      [`GET /api/suppliers/supplier-1/statement?dateFrom=${today}&dateTo=${today}`]: ok({
+        openingBalance: 26000,
+        entries: [
+          {
+            kind: 'return',
+            reference: 'RET-000001',
+            date: supplierReturn.createdAt,
+            credit: 0,
+            debit: 84000,
+            balance: -58000,
+          },
+        ],
+        closingBalance: -58000,
+      }),
+    });
+    renderApp('/suppliers/supplier-1');
+
+    expect((await screen.findByText('They owe us')).nextSibling).toHaveTextContent('Rs 580');
+    const statement = await screen.findByRole('table', { name: 'Statement' });
+    const row = within(statement).getByText('RET-000001').closest('tr');
+    expect(within(row).getByText('Returned to supplier')).toBeInTheDocument();
+    expect(within(row).getByText('Rs 840')).toBeInTheDocument();
+    expect(within(row).getByText('-Rs 580')).toBeInTheDocument();
+  });
+
+  it('lists returns and records one with the exact body', async () => {
+    const fetchMock = mockApi({
+      ...returnRoutes,
+      'POST /api/suppliers/supplier-1/returns': ok(
+        { supplierReturn: { ...supplierReturn, id: 'return-2', returnNumber: 'RET-000002' }, supplier },
+        201,
+      ),
+    });
+    const { user } = renderApp('/suppliers/supplier-1');
+
+    await user.click(await screen.findByRole('tab', { name: 'Returns' }));
+    const table = await screen.findByRole('table', { name: 'Returns' });
+    const row = within(table).getByText('RET-000001').closest('tr');
+    expect(within(row).getByText('Rs 840')).toBeInTheDocument();
+    expect(within(row).getByText('Torn bags')).toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: 'Print debit note RET-000001' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Return items' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Return items to Karachi Traders' });
+    await user.click(within(dialog).getByRole('combobox', { name: 'Return from' }));
+    await user.click(await screen.findByRole('option', { name: 'Shop' }));
+    await user.type(
+      within(dialog).getByRole('combobox', { name: 'Search products' }),
+      '8964000000017{Enter}',
+    );
+    await user.type(within(dialog).getByLabelText('Cost of Biscuits per piece'), '45');
+    await user.type(within(dialog).getByLabelText('Reason (optional)'), ' Expired ');
+    await user.click(within(dialog).getByRole('button', { name: 'Record return' }));
+
+    expect(await screen.findByText('Return RET-000002 is recorded.')).toBeInTheDocument();
+    expect(lastBody(fetchMock, 'POST', '/api/suppliers/supplier-1/returns')).toEqual({
+      clientRequestId: expect.any(String),
+      location: 'shop',
+      items: [{ productId: biscuits.id, quantity: 8, unitCost: 4500 }],
+      reason: 'Expired',
+    });
+  });
+
+  it.each(['purchaseOrders', 'supplierPayments'])(
+    'hides "Return items" without the %s permission',
+    async (key) => {
+      mockApi({
+        ...returnRoutes,
+        ...signedInAs({ ...manager, permissions: permissionsWith(true, { [key]: false }) }),
+      });
+      const { user } = renderApp('/suppliers/supplier-1');
+
+      await user.click(await screen.findByRole('tab', { name: 'Returns' }));
+
+      expect(await screen.findByRole('table', { name: 'Returns' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Return items' })).not.toBeInTheDocument();
+    },
+  );
 });

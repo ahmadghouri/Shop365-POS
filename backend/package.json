@@ -20,7 +20,9 @@
     "test:coverage": "jest --coverage",
     "seed": "node --env-file-if-exists=.env scripts/seed.js",
     "seed:demo": "node --env-file-if-exists=.env scripts/seed-demo.js",
-    "migrate:roles": "node --env-file-if-exists=.env scripts/migrate-roles.js"
+    "migrate:roles": "node --env-file-if-exists=.env scripts/migrate-roles.js",
+    "backup": "node --env-file-if-exists=.env scripts/backup.js",
+    "restore": "node --env-file-if-exists=.env scripts/restore.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
@@ -30,7 +32,7 @@
     "express-rate-limit": "^7.5.1",
     "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.3",
-    "mongoose": "^8.24.8",
+    "mongoose": "^8.24.12",
     "nodemailer": "^10.5.0",
     "pino": "^9.14.0",
     "pino-http": "^10.5.0",

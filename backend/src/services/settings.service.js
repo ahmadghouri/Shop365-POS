@@ -1,3 +1,6 @@
+const { recordAudit, diffChanges } = require('../lib/audit');
+const { conflict } = require('../lib/errors');
+const { Product } = require('../models/Product');
 const { Settings, SETTINGS_KEY, toPublicSettings } = require('../models/Settings');
 
 const SINGLETON = Object.freeze({ key: SETTINGS_KEY });
@@ -18,8 +21,24 @@ async function getSettings() {
   return toPublicSettings(settings);
 }
 
-/** Applies a validated partial update. Unset fields keep their value (or default). */
-async function updateSettings(changes) {
+/** A scale code longer than the label's code field could never be scanned. */
+async function assertScaleCodesFit(codeDigits) {
+  const count = await Product.countDocuments({ scaleCode: { $gte: 10 ** codeDigits } });
+  if (count > 0) {
+    throw conflict(
+      'SCALE_CODES_TOO_LONG',
+      `${count} product(s) have a scale code longer than ${codeDigits} digits`,
+      [{ field: 'scaleBarcode.codeDigits', count }],
+    );
+  }
+}
+
+/** Applies a validated partial update and audits it. Unset fields keep their value (or default). */
+async function updateSettings(changes, actorId) {
+  if (changes.scaleBarcode) {
+    await assertScaleCodesFit(changes.scaleBarcode.codeDigits);
+  }
+  const before = await getSettings();
   const settings = await Settings.findOneAndUpdate(SINGLETON, { $set: changes }, {
     upsert: true,
     new: true,
@@ -27,7 +46,15 @@ async function updateSettings(changes) {
     runValidators: true,
     lean: true,
   });
-  return toPublicSettings(settings);
+  const after = toPublicSettings(settings);
+  await recordAudit({
+    actorId,
+    action: 'settings.update',
+    entityType: 'settings',
+    entityLabel: 'Shop settings',
+    changes: diffChanges(before, after, Object.keys(changes)),
+  });
+  return after;
 }
 
 module.exports = { getSettings, updateSettings };

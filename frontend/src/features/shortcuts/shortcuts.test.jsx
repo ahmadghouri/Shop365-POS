@@ -1,0 +1,134 @@
+import { screen, within } from '@testing-library/react';
+import { mockApi, testUser } from '@/test/mock-api';
+import { biscuits, catalogRoute, manager, ok, signedInAs } from '@/test/pos-fixtures';
+import { renderApp } from '@/test/render';
+import { comboOf } from './shortcuts';
+
+const tillRoutes = (user) => ({
+  ...signedInAs(user),
+  ...catalogRoute([biscuits]),
+});
+
+/** Scans a "Box of 8" biscuits (Rs 400). */
+async function scanBiscuits(user) {
+  const search = await screen.findByRole('combobox', { name: 'Search products' });
+  await user.type(search, '8964000000017{Enter}');
+  return search;
+}
+
+const sidebarLink = (name) =>
+  within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name });
+
+describe('keyboard shortcuts', () => {
+  it('reads Alt+letter from the physical key and ignores Ctrl combos', () => {
+    expect(comboOf({ key: 'å', code: 'KeyA', altKey: true })).toBe('Alt+A');
+    expect(comboOf({ key: '1', code: 'Digit1', altKey: true })).toBe('Alt+1');
+    expect(comboOf({ key: 'F2', code: 'F2' })).toBe('F2');
+    expect(comboOf({ key: 'p', code: 'KeyP', ctrlKey: true })).toBeNull();
+    expect(comboOf({ key: 'I', code: 'KeyI', altKey: true, shiftKey: true })).toBeNull();
+  });
+
+  it('fills exact cash, focuses the discount and opens the customer search on the till', async () => {
+    mockApi(tillRoutes(testUser));
+    const { user } = renderApp('/pos');
+
+    // Alt keys work while the cursor is still in the search box.
+    const search = await scanBiscuits(user);
+    expect(search).toHaveFocus();
+    await user.keyboard('{Alt>}x{/Alt}');
+    const checkout = screen.getByRole('form', { name: 'Checkout' });
+    expect(within(checkout).getByLabelText('Cash received (F4)')).toHaveValue('400');
+
+    await user.keyboard('{Alt>}i{/Alt}');
+    expect(within(checkout).getByLabelText('Discount')).toHaveFocus();
+
+    await user.keyboard('{Alt>}c{/Alt}');
+    expect(await screen.findByRole('combobox', { name: 'Find a customer' })).toBeInTheDocument();
+  });
+
+  it('closes the receipt with Alt+N for the next sale', async () => {
+    const sale = {
+      id: 'sale-1',
+      invoiceNo: 'INV-000001',
+      cashier: { id: testUser.id, name: testUser.name },
+      items: [],
+      subtotal: 40000,
+      discount: 0,
+      roundOff: 0,
+      total: 40000,
+      paymentMethod: 'cash',
+      paymentReference: null,
+      cashReceived: 40000,
+      change: 0,
+      status: 'completed',
+      void: null,
+      returns: [],
+      createdAt: '2026-12-01T06:00:00.000Z',
+    };
+    mockApi({ ...tillRoutes(testUser), 'POST /api/sales': ok({ sale, stock: [] }, 201) });
+    const { user } = renderApp('/pos');
+
+    await scanBiscuits(user);
+    await user.keyboard('{F9}');
+    await screen.findByRole('dialog', { name: 'Sale complete' });
+    await user.keyboard('{Alt>}n{/Alt}');
+
+    expect(screen.queryByRole('dialog', { name: 'Sale complete' })).not.toBeInTheDocument();
+  });
+
+  it('opens pages with Alt+digit, but not while typing', async () => {
+    mockApi(signedInAs(manager));
+    const { user } = renderApp('/profile');
+
+    await screen.findByRole('navigation', { name: 'Main' });
+    await user.keyboard('{Alt>}6{/Alt}');
+    expect(sidebarLink('Products')).toHaveAttribute('aria-current', 'page');
+
+    await user.click(screen.getByRole('link', { name: 'Profile' }));
+    await user.click((await screen.findAllByRole('textbox'))[0]);
+    await user.keyboard('{Alt>}3{/Alt}');
+    expect(sidebarLink('My profile')).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('lists only the shortcuts a cashier can use', async () => {
+    mockApi(signedInAs(testUser));
+    const { user } = renderApp('/');
+
+    await screen.findByRole('navigation', { name: 'Main' });
+    await user.keyboard('?');
+    const dialog = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
+    const navigation = within(dialog).getByRole('region', { name: 'Navigation' });
+
+    expect(within(navigation).getByText('Sales')).toBeInTheDocument();
+    expect(within(navigation).queryByText('Products')).not.toBeInTheDocument();
+    expect(within(navigation).queryByText('Reports')).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('region', { name: 'Till' })).toHaveTextContent('Complete sale');
+    expect(within(dialog).queryByText('Back to the dashboard')).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/shift/i)).not.toBeInTheDocument();
+  });
+
+  it('shows the manager the till button back to the dashboard', async () => {
+    mockApi(tillRoutes(manager));
+    const { user } = renderApp('/pos');
+
+    await user.click(await screen.findByRole('button', { name: 'Keyboard shortcuts' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
+
+    const till = within(dialog).getByRole('region', { name: 'Till' });
+    const back = within(till).getByText('Back to the dashboard').closest('li');
+    expect(within(back).getByText('Alt').tagName).toBe('KBD');
+    expect(within(back).getByText('B')).toBeInTheDocument();
+    const navigation = within(dialog).getByRole('region', { name: 'Navigation' });
+    // Page keys stay consecutive: Alt+1 to Alt+8.
+    expect(within(navigation).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'DashboardAlt1',
+      'Point of saleAlt2',
+      'SalesAlt3',
+      'CustomersAlt4',
+      'ReportsAlt5',
+      'ProductsAlt6',
+      'Purchase ordersAlt7',
+      'TransfersAlt8',
+    ]);
+  });
+});

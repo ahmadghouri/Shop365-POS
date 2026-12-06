@@ -67,6 +67,18 @@ describe('BarcodeLabelsDialog', () => {
     expect(print).toHaveBeenCalledTimes(1);
   });
 
+  it('leaves the price off the labels unless asked', async () => {
+    jest
+      .spyOn(HTMLCanvasElement.prototype, 'getContext')
+      .mockImplementation(() => ({ measureText: () => ({ width: 0 }) }));
+    const { user, dialog } = await openLabels('Daal Mash');
+    const printArea = document.querySelector('.print-area');
+
+    expect(printArea).not.toHaveTextContent('Rs');
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Show price on labels' }));
+    expect(printArea).toHaveTextContent('Rs 250');
+  });
+
   it('explains when no unit has a barcode', async () => {
     const { dialog } = await openLabels('Biscuits');
 

@@ -27,3 +27,6 @@ Thumbs.db
 
 # Local MongoDB data (development)
 .mongo-data/
+
+# Database backups (may contain customer and sales data)
+backups/

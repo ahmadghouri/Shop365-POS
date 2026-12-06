@@ -51,4 +51,4 @@ async function nextBarcode({ session } = {}) {
   return digits + ean13CheckDigit(digits);
 }
 
-module.exports = { Counter, nextSequence, nextNumber, nextBarcode };
+module.exports = { Counter, nextSequence, nextNumber, nextBarcode, ean13CheckDigit };

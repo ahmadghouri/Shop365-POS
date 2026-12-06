@@ -5,10 +5,11 @@ const { zonedDayRange } = require('../lib/dates');
 const { Supplier, toPublicSupplier } = require('../models/Supplier');
 const { SupplierPayment } = require('../models/SupplierPayment');
 const { PurchaseOrder } = require('../models/PurchaseOrder');
+const { SupplierReturn } = require('../models/SupplierReturn');
 const { getSettings } = require('./settings.service');
 
 // Same-time entries: a purchase comes before the payment made while receiving it.
-const KIND_ORDER = Object.freeze({ purchase: 0, payment: 1, payment_void: 2 });
+const KIND_ORDER = Object.freeze({ purchase: 0, payment: 1, payment_void: 2, return: 3 });
 
 const supplierNotFound = () => notFound('SUPPLIER_NOT_FOUND', 'Supplier not found');
 
@@ -75,7 +76,7 @@ async function sum(model, match, field) {
 
 /** What we owed the supplier just before `date`. */
 async function balanceBefore(supplier, date) {
-  const [purchased, paid, voided] = await Promise.all([
+  const [purchased, paid, voided, returned] = await Promise.all([
     sum(
       PurchaseOrder,
       { supplier: supplier._id, status: 'received', receivedAt: { $lt: date } },
@@ -83,14 +84,15 @@ async function balanceBefore(supplier, date) {
     ),
     sum(SupplierPayment, { supplier: supplier._id, paidAt: { $lt: date } }, '$amount'),
     sum(SupplierPayment, { supplier: supplier._id, voidedAt: { $lt: date } }, '$amount'),
+    sum(SupplierReturn, { supplier: supplier._id, createdAt: { $lt: date } }, '$total'),
   ]);
-  return supplier.openingBalance + purchased - paid + voided;
+  return supplier.openingBalance + purchased - paid + voided - returned;
 }
 
-/** Ledger rows inside [start, end): received orders, payments and payment voids. */
+/** Ledger rows inside [start, end): received orders, payments, payment voids and returns. */
 async function statementEntries(supplier, start, end) {
   const range = { $gte: start, $lt: end };
-  const [orders, payments, voids] = await Promise.all([
+  const [orders, payments, voids, returns] = await Promise.all([
     PurchaseOrder.find(
       { supplier: supplier._id, status: 'received', receivedAt: range },
       'poNumber receivedAt receivedTotal',
@@ -99,6 +101,10 @@ async function statementEntries(supplier, start, end) {
     SupplierPayment.find(
       { supplier: supplier._id, voidedAt: range },
       'paymentNumber voidedAt amount',
+    ).lean(),
+    SupplierReturn.find(
+      { supplier: supplier._id, createdAt: range },
+      'returnNumber createdAt total',
     ).lean(),
   ]);
 
@@ -124,12 +130,19 @@ async function statementEntries(supplier, start, end) {
       debit: 0,
       credit: payment.amount,
     })),
+    ...returns.map((supplierReturn) => ({
+      date: supplierReturn.createdAt,
+      kind: 'return',
+      reference: supplierReturn.returnNumber,
+      debit: supplierReturn.total,
+      credit: 0,
+    })),
   ].sort((a, b) => a.date - b.date || KIND_ORDER[a.kind] - KIND_ORDER[b.kind]);
 }
 
 /**
  * Supplier ledger for shop-timezone days. Credits raise what we owe (received
- * orders, voided payments); debits lower it (payments).
+ * orders, voided payments); debits lower it (payments, returns).
  */
 async function getStatement({ supplierId, dateFrom, dateTo }) {
   const [supplier, settings] = await Promise.all([findSupplierOrFail(supplierId), getSettings()]);

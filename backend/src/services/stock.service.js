@@ -1,4 +1,5 @@
 const { conflict, notFound } = require('../lib/errors');
+const { mulDivRound } = require('../lib/pricing');
 const { Stock, LOCATIONS } = require('../models/Stock');
 const { StockBatch } = require('../models/StockBatch');
 const { StockMovement } = require('../models/StockMovement');
@@ -243,6 +244,34 @@ async function transferStock({ items, from, to }, { session, userId, ref, client
   };
 }
 
+/**
+ * Turns `from` stock into `to` stock at one location (a bag into loose kg). `from` is taken FEFO;
+ * the share of `to` that came from batches gets one batch with the earliest taken expiry, the
+ * rest stays untracked. Returns that expiry or null.
+ */
+async function convertStock({ location, from, to }, { session, userId, ref, clientRequestId }) {
+  const changes = [
+    { ...from, location, quantity: -from.quantity, type: 'convert_out' },
+    { ...to, location, quantity: to.quantity, type: 'convert_in' },
+  ];
+  const balances = await incrementAll(changes, session);
+
+  const taken = await consumeBatches(changes[0], session);
+  const expiryDate = taken[0]?.expiryDate ?? null;
+  const fromBatches = taken.reduce((sum, part) => sum + part.quantity, 0);
+  const tracked = mulDivRound(fromBatches, to.quantity, from.quantity);
+  if (expiryDate && tracked > 0) {
+    await addBatches([{ ...changes[1], expiryDate, quantity: tracked }], { ref, session });
+  }
+
+  const context = { userId, ref, clientRequestId };
+  const movements = await insertMovements(
+    changes.map((change, index) => toMovement(change, balances[index], context)),
+    session,
+  );
+  return { balances: finalBalances(changes, balances), movements, expiryDate };
+}
+
 /** Map of product id to `{ warehouse, shop }` levels. Ids without stock rows get zeros. */
 async function getStockLevels(productIds) {
   const emptyLevels = () =>
@@ -278,6 +307,7 @@ module.exports = {
   createStockRows,
   applyStockChanges,
   transferStock,
+  convertStock,
   getStockLevels,
   findProductsWithExpiredStock,
 };

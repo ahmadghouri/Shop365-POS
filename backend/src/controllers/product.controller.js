@@ -1,7 +1,19 @@
 const productService = require('../services/product.service');
+const { canSeeCost } = require('../models/User');
+const { assertPermission } = require('../middleware/authenticate');
+
+/** Writing a cost needs the same permission as reading it. */
+async function assertCostWrite(req) {
+  if (req.validated.body.avgCost !== undefined) {
+    await assertPermission(req.auth, 'reports');
+  }
+}
 
 async function listProducts(req, res) {
-  const result = await productService.listProducts(req.validated.query);
+  const result = await productService.listProducts({
+    ...req.validated.query,
+    includeCost: await canSeeCost(req.auth),
+  });
   res.json({ data: result });
 }
 
@@ -11,19 +23,27 @@ async function getCatalog(req, res) {
 }
 
 async function getProduct(req, res) {
-  const product = await productService.getProduct(req.validated.params.productId);
+  const product = await productService.getProduct(req.validated.params.productId, {
+    includeCost: await canSeeCost(req.auth),
+  });
   res.json({ data: { product } });
 }
 
 async function createProduct(req, res) {
-  const product = await productService.createProduct(req.validated.body);
+  await assertCostWrite(req);
+  const product = await productService.createProduct({
+    ...req.validated.body,
+    userId: req.auth.userId,
+    includeCost: await canSeeCost(req.auth),
+  });
   res.status(201).json({ data: { product } });
 }
 
 async function updateProduct(req, res) {
+  await assertCostWrite(req);
   const product = await productService.updateProduct(
     req.validated.params.productId,
-    req.validated.body,
+    { ...req.validated.body, userId: req.auth.userId, includeCost: await canSeeCost(req.auth) },
   );
   res.json({ data: { product } });
 }

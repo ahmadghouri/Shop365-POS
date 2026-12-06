@@ -5,6 +5,9 @@ const {
   roundToCash,
   weightedAverageCost,
   mulDivRound,
+  purchaseTaxAmounts,
+  splitByWeight,
+  landedUnitCost,
 } = require('../../src/lib/pricing');
 
 // Same fixture table as frontend/src/lib/pricing.test.js.
@@ -51,6 +54,30 @@ const MUL_DIV_ROUND_CASES = [
   [10_000_000_000, 1_000_000, 3, 3_333_333_333_333_333],
   [4_503_599_627_370_497, 3, 2, 6_755_399_441_055_746],
   [Number.MAX_SAFE_INTEGER, 1_000, 1_000, Number.MAX_SAFE_INTEGER],
+];
+
+const PERCENT_20 = { type: 'percent', value: 2000 };
+const FIXED_500 = { type: 'fixed', value: 50_000 };
+
+const PURCHASE_TAX_CASES = [
+  [2_000_000, [PERCENT_20], [400_000]],
+  [299_999, [PERCENT_20, FIXED_500], [60_000, 50_000]],
+  [0, [{ type: 'percent', value: 1750 }, FIXED_500], [0, 50_000]],
+  [1_000, [{ type: 'percent', value: 10_000 }], [1_000]],
+];
+
+const SPLIT_BY_WEIGHT_CASES = [
+  [110_000, [200_000, 99_999], [73_334, 36_666]],
+  [100, [0, 0, 0], [33, 34, 33]],
+  [0, [5, 5], [0, 0]],
+  [7, [], []],
+];
+
+const LANDED_UNIT_COST_CASES = [
+  [{ quantity: 50_000, unitCost: 40_000, taxAmount: 400_000, unitType: 'weight', stockedQuantity: 50_000 }, 48_000],
+  [{ quantity: 5000, unitCost: 40_000, taxAmount: 73_334, unitType: 'weight', stockedQuantity: 4800 }, 56_945],
+  [{ quantity: 3, unitCost: 33_333, taxAmount: 36_666, unitType: 'piece', stockedQuantity: 3 }, 45_555],
+  [{ quantity: 1000, unitCost: 42_000, taxAmount: 0, unitType: 'volume', stockedQuantity: 1000 }, 42_000],
 ];
 
 describe('pricing', () => {
@@ -100,5 +127,17 @@ describe('pricing', () => {
     [{ onHand: 1, avgCost: 100, quantity: 1, unitCost: 101 }, 101],
   ])('weightedAverageCost(%o) is %p', (stock, expected) => {
     expect(weightedAverageCost(stock)).toBe(expected);
+  });
+
+  it.each(PURCHASE_TAX_CASES)('purchaseTaxAmounts(%p, %o) is %p', (subtotal, taxes, expected) => {
+    expect(purchaseTaxAmounts(subtotal, taxes)).toEqual(expected);
+  });
+
+  it.each(SPLIT_BY_WEIGHT_CASES)('splitByWeight(%p, %p) is %p', (total, weights, expected) => {
+    expect(splitByWeight(total, weights)).toEqual(expected);
+  });
+
+  it.each(LANDED_UNIT_COST_CASES)('landedUnitCost(%o) is %p', (line, expected) => {
+    expect(landedUnitCost(line)).toBe(expected);
   });
 });

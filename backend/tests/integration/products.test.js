@@ -2,6 +2,7 @@ const request = require('supertest');
 const { createApp } = require('../../src/app');
 const { Product } = require('../../src/models/Product');
 const { Stock } = require('../../src/models/Stock');
+const settingsService = require('../../src/services/settings.service');
 const stockService = require('../../src/services/stock.service');
 const { useTestDatabase } = require('../helpers/db');
 const { createUserAndLogin } = require('../helpers/auth');
@@ -131,8 +132,10 @@ describe('POST /api/products', () => {
           price: 48_000,
         },
       ],
+      scaleCode: null,
       avgCost: 42_000,
       lastCost: 0,
+      conversion: null,
       isActive: true,
       stock: {
         warehouse: { quantity: 0, lowStockThreshold: 10_000 },
@@ -512,6 +515,74 @@ describe('PATCH /api/products/:productId', () => {
 
     const cleared = await update(manager.accessToken, product.id, { sku: null }).expect(200);
     expect(cleared.body.data.product.sku).toBeNull();
+  });
+
+  it('sets, clears and keeps scale codes unique, for weight products only', async () => {
+    const manager = await loginAs('manager');
+    const category = await createCategory();
+    await createProduct({ category, name: 'Mutton', scaleCode: 1234 });
+    const product = await createProduct({ category });
+    const piece = await createProduct({ category, unitType: 'piece' });
+
+    const set = await update(manager.accessToken, product.id, { scaleCode: 42 }).expect(200);
+    expect(set.body.data.product.scaleCode).toBe(42);
+
+    const taken = await update(manager.accessToken, product.id, { scaleCode: 1234 }).expect(409);
+    expect(taken.body.error).toMatchObject({
+      code: 'SCALE_CODE_TAKEN',
+      details: [{ field: 'scaleCode', message: 'Another product already uses this scale code' }],
+    });
+
+    const notWeight = await update(manager.accessToken, piece.id, { scaleCode: 7 }).expect(400);
+    expect(notWeight.body.error).toMatchObject({
+      code: 'SCALE_CODE_NOT_WEIGHT',
+      details: [{ field: 'scaleCode' }],
+    });
+    await update(manager.accessToken, product.id, { scaleCode: 100_000 }).expect(400);
+
+    const cleared = await update(manager.accessToken, product.id, { scaleCode: null }).expect(200);
+    expect(cleared.body.data.product.scaleCode).toBeNull();
+    // Many products without a scale code do not collide.
+    await update(manager.accessToken, piece.id, { scaleCode: null }).expect(200);
+  });
+
+  it('rejects a scale code with more digits than the scale labels carry', async () => {
+    const manager = await loginAs('manager');
+    const product = await createProduct();
+    await settingsService.updateSettings(
+      { scaleBarcode: { enabled: true, prefix: '27', codeDigits: 4, valueType: 'weight' } },
+      manager.user.id,
+    );
+
+    const tooLong = await update(manager.accessToken, product.id, { scaleCode: 12_345 }).expect(400);
+    expect(tooLong.body.error).toMatchObject({
+      code: 'SCALE_CODE_TOO_LONG',
+      details: [{ field: 'scaleCode', message: 'Scale code must have at most 4 digits' }],
+    });
+
+    const fits = await update(manager.accessToken, product.id, { scaleCode: 9999 }).expect(200);
+    expect(fits.body.data.product.scaleCode).toBe(9999);
+  });
+
+  it('creates a weight product with a scale code, and rejects one that is taken', async () => {
+    const manager = await loginAs('manager');
+    const category = await createCategory();
+
+    const created = await create(manager.accessToken, daalBody(category.id, { scaleCode: 12 }));
+    expect(created.status).toBe(201);
+    expect(created.body.data.product.scaleCode).toBe(12);
+
+    const taken = await create(
+      manager.accessToken,
+      daalBody(category.id, { name: 'Daal Chana', units: [], scaleCode: 12 }),
+    ).expect(409);
+    expect(taken.body.error.code).toBe('SCALE_CODE_TAKEN');
+
+    await create(manager.accessToken, {
+      ...daalBody(category.id, { name: 'Soap', units: [], scaleCode: 13 }),
+      unitType: 'piece',
+    }).expect(400);
+    expect(await Product.countDocuments()).toBe(1);
   });
 
   it('moves the product to another active category only', async () => {

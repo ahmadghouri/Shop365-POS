@@ -4,6 +4,8 @@
 /** Base units per price unit: prices are per kg, per L or per piece. */
 export const PRICE_UNIT_SIZE = Object.freeze({ weight: 1000, volume: 1000, piece: 1 });
 const CASH_ROUNDING = 100;
+// Percent purchase taxes are stored in basis points: 1750 is 17.5%.
+const BASIS_POINTS = 10_000;
 
 /** `a * b / c` rounded half up, exact for any integers (BigInt). Needs a, b >= 0 and c > 0. */
 export function mulDivRound(a, b, c) {
@@ -31,4 +33,31 @@ export function unitPrice(unit, product) {
 export function roundToCash(net) {
   const total = mulDivRound(net, 1, CASH_ROUNDING) * CASH_ROUNDING;
   return { total, roundOff: total - net };
+}
+
+/** Amount of each purchase tax on `subtotal`: a percent (basis points) of it, or a fixed amount. */
+export function purchaseTaxAmounts(subtotal, taxes) {
+  return taxes.map((tax) =>
+    tax.type === 'percent' ? mulDivRound(subtotal, tax.value, BASIS_POINTS) : tax.value,
+  );
+}
+
+/** Splits `total` in proportion to `weights` (equally when all are 0); the shares add up to `total`. */
+export function splitByWeight(total, weights) {
+  const used = weights.some((weight) => weight > 0) ? weights : weights.map(() => 1);
+  const sum = used.reduce((a, b) => a + b, 0);
+  let cumulative = 0;
+  let allocated = 0;
+  return used.map((weight) => {
+    cumulative += weight;
+    const upTo = mulDivRound(cumulative, total, sum);
+    const share = upTo - allocated;
+    allocated = upTo;
+    return share;
+  });
+}
+
+/** Cost per price unit when `quantity` bought at `unitCost` plus `taxAmount` becomes `stockedQuantity`. */
+export function landedUnitCost({ quantity, unitCost, taxAmount, unitType, stockedQuantity }) {
+  return mulDivRound(quantity * unitCost + taxAmount * PRICE_UNIT_SIZE[unitType], 1, stockedQuantity);
 }

@@ -11,8 +11,23 @@ const {
   transferIdParams,
   createTransferBody,
 } = require('../validators/inventory.validators');
+const countController = require('../controllers/stock-count.controller');
+const {
+  listCountsQuery,
+  countIdParams,
+  createCountBody,
+  updateCountLinesBody,
+} = require('../validators/stock-count.validators');
+const conversionController = require('../controllers/stock-conversion.controller');
+const {
+  listConversionsQuery,
+  createConversionBody,
+} = require('../validators/stock-conversion.validators');
 
-/** Stock movements, adjustments, expiry batches and transfers. Manager and super_admin only. */
+/**
+ * Stock movements, adjustments, expiry batches, transfers, counts and conversions.
+ * Manager and super_admin only.
+ */
 function createInventoryRouter() {
   const router = Router();
 
@@ -37,6 +52,45 @@ function createInventoryRouter() {
     '/transfers/:transferId',
     validate({ params: transferIdParams }),
     controller.getTransfer,
+  );
+
+  router.get('/counts', validate({ query: listCountsQuery }), countController.listCounts);
+  router.post(
+    '/counts',
+    requirePermission('stock'),
+    validate({ body: createCountBody }),
+    countController.createCount,
+  );
+  router.get('/counts/:countId', validate({ params: countIdParams }), countController.getCount);
+  router.patch(
+    '/counts/:countId/lines',
+    requirePermission('stock'),
+    validate({ params: countIdParams, body: updateCountLinesBody }),
+    countController.updateCountLines,
+  );
+  router.post(
+    '/counts/:countId/complete',
+    requirePermission('stock'),
+    validate({ params: countIdParams }),
+    countController.completeCount,
+  );
+  router.post(
+    '/counts/:countId/cancel',
+    requirePermission('stock'),
+    validate({ params: countIdParams }),
+    countController.cancelCount,
+  );
+
+  router.get(
+    '/conversions',
+    validate({ query: listConversionsQuery }),
+    conversionController.listConversions,
+  );
+  router.post(
+    '/conversions',
+    requirePermission('stock'),
+    validate({ body: createConversionBody }),
+    conversionController.createConversion,
   );
 
   return router;

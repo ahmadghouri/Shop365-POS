@@ -3,6 +3,7 @@ import { Printer } from 'lucide-react';
 import { Barcode } from '@/components/Barcode';
 import { PrintArea } from '@/components/PrintArea';
 import { Button } from '@/components/ui/button';
+import { formatPaidBy } from '@/features/sales/payment-methods';
 import { formatDateTime, formatMoney } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { formatSoldAmount } from './pos-format';
@@ -33,6 +34,7 @@ export function Receipt({ sale, settings, className }) {
         <Row label="Invoice" value={sale.invoiceNo} />
         <Row label="Date" value={formatDateTime(sale.createdAt, settings?.timezone)} />
         <Row label="Cashier" value={sale.cashier.name} />
+        {sale.customer && <Row label="Customer" value={sale.customer.name} />}
       </dl>
       {sale.status === 'voided' && <p className="text-center font-bold">*** VOIDED ***</p>}
 
@@ -56,8 +58,18 @@ export function Receipt({ sale, settings, className }) {
         {sale.discount > 0 && <Row label="Discount" value={money(-sale.discount)} />}
         {sale.roundOff !== 0 && <Row label="Round off" value={money(sale.roundOff)} />}
         <Row label="Total" value={money(sale.total)} className="text-sm font-bold" />
-        <Row label="Cash" value={money(sale.cashReceived)} />
-        <Row label="Change" value={money(sale.change)} />
+        {sale.creditAmount > 0 && <Row label="On khata" value={money(sale.creditAmount)} />}
+        {sale.paymentMethod === 'cash' ? (
+          <>
+            <Row label="Cash" value={money(sale.cashReceived)} />
+            <Row label="Change" value={money(sale.change)} />
+          </>
+        ) : (
+          <Row label="Paid by" value={formatPaidBy(sale)} />
+        )}
+        {sale.customer && sale.customerBalance !== null && (
+          <Row label="Khata balance" value={money(sale.customerBalance)} className="font-bold" />
+        )}
       </dl>
 
       {settings?.receiptFooter && (

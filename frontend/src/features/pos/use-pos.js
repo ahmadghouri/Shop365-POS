@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { customerKeys } from '@/features/customers/use-customers';
 import { inventoryKeys } from '@/features/inventory/use-inventory';
 import { productKeys } from '@/features/products/use-products';
 import { reportKeys } from '@/features/reports/use-reports';
@@ -43,8 +44,8 @@ export function useCompleteSale() {
         ),
       );
       return Promise.all(
-        [saleKeys.all, reportKeys.all, inventoryKeys.all].map((queryKey) =>
-          queryClient.invalidateQueries({ queryKey }),
+        [saleKeys.all, reportKeys.all, inventoryKeys.all, customerKeys.all].map(
+          (queryKey) => queryClient.invalidateQueries({ queryKey }),
         ),
       );
     },

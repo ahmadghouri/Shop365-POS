@@ -1,10 +1,13 @@
+import { useId } from 'react';
 import { Save } from 'lucide-react';
 import { FormAlert } from '@/components/form/FormAlert';
 import { FormField } from '@/components/form/FormField';
 import { SubmitButton } from '@/components/form/SubmitButton';
 import { PageHeader } from '@/components/PageHeader';
 import { Card, CardContent } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useSettings, useUpdateSettings } from '@/features/settings/use-settings';
 import { useFormState } from '@/hooks/use-form-state';
@@ -18,7 +21,16 @@ const toFormValues = (settings) => ({
   timezone: settings.timezone,
   receiptFooter: settings.receiptFooter,
   maxCashierDiscountPercent: String(settings.maxCashierDiscountPercent),
+  scaleEnabled: settings.scaleBarcode.enabled,
+  scalePrefix: settings.scaleBarcode.prefix,
+  scaleCodeDigits: String(settings.scaleBarcode.codeDigits),
 });
+
+// The form keeps the scale settings flat, the server reports them under `scaleBarcode`.
+const SCALE_FIELDS = {
+  'scaleBarcode.prefix': 'scalePrefix',
+  'scaleBarcode.codeDigits': 'scaleCodeDigits',
+};
 
 // Mirrors the backend rules for fast feedback (lengths are capped by `maxLength`).
 // Only the backend can check the time zone name.
@@ -35,10 +47,13 @@ function validateSettings(values) {
     currencyLabel: values.currencyLabel.trim() ? null : 'Currency label is required',
     timezone: values.timezone.trim() ? null : 'Time zone is required',
     maxCashierDiscountPercent: percentValid ? null : 'Enter a whole number from 0 to 100',
+    scalePrefix: /^2[1-9]$/.test(values.scalePrefix) ? null : 'Enter 2 digits from 21 to 29',
+    scaleCodeDigits: ['4', '5', '6'].includes(values.scaleCodeDigits) ? null : 'Enter 4, 5 or 6',
   };
 }
 
 function SettingsForm({ settings }) {
+  const ids = useId();
   const form = useFormState(toFormValues(settings));
   const updateSettings = useUpdateSettings();
 
@@ -52,15 +67,28 @@ function SettingsForm({ settings }) {
       return;
     }
 
+    const { scaleEnabled, scalePrefix, scaleCodeDigits, ...values } = form.values;
     try {
       const saved = await updateSettings.mutateAsync({
-        ...form.values,
-        maxCashierDiscountPercent: Number(form.values.maxCashierDiscountPercent),
+        ...values,
+        maxCashierDiscountPercent: Number(values.maxCashierDiscountPercent),
+        scaleBarcode: {
+          enabled: scaleEnabled,
+          prefix: scalePrefix,
+          codeDigits: Number(scaleCodeDigits),
+        },
       });
       // The server trims text and normalizes the time zone name.
       form.setValues(toFormValues(saved));
     } catch (error) {
-      form.setErrors(fieldErrorsFromApi(error));
+      form.setErrors(
+        Object.fromEntries(
+          Object.entries(fieldErrorsFromApi(error)).map(([field, message]) => [
+            SCALE_FIELDS[field] ?? field,
+            message,
+          ]),
+        ),
+      );
     }
   }
 
@@ -107,7 +135,7 @@ function SettingsForm({ settings }) {
       </FormField>
       <FormField
         label="Cashier discount limit (%)"
-        hint="The largest bill discount a cashier can give. Managers have no limit."
+        hint="The largest bill discount a cashier can give. Managers can discount up to the subtotal."
         error={form.errors.maxCashierDiscountPercent}
       >
         <Input
@@ -120,6 +148,53 @@ function SettingsForm({ settings }) {
           {...field('maxCashierDiscountPercent')}
         />
       </FormField>
+      <fieldset className="grid gap-4 border-t pt-4">
+        <legend className="pr-2 font-medium">Scale barcodes</legend>
+        <div className="flex items-center gap-2">
+          <Checkbox
+            id={`${ids}-scale`}
+            checked={form.values.scaleEnabled}
+            onCheckedChange={(checked) =>
+              form.setValues((current) => ({ ...current, scaleEnabled: checked === true }))
+            }
+          />
+          <Label htmlFor={`${ids}-scale`}>Sell weighed items from scale labels</Label>
+        </div>
+        <p className="text-sm text-muted-foreground">
+          A label holds the prefix, the product&apos;s scale code, the weight in grams and a check
+          digit (13 digits).
+        </p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FormField
+            label="Scale prefix"
+            hint="From 21 to 29. In-store barcodes use 20."
+            error={form.errors.scalePrefix}
+          >
+            <Input
+              inputMode="numeric"
+              maxLength={2}
+              autoComplete="off"
+              className="sm:w-32"
+              {...field('scalePrefix')}
+            />
+          </FormField>
+          <FormField
+            label="Scale code digits"
+            hint="4, 5 or 6. The weight takes the rest of the 10 digits."
+            error={form.errors.scaleCodeDigits}
+          >
+            <Input
+              type="number"
+              inputMode="numeric"
+              min={4}
+              max={6}
+              step={1}
+              className="sm:w-32"
+              {...field('scaleCodeDigits')}
+            />
+          </FormField>
+        </div>
+      </fieldset>
 
       <SubmitButton
         pending={updateSettings.isPending}

@@ -54,6 +54,8 @@ const sale = {
   discount: 0,
   roundOff: 0,
   total: 90000,
+  paymentMethod: 'cash',
+  paymentReference: null,
   cashReceived: 100000,
   change: 10000,
   status: 'completed',
@@ -68,6 +70,7 @@ const saleRow = {
   cashier: cashierRef,
   itemCount: 2,
   total: sale.total,
+  paymentMethod: 'cash',
   status: 'completed',
   createdAt: sale.createdAt,
 };
@@ -160,6 +163,33 @@ describe('SalesPage', () => {
 
     expect(await screen.findByText('No sale found for INV-000009.')).toBeInTheDocument();
   });
+
+  it('shows how each sale was paid and filters by payment method', async () => {
+    const fetchMock = mockApi({
+      ...signedInAs(manager),
+      [`GET /api/sales?page=1&dateFrom=${today}&dateTo=${today}`]: ok({
+        sales: [saleRow],
+        pagination: onePage(1),
+      }),
+      [`GET /api/sales?page=1&dateFrom=${today}&dateTo=${today}&paymentMethod=card`]: ok({
+        sales: [{ ...saleRow, id: 'sale-2', invoiceNo: 'INV-000002', paymentMethod: 'card' }],
+        pagination: onePage(1),
+      }),
+    });
+    const { user } = renderApp('/sales');
+
+    const link = await screen.findByRole('link', { name: 'INV-000001' });
+    expect(within(link.closest('tr')).getByText('Cash')).toBeInTheDocument();
+    await user.click(screen.getByRole('combobox', { name: 'Filter by payment' }));
+    await user.click(await screen.findByRole('option', { name: 'Card' }));
+
+    const cardLink = await screen.findByRole('link', { name: 'INV-000002' });
+    expect(within(cardLink.closest('tr')).getByText('Card')).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('paymentMethod=card'),
+      expect.anything(),
+    );
+  });
 });
 
 describe('SaleDetailPage', () => {
@@ -174,6 +204,34 @@ describe('SaleDetailPage', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Return items from INV-000001' });
     return { fetchMock, user, dialog };
   }
+
+  it('shows a card sale with its reference and the refund given back by card', async () => {
+    const cardSale = {
+      ...sale,
+      paymentMethod: 'card',
+      paymentReference: 'AUTH 77',
+      cashReceived: 0,
+      change: 0,
+      returns: [
+        {
+          id: 'return-1',
+          items: [{ lineId: 'line-2', quantity: 8, refund: 40000, restock: true }],
+          refundTotal: 40000,
+          creditRefund: 0,
+          reason: 'Torn',
+          createdBy: { id: manager.id, name: manager.name },
+          createdAt: '2026-12-01T07:00:00.000Z',
+        },
+      ],
+    };
+    mockApi({ ...signedInAs(manager), 'GET /api/sales/sale-1': ok({ sale: cardSale }) });
+    renderApp('/sales/sale-1');
+
+    const payment = await screen.findByText('Payment');
+    expect(payment.nextSibling).toHaveTextContent('Card (Ref AUTH 77)');
+    expect(screen.queryByText('Cash received')).not.toBeInTheDocument();
+    expect(screen.getByText(/Refund Rs 400 by Card/)).toBeInTheDocument();
+  });
 
   it('lets a super admin void the sale or return items', async () => {
     mockApi({ ...signedInAs(superAdmin), 'GET /api/sales/sale-1': ok({ sale }) });

@@ -1,4 +1,5 @@
 const { Types } = require('mongoose');
+const { recordAudit } = require('../lib/audit');
 const { badRequest, conflict, notFound } = require('../lib/errors');
 const { withIdempotency } = require('../lib/idempotency');
 const { paginate } = require('../lib/pagination');
@@ -9,9 +10,10 @@ const { zonedDayRange } = require('../lib/dates');
 const { nextNumber } = require('../models/Counter');
 const { Product } = require('../models/Product');
 const { Sale, toPublicSale, toPublicReturn, toPublicSaleSummary } = require('../models/Sale');
-const { User, MANAGEMENT_ROLES } = require('../models/User');
+const { User, MANAGEMENT_ROLES, canSeeCost } = require('../models/User');
 const { applyStockChanges, getStockLevels } = require('./stock.service');
 const { getSettings } = require('./settings.service');
+const { chargeCredit, reverseCredit } = require('./customer.service');
 
 const MAX_LINE_QUANTITY = 1_000_000;
 const PRODUCT_FIELDS = 'name unitType salePrice units avgCost isActive';
@@ -19,6 +21,13 @@ const PRODUCT_FIELDS = 'name unitType salePrice units avgCost isActive';
 const isManagement = (actor) => MANAGEMENT_ROLES.includes(actor.role);
 
 const saleNotFound = () => notFound('SALE_NOT_FOUND', 'Sale not found');
+
+// Audit row: a void or return is refunded by the sale's own payment method.
+const refundMethodChange = (sale) => ({
+  field: 'paymentMethod',
+  from: null,
+  to: sale.paymentMethod ?? 'cash',
+});
 
 async function findActorName(userId) {
   const user = await User.findById(userId, 'name').lean();
@@ -115,7 +124,18 @@ function checkDiscount({ actor, subtotal, discount, maxCashierDiscountPercent })
 }
 
 /** Prices the cart, checks totals and cash, then records the sale and its stock in one transaction. */
-async function recordSale({ actor, clientRequestId, items, discount, cashReceived, expectedTotal }) {
+async function recordSale({
+  actor,
+  clientRequestId,
+  items,
+  discount,
+  paymentMethod = 'cash',
+  paymentReference = null,
+  cashReceived,
+  expectedTotal,
+  customerId,
+  creditAmount = 0,
+}) {
   const [products, settings, cashierName] = await Promise.all([
     loadSellableProducts(items.map((item) => item.productId)),
     getSettings(),
@@ -137,12 +157,28 @@ async function recordSale({ actor, clientRequestId, items, discount, cashReceive
       total,
     });
   }
-  if (cashReceived < total) {
+  if (creditAmount > total) {
+    throw badRequest('CREDIT_EXCEEDS_TOTAL', 'The khata amount cannot be more than the total');
+  }
+  // The customer pays the rest of the total by the payment method.
+  const amountDue = total - creditAmount;
+  const isCash = paymentMethod === 'cash';
+  if (isCash && cashReceived < amountDue) {
     throw badRequest('CASH_INSUFFICIENT', 'Cash received is less than the total');
+  }
+  if (!isCash && cashReceived !== undefined && cashReceived !== amountDue) {
+    throw badRequest(
+      'PAYMENT_AMOUNT_MISMATCH',
+      'A non-cash payment must be exactly the amount due',
+      { amountDue },
+    );
   }
 
   const saleId = new Types.ObjectId();
   return runInTransaction(async (session) => {
+    const customer = customerId
+      ? await chargeCredit({ customerId, amount: creditAmount }, session)
+      : null;
     const invoiceNo = await nextNumber('sale', 'INV', { session });
     const { balances } = await applyStockChanges(shopChanges(lines, -1, 'sale'), {
       session,
@@ -163,8 +199,14 @@ async function recordSale({ actor, clientRequestId, items, discount, cashReceive
           discount,
           roundOff,
           total,
-          cashReceived,
-          change: cashReceived - total,
+          paymentMethod,
+          paymentReference: isCash ? null : paymentReference,
+          cashReceived: isCash ? cashReceived : 0,
+          change: isCash ? cashReceived - amountDue : 0,
+          customer: customer?._id ?? null,
+          customerName: customer?.name ?? null,
+          creditAmount,
+          customerBalance: customer?.balance ?? null,
         },
       ],
       { session },
@@ -200,14 +242,24 @@ async function createSale({ actor, clientRequestId, ...cart }) {
   );
 
   return {
-    sale: toPublicSale(doc, { includeCost: isManagement(actor) }),
+    sale: toPublicSale(doc, { includeCost: await canSeeCost(actor) }),
     stock: replayed ? await currentShopStock(doc) : stock,
     replayed,
   };
 }
 
 /** Sales list, newest first. Cashiers only ever see their own sales. */
-async function listSales({ actor, page, limit, dateFrom, dateTo, cashierId, status, search }) {
+async function listSales({
+  actor,
+  page,
+  limit,
+  dateFrom,
+  dateTo,
+  cashierId,
+  status,
+  paymentMethod,
+  search,
+}) {
   const filter = {};
   const cashier = isManagement(actor) ? cashierId : actor.userId;
   if (cashier) {
@@ -215,6 +267,10 @@ async function listSales({ actor, page, limit, dateFrom, dateTo, cashierId, stat
   }
   if (status) {
     filter.status = status;
+  }
+  if (paymentMethod) {
+    // Older sales have no method and count as cash.
+    filter.paymentMethod = paymentMethod === 'cash' ? { $in: ['cash', null] } : paymentMethod;
   }
   if (search) {
     filter.invoiceNo = new RegExp(escapeRegex(search), 'i');
@@ -239,7 +295,7 @@ async function getSale({ actor, saleId }) {
   if (!sale || (!isManagement(actor) && String(sale.cashier) !== actor.userId)) {
     throw saleNotFound();
   }
-  return toPublicSale(sale, { includeCost: isManagement(actor) });
+  return toPublicSale(sale, { includeCost: await canSeeCost(actor) });
 }
 
 /** Cancels a completed sale without returns and puts its stock back in the shop. */
@@ -264,25 +320,58 @@ async function voidSale({ actor, saleId, reason }) {
       }
       throw conflict('SALE_NOT_VOIDABLE', 'Only a completed sale without returns can be voided');
     }
-
+    if (voided.creditAmount > 0) {
+      voided.void.creditReversed = await reverseCredit(voided.customer, voided.creditAmount, session);
+      await Sale.updateOne(
+        { _id: voided._id },
+        { $set: { 'void.creditReversed': voided.void.creditReversed } },
+        { session },
+      );
+    }
     await applyStockChanges(shopChanges(voided.items, 1, 'sale_void'), {
       session,
       userId: actor.userId,
       ref: { kind: 'sale', id: voided._id },
     });
+    await recordAudit({ actorId: actor.userId, action: 'sale.void', entityType: 'sale', entityId: voided._id, entityLabel: voided.invoiceNo, changes: [{ field: 'status', from: 'completed', to: 'voided' }, refundMethodChange(voided)] }, { session });
     return voided;
   });
 
-  return toPublicSale(sale, { includeCost: true });
+  return toPublicSale(sale, { includeCost: await canSeeCost(actor) });
 }
 
-/** Refund for `quantity` of a line: its share of the line, then of the discounted bill. */
-function refundFor(sale, line, quantity) {
+/** What the first `quantity` of a line paid: its share of the line, then of the paid total. */
+function paidShare(sale, line, quantity) {
   if (sale.subtotal === 0) {
     return 0;
   }
   const lineShare = mulDivRound(line.lineTotal, quantity, line.quantity);
-  return mulDivRound(lineShare, sale.subtotal - sale.discount, sale.subtotal);
+  return mulDivRound(lineShare, sale.total, sale.subtotal);
+}
+
+/**
+ * Refund and cost of returning `quantity` more of a line, as cumulative differences, so returns
+ * in several steps add up exactly to a full return (cash rounding included).
+ */
+function returnAmounts(sale, line, quantity) {
+  const before = line.returnedQuantity;
+  const after = before + quantity;
+  return {
+    refund: paidShare(sale, line, after) - paidShare(sale, line, before),
+    cost:
+      mulDivRound(line.lineCost, after, line.quantity) -
+      mulDivRound(line.lineCost, before, line.quantity),
+  };
+}
+
+/** A return of a khata sale lowers the sale's unreturned credit first; the rest is cash. */
+async function returnCredit(sale, refundTotal, session) {
+  const returnedCredit = sale.returns.reduce((sum, item) => sum + (item.creditRefund ?? 0), 0);
+  const creditLeft = (sale.creditAmount ?? 0) - returnedCredit;
+  if (!sale.customer || creditLeft <= 0) {
+    return 0;
+  }
+  return reverseCredit(sale.customer, Math.min(refundTotal, creditLeft), session);
 }
 
 /**
@@ -316,8 +405,7 @@ function buildReturnItems(sale, items) {
       returnItem: {
         lineId: line._id,
         quantity: item.quantity,
-        refund: refundFor(sale, line, item.quantity),
-        cost: mulDivRound(line.lineCost, item.quantity, line.quantity),
+        ...returnAmounts(sale, line, item.quantity),
         restock: item.restock,
       },
     };
@@ -351,6 +439,8 @@ async function createReturn({ actor, saleId, items, reason }) {
 
     const entries = buildReturnItems(current, items);
     const returnItems = entries.map((entry) => entry.returnItem);
+    const refundTotal = returnItems.reduce((sum, item) => sum + item.refund, 0);
+    const creditRefund = await returnCredit(current, refundTotal, session);
     const updated = await Sale.findOneAndUpdate(
       {
         _id: current._id,
@@ -371,11 +461,12 @@ async function createReturn({ actor, saleId, items, reason }) {
         $push: {
           returns: {
             items: returnItems,
-            refundTotal: returnItems.reduce((sum, item) => sum + item.refund, 0),
+            refundTotal,
             reason,
             createdBy: actor.userId,
             createdByName,
             createdAt: new Date(),
+            creditRefund,
           },
         },
       },
@@ -400,11 +491,12 @@ async function createReturn({ actor, saleId, items, reason }) {
         ref: { kind: 'sale', id: current._id },
       });
     }
+    await recordAudit({ actorId: actor.userId, action: 'sale.return', entityType: 'sale', entityId: current._id, entityLabel: current.invoiceNo, changes: [{ field: 'refund', from: null, to: updated.returns.at(-1).refundTotal }, refundMethodChange(current)] }, { session });
     return updated;
   });
 
   return {
-    sale: toPublicSale(sale, { includeCost: true }),
+    sale: toPublicSale(sale, { includeCost: await canSeeCost(actor) }),
     return: toPublicReturn(sale.returns.at(-1)),
   };
 }

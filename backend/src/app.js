@@ -10,10 +10,12 @@ const { isTrustedOrigin } = require('./lib/origins');
 const { createRateLimiters } = require('./middleware/rateLimiters');
 const { errorHandler, notFoundHandler } = require('./middleware/errorHandler');
 const { createAdminRouter } = require('./routes/admin.routes');
+const { createAuditLogRouter } = require('./routes/audit-log.routes');
 const { createAuthRouter } = require('./routes/auth.routes');
 const { createProfileRouter, createAvatarRouter } = require('./routes/profile.routes');
 const { createSettingsRouter } = require('./routes/settings.routes');
 const { createSaleRouter } = require('./routes/sale.routes');
+const { createCustomerRouter } = require('./routes/customer.routes');
 const { createReportRouter } = require('./routes/report.routes');
 const { createSupplierRouter } = require('./routes/supplier.routes');
 const { createPurchaseOrderRouter } = require('./routes/purchase-order.routes');
@@ -85,6 +87,8 @@ function createApp({ rateLimit = config.rateLimit } = {}) {
   app.use('/api/purchase-orders', express.json({ limit: '100kb' }));
   // Transfers can carry up to 200 lines too.
   app.use('/api/inventory', express.json({ limit: '100kb' }));
+  // Supplier returns can carry up to 100 lines.
+  app.use('/api/suppliers', express.json({ limit: '100kb' }));
   app.use(express.json({ limit: '10kb' }));
   app.use(cookieParser());
 
@@ -92,10 +96,12 @@ function createApp({ rateLimit = config.rateLimit } = {}) {
   app.use('/api', limiters.api);
   app.use('/api/auth', createAuthRouter({ limiters, isTrustedOrigin }));
   app.use('/api/admin', createAdminRouter());
+  app.use('/api/audit-logs', createAuditLogRouter());
   app.use('/api/profile', createProfileRouter({ limiters }));
   app.use('/api/avatars', createAvatarRouter());
   app.use('/api/settings', createSettingsRouter());
   app.use('/api/sales', createSaleRouter());
+  app.use('/api/customers', createCustomerRouter());
   app.use('/api/reports', createReportRouter());
   app.use('/api/suppliers', createSupplierRouter());
   app.use('/api/purchase-orders', createPurchaseOrderRouter());

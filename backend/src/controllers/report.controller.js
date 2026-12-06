@@ -5,6 +5,16 @@ async function salesSummary(req, res) {
   res.json({ data: report });
 }
 
+async function salesByDay(req, res) {
+  const report = await reportService.salesByDay(req.validated.query);
+  res.json({ data: report });
+}
+
+async function salesByMonth(req, res) {
+  const report = await reportService.salesByMonth(req.validated.query);
+  res.json({ data: report });
+}
+
 async function topProducts(req, res) {
   const products = await reportService.topProducts(req.validated.query);
   res.json({ data: { products } });
@@ -20,4 +30,41 @@ async function supplierPayables(req, res) {
   res.json({ data: report });
 }
 
-module.exports = { salesSummary, topProducts, stockValue, supplierPayables };
+async function kaat(req, res) {
+  const report = await reportService.kaat(req.validated.query);
+  res.json({ data: report });
+}
+
+async function profit(req, res) {
+  const report = await reportService.profit(req.validated.query);
+  res.json({ data: report });
+}
+
+async function deadStock(req, res) {
+  const report = await reportService.deadStock(req.validated.query);
+  res.json({ data: report });
+}
+
+async function reorder(req, res) {
+  const report = await reportService.reorder(req.validated.query);
+  res.json({ data: report });
+}
+
+async function margins(req, res) {
+  const report = await reportService.margins(req.validated.query);
+  res.json({ data: report });
+}
+
+module.exports = {
+  salesSummary,
+  salesByDay,
+  salesByMonth,
+  topProducts,
+  stockValue,
+  supplierPayables,
+  kaat,
+  profit,
+  deadStock,
+  reorder,
+  margins,
+};

@@ -12,6 +12,7 @@ const orderedPo = {
   supplier: { id: karachiTraders.id, name: karachiTraders.name },
   status: 'ordered',
   items: [],
+  taxes: [],
   orderTotal: 72000,
   receivedTotal: null,
   expectedDate: '2026-12-10T00:00:00.000Z',
@@ -175,5 +176,18 @@ describe('PurchaseOrdersPage', () => {
       'href',
       '/purchase-orders/new?direct=1',
     );
+  });
+
+  it('leaves out Receive and direct stock-in for a manager who cannot receive', async () => {
+    const permissions = { ...manager.permissions, receivePurchaseOrders: false };
+    mockApi({ ...routes, ...signedInAs({ ...manager, permissions }) });
+    const { user } = renderApp('/purchase-orders');
+
+    await findOrderRows();
+    await user.click(screen.getByRole('button', { name: 'Actions for PO-000001' }));
+    const menu = await screen.findByRole('menu');
+    expect(within(menu).getByRole('menuitem', { name: 'Cancel order' })).toBeInTheDocument();
+    expect(within(menu).queryByRole('menuitem', { name: 'Receive' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Direct stock-in' })).not.toBeInTheDocument();
   });
 });

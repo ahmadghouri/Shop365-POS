@@ -21,6 +21,7 @@ const GUARDED_ROUTES = [
   ['receivePurchaseOrders', 'post', `/api/purchase-orders/${FAKE_ID}/receive`],
   ['voidsAndReturns', 'post', `/api/sales/${FAKE_ID}/void`],
   ['sell', 'post', '/api/sales'],
+  ['customers', 'patch', `/api/customers/${FAKE_ID}`],
   ['reports', 'get', '/api/reports/stock-value'],
 ];
 

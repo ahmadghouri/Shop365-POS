@@ -31,3 +31,9 @@ export function lineErrorMessage(error, lines) {
   const names = products.map((detail) => describeProduct(detail, lines));
   return `${error.message}: ${names.join(', ')}.`;
 }
+
+/** The server's message for field `key` of line `index` (`items.N.key`), if it sent one. */
+export function lineFieldError(error, index, key) {
+  const details = Array.isArray(error?.details) ? error.details : [];
+  return details.find((detail) => detail.field === `items.${index}.${key}`)?.message;
+}

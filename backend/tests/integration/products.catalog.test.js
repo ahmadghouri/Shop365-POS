@@ -43,6 +43,7 @@ describe('GET /api/products/catalog', () => {
       category,
       name: 'daal Mash',
       sku: 'DM-1',
+      scaleCode: 101,
       avgCost: 40_000,
       lastCost: 41_000,
       stock: { warehouse: 50_000, shop: 7250 },
@@ -83,6 +84,7 @@ describe('GET /api/products/catalog', () => {
           price: 48_000,
         },
       ],
+      scaleCode: 101,
       shopQuantity: 7250,
       hasExpiredStock: false,
     });

@@ -109,7 +109,7 @@ describe('stock.service', () => {
       const user = await User.create({ name: 'Manager', email: 'm@example.com', passwordHash: 'x' });
       await StockMovement.updateMany({}, { createdBy: user._id });
       const stored = await StockMovement.findById(movements[0]._id).populate('createdBy', 'name').lean();
-      expect(toPublicMovement(stored)).toEqual({
+      expect(toPublicMovement(stored, { includeCost: true })).toEqual({
         id: String(movements[0]._id),
         product: { id: String(productId), name: 'Daal Chana' },
         location: 'shop',
@@ -123,7 +123,7 @@ describe('stock.service', () => {
         createdBy: { id: String(user._id), name: 'Manager' },
         createdAt: stored.createdAt,
       });
-      expect(toPublicMovement(movements[2])).toMatchObject({
+      expect(toPublicMovement(movements[2], { includeCost: true })).toMatchObject({
         type: 'adjustment',
         reason: 'wastage',
         unitCost: null,

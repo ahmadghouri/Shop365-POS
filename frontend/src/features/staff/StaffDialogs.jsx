@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { toast } from 'sonner';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import {
   Select,
   SelectContent,
@@ -7,6 +9,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
 import { FormDialog } from '@/components/FormDialog';
 import { FormField } from '@/components/form/FormField';
 import { PasswordInput } from '@/components/form/PasswordInput';
@@ -19,7 +22,12 @@ import {
   validateName,
   validateNewPassword,
 } from '@/lib/validation';
-import { useCreateStaff, useSetStaffPassword, useUpdateStaff } from './use-staff';
+import {
+  useCreateStaff,
+  useSetStaffPassword,
+  useUpdateStaff,
+  useUpdateStaffPermissions,
+} from './use-staff';
 
 // Each dialog is mounted only while open, so every opening starts with a fresh form.
 
@@ -184,6 +192,76 @@ export function SetPasswordDialog({ member, onClose }) {
           onChange={form.handleChange}
         />
       </FormField>
+    </FormDialog>
+  );
+}
+
+// One switch per backend permission key, in the backend's order.
+const PERMISSIONS = [
+  ['catalog', 'Catalog', 'Add and edit products and categories.'],
+  ['stock', 'Stock', 'Adjust, count and convert stock, and remove expired batches.'],
+  ['transfers', 'Transfers', 'Move stock between the warehouse and the shop.'],
+  ['suppliers', 'Suppliers', 'Add and edit suppliers.'],
+  ['supplierPayments', 'Supplier payments', 'Record and void payments to suppliers.'],
+  ['purchaseOrders', 'Purchase orders', 'Create, edit, order and cancel purchase orders.'],
+  ['receivePurchaseOrders', 'Receive stock', 'Receive purchase orders into stock.'],
+  ['voidsAndReturns', 'Voids and returns', 'Void sales and take returns.'],
+  ['sell', 'Sell', 'Use the till.'],
+  ['customers', 'Customers and khata', 'Edit customers and credit limits, void khata payments.'],
+  [
+    'reports',
+    'Reports',
+    'See shop-wide sales, profit, stock value and supplier balances, and cost prices (average and last cost, margins, count and conversion values).',
+  ],
+];
+
+export function PermissionsDialog({ member, onClose }) {
+  const updatePermissions = useUpdateStaffPermissions();
+  const [permissions, setPermissions] = useState(() =>
+    Object.fromEntries(PERMISSIONS.map(([key]) => [key, Boolean(member.permissions?.[key])])),
+  );
+
+  async function handleSubmit() {
+    try {
+      await updatePermissions.mutateAsync({ userId: member.id, permissions });
+      toast.success(`Permissions saved for ${member.name}.`);
+      onClose();
+    } catch {
+      // The dialog shows `updatePermissions.error`.
+    }
+  }
+
+  return (
+    <FormDialog
+      open
+      onOpenChange={onClose}
+      title={`Permissions for ${member.name}`}
+      description="Turn off what this manager should not do."
+      pendingLabel="Saving..."
+      pending={updatePermissions.isPending}
+      error={updatePermissions.error}
+      onSubmit={handleSubmit}
+    >
+      <ul className="grid gap-4">
+        {PERMISSIONS.map(([key, label, description]) => (
+          <li key={key} className="flex items-start justify-between gap-4">
+            <div className="grid gap-1">
+              <Label htmlFor={`permission-${key}`}>{label}</Label>
+              <p id={`permission-${key}-hint`} className="text-sm text-muted-foreground">
+                {description}
+              </p>
+            </div>
+            <Switch
+              id={`permission-${key}`}
+              aria-describedby={`permission-${key}-hint`}
+              checked={permissions[key]}
+              onCheckedChange={(checked) =>
+                setPermissions((current) => ({ ...current, [key]: checked }))
+              }
+            />
+          </li>
+        ))}
+      </ul>
     </FormDialog>
   );
 }

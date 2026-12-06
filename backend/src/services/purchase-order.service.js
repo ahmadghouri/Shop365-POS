@@ -1,6 +1,13 @@
+const { recordAudit } = require('../lib/audit');
 const { badRequest, conflict, notFound } = require('../lib/errors');
 const { paginate } = require('../lib/pagination');
-const { lineTotal, weightedAverageCost } = require('../lib/pricing');
+const {
+  landedUnitCost,
+  lineTotal,
+  purchaseTaxAmounts,
+  splitByWeight,
+  weightedAverageCost,
+} = require('../lib/pricing');
 const { escapeRegex } = require('../lib/search');
 const { runInTransaction } = require('../lib/transaction');
 const { nextNumber } = require('../models/Counter');
@@ -26,6 +33,18 @@ const sumLines = (items, quantityField, costField) =>
     (total, item) => total + lineTotal(item[quantityField], item[costField], item.unitType),
     0,
   );
+
+const netQuantity = (line) => line.receivedQuantity - line.kaatQuantity;
+
+/** The full line cost and its tax share spread over the stocked (net) quantity, per price unit. */
+const stockedUnitCost = (line) =>
+  landedUnitCost({
+    quantity: line.receivedQuantity,
+    unitCost: line.receivedUnitCost,
+    taxAmount: line.taxAmount ?? 0,
+    unitType: line.unitType,
+    stockedQuantity: netQuantity(line),
+  });
 
 /** `YYYY-MM-DD` as a Date at UTC midnight. */
 const toDate = (day) => new Date(`${day}T00:00:00.000Z`);
@@ -111,10 +130,25 @@ async function buildOrderLines(items) {
   });
 }
 
+/** `taxes` with their amounts on `subtotal`, and the total including them. */
+function applyTaxes(taxes, subtotal) {
+  const amounts = purchaseTaxAmounts(subtotal, taxes);
+  return {
+    taxes: taxes.map(({ name, type, value }, index) => ({
+      name,
+      type,
+      value,
+      amount: amounts[index],
+    })),
+    total: amounts.reduce((sum, amount) => sum + amount, subtotal),
+  };
+}
+
 /** Creates a draft order with product snapshots. Inactive suppliers get no new orders. */
-async function createPurchaseOrder({ userId, supplierId, items, expectedDate, notes }) {
+async function createPurchaseOrder({ userId, supplierId, items, taxes = [], expectedDate, notes }) {
   const supplier = await findOrderableSupplier(supplierId);
   const lines = await buildOrderLines(items);
+  const taxed = applyTaxes(taxes, sumLines(lines, 'quantity', 'unitCost'));
 
   const order = await runInTransaction(async (session) => {
     const poNumber = await nextNumber('purchase_order', 'PO', { session });
@@ -125,7 +159,8 @@ async function createPurchaseOrder({ userId, supplierId, items, expectedDate, no
           supplier: supplier._id,
           supplierName: supplier.name,
           items: lines,
-          orderTotal: sumLines(lines, 'quantity', 'unitCost'),
+          taxes: taxed.taxes,
+          orderTotal: taxed.total,
           expectedDate: expectedDate ? toDate(expectedDate) : null,
           notes,
           createdBy: userId,
@@ -138,9 +173,16 @@ async function createPurchaseOrder({ userId, supplierId, items, expectedDate, no
   return getPurchaseOrder(order._id);
 }
 
-/** Edits a draft. A given `items` list replaces the lines. */
-async function updatePurchaseOrder({ purchaseOrderId, supplierId, items, expectedDate, notes }) {
-  const current = await PurchaseOrder.findById(purchaseOrderId, 'status').lean();
+/** Edits a draft. A given `items` or `taxes` list replaces the lines or taxes. */
+async function updatePurchaseOrder({
+  purchaseOrderId,
+  supplierId,
+  items,
+  taxes,
+  expectedDate,
+  notes,
+}) {
+  const current = await PurchaseOrder.findById(purchaseOrderId, 'status items taxes').lean();
   if (!current) {
     throw notFound('PO_NOT_FOUND', 'Purchase order not found');
   }
@@ -154,9 +196,14 @@ async function updatePurchaseOrder({ purchaseOrderId, supplierId, items, expecte
     changes.supplier = supplier._id;
     changes.supplierName = supplier.name;
   }
-  if (items) {
-    changes.items = await buildOrderLines(items);
-    changes.orderTotal = sumLines(changes.items, 'quantity', 'unitCost');
+  if (items || taxes) {
+    const lines = items ? await buildOrderLines(items) : current.items;
+    const taxed = applyTaxes(taxes ?? current.taxes ?? [], sumLines(lines, 'quantity', 'unitCost'));
+    if (items) {
+      changes.items = lines;
+    }
+    changes.taxes = taxed.taxes;
+    changes.orderTotal = taxed.total;
   }
   if (expectedDate !== undefined) {
     changes.expectedDate = expectedDate ? toDate(expectedDate) : null;
@@ -216,8 +263,9 @@ function applyReceivedLines(order, receivedItems) {
     const received = byLineId.get(String(line._id));
     line.receivedQuantity = received ? received.quantity : line.quantity;
     line.receivedUnitCost = received ? received.unitCost : line.unitCost;
+    line.kaatQuantity = received?.kaatQuantity ?? 0;
     line.expiryDate =
-      received?.expiryDate && line.receivedQuantity > 0 ? toDate(received.expiryDate) : null;
+      received?.expiryDate && netQuantity(line) > 0 ? toDate(received.expiryDate) : null;
   }
 
   const delivered = order.items.filter((line) => line.receivedQuantity > 0);
@@ -260,16 +308,17 @@ async function updateProductCosts(lines, products, session) {
   await Product.bulkWrite(
     lines.map((line) => {
       const key = String(line.product);
+      const unitCost = stockedUnitCost(line);
       const avgCost = weightedAverageCost({
         onHand: onHand.get(key) ?? 0,
         avgCost: products.get(key).avgCost,
-        quantity: line.receivedQuantity,
-        unitCost: line.receivedUnitCost,
+        quantity: netQuantity(line),
+        unitCost,
       });
       return {
         updateOne: {
           filter: { _id: line.product },
-          update: { $set: { avgCost, lastCost: line.receivedUnitCost } },
+          update: { $set: { avgCost, lastCost: unitCost } },
         },
       };
     }),
@@ -308,13 +357,14 @@ async function settleSupplier({ order, paidAmount, userId, now }, session) {
 }
 
 /**
- * Receives a draft or ordered PO in one transaction: status, product costs,
+ * Receives a draft or ordered PO in one transaction: status, taxes, product costs,
  * stock (with expiry batches), supplier balance and an optional payment.
  */
 async function receivePurchaseOrder({
   userId,
   purchaseOrderId,
   items = [],
+  taxes: enteredTaxes,
   supplierInvoiceNo,
   paidAmount = 0,
 }) {
@@ -335,27 +385,55 @@ async function receivePurchaseOrder({
       line.location = locationFor(products.get(String(line.product)));
     }
 
-    await updateProductCosts(delivered, products, session);
+    // The bill's taxes (the order's unless sent) on the received subtotal; each line carries its share.
+    const subtotal = sumLines(received.items, 'receivedQuantity', 'receivedUnitCost');
+    const { taxes, total } = applyTaxes(enteredTaxes ?? received.taxes, subtotal);
+    const shares = splitByWeight(
+      total - subtotal,
+      delivered.map((line) => lineTotal(line.receivedQuantity, line.receivedUnitCost, line.unitType)),
+    );
+    delivered.forEach((line, index) => {
+      line.taxAmount = shares[index];
+    });
+    received.taxes = taxes;
+    received.receivedTotal = total;
+
+    // A line that was all kaat is billed but changes neither stock nor costs.
+    const stocked = delivered.filter((line) => netQuantity(line) > 0);
+    await updateProductCosts(stocked, products, session);
     await applyStockChanges(
-      delivered.map((line) => ({
+      stocked.map((line) => ({
         productId: String(line.product),
         productName: line.productName,
         location: line.location,
-        quantity: line.receivedQuantity,
+        quantity: netQuantity(line),
         type: 'purchase_receive',
-        unitCost: line.receivedUnitCost,
+        unitCost: stockedUnitCost(line),
         expiryDate: line.expiryDate,
       })),
       { session, userId, ref: { kind: 'purchase_order', id: received._id } },
     );
 
-    received.receivedTotal = sumLines(received.items, 'receivedQuantity', 'receivedUnitCost');
     if (supplierInvoiceNo !== undefined) {
       received.supplierInvoiceNo = supplierInvoiceNo;
     }
     await received.save({ session });
 
     await settleSupplier({ order: received, paidAmount, userId, now }, session);
+    await recordAudit(
+      {
+        actorId: userId,
+        action: 'purchase_order.receive',
+        entityType: 'purchase_order',
+        entityId: received._id,
+        entityLabel: `${received.poNumber} (${received.supplierName})`,
+        changes: [
+          { field: 'receivedTotal', from: null, to: received.receivedTotal },
+          ...(taxes.length > 0 ? [{ field: 'taxes', from: null, to: taxes }] : []),
+        ],
+      },
+      { session },
+    );
     return received;
   });
 

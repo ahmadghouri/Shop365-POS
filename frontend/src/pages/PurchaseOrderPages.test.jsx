@@ -1,5 +1,5 @@
-import { screen, within } from '@testing-library/react';
-import { mockApi } from '@/test/mock-api';
+import { screen, waitFor, within } from '@testing-library/react';
+import { mockApi, permissionsWith } from '@/test/mock-api';
 import {
   apiError,
   biscuits,
@@ -29,10 +29,13 @@ const order = {
       unitCost: 4500,
       receivedQuantity: null,
       receivedUnitCost: null,
+      kaatQuantity: 0,
+      taxAmount: 0,
       location: 'warehouse',
       expiryDate: null,
     },
   ],
+  taxes: [],
   orderTotal: 72000,
   receivedTotal: null,
   supplierInvoiceNo: '',
@@ -75,6 +78,7 @@ describe('PurchaseOrderFormPage', () => {
     expect(lastBody(fetchMock, 'POST', '/api/purchase-orders')).toEqual({
       supplierId: supplier.id,
       items: [{ productId: biscuits.id, quantity: 16, unitCost: 4500 }],
+      taxes: [],
       notes: '',
     });
   });
@@ -134,6 +138,7 @@ describe('PurchaseOrderFormPage', () => {
     expect(await screen.findByRole('heading', { name: /^PO-000001/ })).toBeInTheDocument();
     expect(lastBody(fetchMock, 'PATCH', '/api/purchase-orders/po-1')).toEqual({
       items: [{ productId: biscuits.id, quantity: 16, unitCost: 4500 }],
+      taxes: [],
       notes: '',
       expectedDate: null,
     });
@@ -170,7 +175,96 @@ describe('PurchaseOrderDetailPage', () => {
       items: [{ lineId: 'line-1', quantity: 8, unitCost: 4500, expiryDate: '2027-03-31' }],
       supplierInvoiceNo: 'INV-77',
       paidAmount: 10000,
+      taxes: [],
     });
+  });
+
+  it('receives with kaat and shows what goes into stock', async () => {
+    const fetchMock = mockApi({
+      ...routes,
+      'POST /api/purchase-orders/po-1/receive': ok({
+        purchaseOrder: { ...order, status: 'received' },
+        supplier,
+      }),
+    });
+    const { user } = renderApp('/purchase-orders/po-1');
+
+    await user.click(await screen.findByRole('button', { name: 'Receive' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Receive PO-000001' });
+    expect(within(dialog).getByText('In stock: 16 pcs')).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText('Kaat of Biscuits'), '2');
+    expect(within(dialog).getByText('In stock: 14 pcs')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Receive Rs 720' }));
+
+    await waitFor(() =>
+      expect(lastBody(fetchMock, 'POST', '/api/purchase-orders/po-1/receive')).toEqual({
+        items: [{ lineId: 'line-1', quantity: 16, unitCost: 4500, kaatQuantity: 2 }],
+        paidAmount: 0,
+        taxes: [],
+      }),
+    );
+  });
+
+  it('hides "Paid now" without the supplierPayments permission', async () => {
+    const fetchMock = mockApi({
+      ...routes,
+      ...signedInAs({ ...manager, permissions: permissionsWith(true, { supplierPayments: false }) }),
+      'POST /api/purchase-orders/po-1/receive': ok({
+        purchaseOrder: { ...order, status: 'received' },
+        supplier,
+      }),
+    });
+    const { user } = renderApp('/purchase-orders/po-1');
+
+    await user.click(await screen.findByRole('button', { name: 'Receive' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Receive PO-000001' });
+    expect(within(dialog).queryByLabelText('Paid now')).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Receive Rs 720' }));
+
+    await waitFor(() =>
+      expect(lastBody(fetchMock, 'POST', '/api/purchase-orders/po-1/receive')).toMatchObject({
+        paidAmount: 0,
+      }),
+    );
+  });
+
+  it('shows the server kaat error on its line', async () => {
+    mockApi({
+      ...routes,
+      'POST /api/purchase-orders/po-1/receive': apiError(400, 'VALIDATION_ERROR', 'Invalid data', [
+        {
+          field: 'items.0.kaatQuantity',
+          message: 'Kaat cannot be more than the received quantity',
+        },
+      ]),
+    });
+    const { user } = renderApp('/purchase-orders/po-1');
+
+    await user.click(await screen.findByRole('button', { name: 'Receive' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Receive PO-000001' });
+    const kaat = within(dialog).getByLabelText('Kaat of Biscuits');
+    await user.type(kaat, '20');
+    await user.click(within(dialog).getByRole('button', { name: 'Receive Rs 720' }));
+
+    expect(
+      await within(dialog).findByText('Kaat cannot be more than the received quantity'),
+    ).toBeInTheDocument();
+    expect(kaat).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('shows the kaat of a received order per line', async () => {
+    const received = {
+      ...order,
+      status: 'received',
+      receivedTotal: 72000,
+      items: [{ ...order.items[0], receivedQuantity: 16, receivedUnitCost: 4500, kaatQuantity: 2 }],
+    };
+    mockApi({ ...routes, 'GET /api/purchase-orders/po-1': ok({ purchaseOrder: received }) });
+    renderApp('/purchase-orders/po-1');
+
+    const lines = await screen.findByRole('table', { name: 'Order lines' });
+    expect(within(lines).getByRole('columnheader', { name: 'Kaat' })).toBeInTheDocument();
+    expect(within(lines).getByText('2 pcs')).toBeInTheDocument();
   });
 
   it('names the products that can no longer be received', async () => {
@@ -211,6 +305,43 @@ describe('PurchaseOrderDetailPage', () => {
     expect(await screen.findByRole('dialog', { name: 'Receive PO-000001' })).toBeInTheDocument();
   });
 
+  it('does not offer Receive to a manager who cannot receive, even with ?receive=1', async () => {
+    const permissions = { ...manager.permissions, receivePurchaseOrders: false };
+    mockApi({ ...routes, ...signedInAs({ ...manager, permissions }) });
+    renderApp('/purchase-orders/po-1?receive=1');
+
+    expect(await screen.findByRole('button', { name: 'Cancel order' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Receive' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('refetches the signed-in user when the server says an action is turned off', async () => {
+    const fetchMock = mockApi({
+      ...routes,
+      'POST /api/purchase-orders/po-1/cancel': apiError(
+        403,
+        'PERMISSION_DENIED',
+        'The owner has turned this off for your account.',
+      ),
+      'GET /api/auth/me': ok({
+        user: { ...manager, permissions: { ...manager.permissions, purchaseOrders: false } },
+      }),
+    });
+    const { user } = renderApp('/purchase-orders/po-1');
+
+    await user.click(await screen.findByRole('button', { name: 'Cancel order' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Cancel this order?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel order' }));
+
+    expect(
+      await screen.findByText('The owner has turned this off for your account.'),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Cancel order' })).not.toBeInTheDocument(),
+    );
+    expect(fetchMock).toHaveBeenCalledWith('/api/auth/me', expect.anything());
+  });
+
   it('cancels an order after confirmation', async () => {
     const fetchMock = mockApi({
       ...routes,
@@ -228,6 +359,179 @@ describe('PurchaseOrderDetailPage', () => {
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/purchase-orders/po-1/cancel',
       expect.objectContaining({ method: 'POST' }),
+    );
+  });
+});
+
+describe('purchase taxes', () => {
+  const taxed = {
+    ...order,
+    status: 'received',
+    taxes: [{ name: 'GST', type: 'percent', value: 2000, amount: 14400 }],
+    receivedTotal: 86400,
+  };
+
+  it('adds a tax on the order form and saves it with the draft', async () => {
+    const fetchMock = mockApi({
+      ...routes,
+      'POST /api/purchase-orders': ok({ purchaseOrder: { ...order, status: 'draft' } }, 201),
+    });
+    const { user } = renderApp('/purchase-orders/new');
+
+    await user.click(await screen.findByRole('combobox', { name: 'Supplier' }));
+    await user.click(await screen.findByRole('option', { name: 'Karachi Traders' }));
+    await user.type(screen.getByRole('combobox', { name: 'Search products' }), '8964000000017{Enter}');
+    await user.type(screen.getByLabelText('Cost of Biscuits per piece'), '90');
+    expect(screen.getByText('Total: Rs 720')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Add tax' }));
+    await user.type(screen.getByLabelText('Tax 1 name'), 'GST');
+    await user.type(screen.getByLabelText('Tax 1 value'), '20');
+
+    expect(screen.getByLabelText('Bill total')).toHaveTextContent(
+      'SubtotalRs 720GST (20%)Rs 144TotalRs 864',
+    );
+    expect(screen.getByText('Biscuits with tax: Rs 108')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+
+    await waitFor(() =>
+      expect(lastBody(fetchMock, 'POST', '/api/purchase-orders')).toMatchObject({
+        taxes: [{ name: 'GST', type: 'percent', value: 2000 }],
+      }),
+    );
+  });
+
+  it('starts the receive dialog with the order taxes', async () => {
+    const ordered = { ...taxed, status: 'ordered', receivedTotal: null, orderTotal: 86400 };
+    const fetchMock = mockApi({
+      ...routes,
+      'GET /api/purchase-orders/po-1': ok({ purchaseOrder: ordered }),
+      'POST /api/purchase-orders/po-1/receive': ok({ purchaseOrder: taxed, supplier }),
+    });
+    const { user } = renderApp('/purchase-orders/po-1');
+
+    await user.click(await screen.findByRole('button', { name: 'Receive' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Receive PO-000001' });
+    expect(within(dialog).getByLabelText('Tax 1 name')).toHaveValue('GST');
+    expect(within(dialog).getByText('With tax: Rs 54')).toBeInTheDocument();
+    const value = within(dialog).getByLabelText('Tax 1 value');
+    await user.clear(value);
+    await user.type(value, '10');
+    await user.click(within(dialog).getByRole('button', { name: 'Receive Rs 792' }));
+
+    await waitFor(() =>
+      expect(lastBody(fetchMock, 'POST', '/api/purchase-orders/po-1/receive')).toMatchObject({
+        taxes: [{ name: 'GST', type: 'percent', value: 1000 }],
+      }),
+    );
+  });
+
+  it('adds percent and fixed taxes on receiving and shows the cost with tax', async () => {
+    const fetchMock = mockApi({
+      ...routes,
+      'POST /api/purchase-orders/po-1/receive': ok({ purchaseOrder: taxed, supplier }),
+    });
+    const { user } = renderApp('/purchase-orders/po-1');
+
+    await user.click(await screen.findByRole('button', { name: 'Receive' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Receive PO-000001' });
+    expect(within(dialog).queryByLabelText('Bill total')).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Add tax' }));
+    await user.type(within(dialog).getByLabelText('Tax 1 name'), 'GST');
+    await user.type(within(dialog).getByLabelText('Tax 1 value'), '20');
+    await user.click(within(dialog).getByRole('button', { name: 'Add tax' }));
+    await user.type(within(dialog).getByLabelText('Tax 2 name'), 'Freight');
+    await user.click(within(dialog).getByRole('combobox', { name: 'Tax 2 type' }));
+    await user.click(await screen.findByRole('option', { name: 'Fixed amount' }));
+    await user.type(within(dialog).getByLabelText('Tax 2 value'), '50');
+    const quantity = within(dialog).getByLabelText('Received quantity of Biscuits');
+    await user.clear(quantity);
+    await user.type(quantity, '8');
+
+    expect(within(dialog).getByLabelText('Bill total')).toHaveTextContent(
+      'SubtotalRs 360GST (20%)Rs 72Freight (Rs 50)Rs 50TotalRs 482',
+    );
+    // (Rs 360 + Rs 122) over 8 pieces.
+    expect(within(dialog).getByText('With tax: Rs 60.25')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Remove tax 2' }));
+    expect(within(dialog).getByLabelText('Bill total')).toHaveTextContent('TotalRs 432');
+    await user.click(within(dialog).getByRole('button', { name: 'Receive Rs 432' }));
+
+    await waitFor(() =>
+      expect(lastBody(fetchMock, 'POST', '/api/purchase-orders/po-1/receive')).toMatchObject({
+        items: [{ lineId: 'line-1', quantity: 8, unitCost: 4500 }],
+        taxes: [{ name: 'GST', type: 'percent', value: 2000 }],
+      }),
+    );
+  });
+
+  it('checks the taxes before sending', async () => {
+    const fetchMock = mockApi(routes);
+    const { user } = renderApp('/purchase-orders/po-1');
+
+    await user.click(await screen.findByRole('button', { name: 'Receive' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Receive PO-000001' });
+    const receive = () => user.click(within(dialog).getByRole('button', { name: /^Receive Rs/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'Add tax' }));
+    await receive();
+    expect(await within(dialog).findByText('Enter a name for each tax.')).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText('Tax 1 name'), 'GST');
+    await receive();
+    expect(await within(dialog).findByText('Enter the GST value.')).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText('Tax 1 value'), '120');
+    await receive();
+    expect(await within(dialog).findByText('A percent tax can be at most 100%.')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Add tax' }));
+    await user.type(within(dialog).getByLabelText('Tax 2 name'), 'gst');
+    await receive();
+    expect(
+      await within(dialog).findByText('Each tax name can appear only once.'),
+    ).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      '/api/purchase-orders/po-1/receive',
+      expect.anything(),
+    );
+  });
+
+  it('receives without taxes as before', async () => {
+    const fetchMock = mockApi({
+      ...routes,
+      'POST /api/purchase-orders/po-1/receive': ok({ purchaseOrder: order, supplier }),
+    });
+    const { user } = renderApp('/purchase-orders/po-1');
+
+    await user.click(await screen.findByRole('button', { name: 'Receive' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Receive PO-000001' });
+    await user.click(within(dialog).getByRole('button', { name: 'Receive Rs 720' }));
+
+    await waitFor(() =>
+      expect(lastBody(fetchMock, 'POST', '/api/purchase-orders/po-1/receive')).toMatchObject({
+        taxes: [],
+      }),
+    );
+  });
+
+  it('shows the tax lines and the cost per unit with tax and kaat of a received order', async () => {
+    const received = {
+      ...taxed,
+      items: [
+        {
+          ...order.items[0],
+          receivedQuantity: 16,
+          receivedUnitCost: 4500,
+          kaatQuantity: 4,
+          taxAmount: 14400,
+        },
+      ],
+    };
+    mockApi({ ...routes, 'GET /api/purchase-orders/po-1': ok({ purchaseOrder: received }) });
+    renderApp('/purchase-orders/po-1');
+
+    const lines = await screen.findByRole('table', { name: 'Order lines' });
+    expect(within(lines).getByRole('columnheader', { name: 'Cost incl. tax' })).toBeInTheDocument();
+    // Rs 864 over the 12 pieces stocked.
+    expect(within(lines).getByText('Rs 72')).toBeInTheDocument();
+    expect(screen.getByLabelText('Bill total')).toHaveTextContent(
+      'SubtotalRs 720GST (20%)Rs 144TotalRs 864',
     );
   });
 });

@@ -106,4 +106,13 @@ describe('rate limiting', () => {
 
     expect(response.body.error.code).toBe('RATE_LIMITED');
   });
+
+  it('does not count successful sign-ins', async () => {
+    const limitedApp = createApp({ rateLimit: { apiMax: 1000, authMax: 2, refreshMax: 1000 } });
+    await createUserAndLogin(app);
+
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      await request(limitedApp).post('/api/auth/login').send(CREDENTIALS).expect(200);
+    }
+  });
 });

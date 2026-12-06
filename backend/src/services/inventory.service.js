@@ -1,4 +1,5 @@
 const { Types } = require('mongoose');
+const { recordAudit } = require('../lib/audit');
 const { badRequest, notFound } = require('../lib/errors');
 const { zonedDayRange } = require('../lib/dates');
 const { withIdempotency } = require('../lib/idempotency');
@@ -52,7 +53,16 @@ function assertDirection(reason, delta) {
 }
 
 /** Ledger rows, newest first. */
-async function listMovements({ page, limit, productId, location, type, dateFrom, dateTo }) {
+async function listMovements({
+  page,
+  limit,
+  productId,
+  location,
+  type,
+  dateFrom,
+  dateTo,
+  includeCost,
+}) {
   const filter = {};
   if (productId) {
     filter.product = productId;
@@ -74,7 +84,10 @@ async function listMovements({ page, limit, productId, location, type, dateFrom,
     sort: { createdAt: -1, _id: -1 },
   });
   await StockMovement.populate(items, [CREATED_BY, { path: 'product', select: 'unitType' }]);
-  return { movements: items.map(toPublicMovement), pagination };
+  return {
+    movements: items.map((movement) => toPublicMovement(movement, { includeCost })),
+    pagination,
+  };
 }
 
 /** Applies one adjustment inside the transaction and returns its movement and the new balance. */
@@ -82,7 +95,7 @@ async function recordAdjustment(
   { userId, clientRequestId, productId, location, mode, quantity, reason, unitCost, expiryDate, batchId, note },
   session,
 ) {
-  const product = await Product.findById(productId, 'name shopOnly avgCost').session(session).lean();
+  const product = await Product.findById(productId, 'name shopOnly avgCost unitType').session(session).lean();
   if (!product) {
     throw notFound('PRODUCT_NOT_FOUND', 'Product not found');
   }
@@ -125,6 +138,25 @@ async function recordAdjustment(
     ],
     { session, userId, clientRequestId },
   );
+  await recordAudit(
+    {
+      actorId: userId,
+      action: 'stock.adjust',
+      entityType: 'product',
+      entityId: productId,
+      entityLabel: product.name,
+      changes: [
+        {
+          field: `stock.${location}`,
+          from: current,
+          to: current + delta,
+          unitType: product.unitType,
+        },
+        { field: 'reason', from: null, to: reason },
+      ],
+    },
+    { session },
+  );
   return { movement: movements[0], stock: balances[0] };
 }
 
@@ -132,7 +164,7 @@ async function recordAdjustment(
  * Adds or removes stock at one location (delta), or sets it to a counted quantity (count).
  * Replaying the same `clientRequestId` returns the recorded movement and the current balance.
  */
-async function createAdjustment({ userId, clientRequestId, ...adjustment }) {
+async function createAdjustment({ userId, clientRequestId, includeCost, ...adjustment }) {
   let stock;
   const { doc, replayed } = await withIdempotency(
     StockMovement,
@@ -151,7 +183,7 @@ async function createAdjustment({ userId, clientRequestId, ...adjustment }) {
     stock = { productId: String(doc.product), location: doc.location, quantity: row?.quantity ?? 0 };
   }
   await doc.populate(CREATED_BY);
-  return { movement: toPublicMovement(doc), stock, replayed };
+  return { movement: toPublicMovement(doc, { includeCost }), stock, replayed };
 }
 
 /**
@@ -278,6 +310,17 @@ async function recordTransfer({ userId, clientRequestId, from, to, items, note }
         clientRequestId,
       },
     ],
+    { session },
+  );
+  await recordAudit(
+    {
+      actorId: userId,
+      action: 'stock.transfer',
+      entityType: 'transfer',
+      entityId: transferId,
+      entityLabel: transferNumber,
+      changes: [{ field: 'location', from, to }],
+    },
     { session },
   );
   return transfer;

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { Barcode, Ellipsis, History, PackagePlus, Pencil, Plus } from 'lucide-react';
+import { Barcode, Ellipsis, History, PackagePlus, Pencil, Plus, Shuffle } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -14,8 +14,11 @@ import { DataTable } from '@/components/data-table/DataTable';
 import { FilterSelect } from '@/components/data-table/FilterSelect';
 import { PageHeader } from '@/components/PageHeader';
 import { StatusBadge } from '@/components/StatusBadge';
+import { useAuth } from '@/features/auth/auth-context';
+import { can } from '@/features/auth/roles';
 import { useCategories } from '@/features/categories/use-categories';
 import { AdjustStockDialog } from '@/features/inventory/AdjustStockDialog';
+import { ConvertStockDialog } from '@/features/inventory/ConvertStockDialog';
 import { formatRate } from '@/features/pos/pos-format';
 import { BarcodeLabelsDialog } from '@/features/products/BarcodeLabelsDialog';
 import { ProductFormDialog } from '@/features/products/ProductFormDialog';
@@ -37,9 +40,16 @@ const LOW_STOCK_OPTIONS = [
 ];
 
 // The dialogs a row can open.
-const DIALOGS = { edit: ProductFormDialog, adjust: AdjustStockDialog, labels: BarcodeLabelsDialog };
+const DIALOGS = {
+  edit: ProductFormDialog,
+  adjust: AdjustStockDialog,
+  convert: ConvertStockDialog,
+  labels: BarcodeLabelsDialog,
+};
 
 function ProductActions({ product, onOpen }) {
+  const { user } = useAuth();
+
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
@@ -48,14 +58,24 @@ function ProductActions({ product, onOpen }) {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuItem onSelect={() => onOpen('edit')}>
-          <Pencil aria-hidden="true" />
-          Edit
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => onOpen('adjust')}>
-          <PackagePlus aria-hidden="true" />
-          Adjust stock
-        </DropdownMenuItem>
+        {can(user, 'catalog') && (
+          <DropdownMenuItem onSelect={() => onOpen('edit')}>
+            <Pencil aria-hidden="true" />
+            Edit
+          </DropdownMenuItem>
+        )}
+        {can(user, 'stock') && (
+          <DropdownMenuItem onSelect={() => onOpen('adjust')}>
+            <PackagePlus aria-hidden="true" />
+            Adjust stock
+          </DropdownMenuItem>
+        )}
+        {can(user, 'stock') && (
+          <DropdownMenuItem onSelect={() => onOpen('convert')}>
+            <Shuffle aria-hidden="true" />
+            Convert stock
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onSelect={() => onOpen('labels')}>
           <Barcode aria-hidden="true" />
           Print labels
@@ -73,6 +93,7 @@ function ProductActions({ product, onOpen }) {
 
 /** Products with prices and stock at both locations; add, edit, adjust stock and print labels. */
 export function ProductsPage() {
+  const { user } = useAuth();
   const { data: settings } = useSettings();
   const categoriesQuery = useCategories();
   const { page, filters, searchInput, setSearchInput, setPage, setFilters } =
@@ -133,13 +154,13 @@ export function ProductsPage() {
         product.shopOnly ? (
           '-'
         ) : (
-          <StockLevel level={product.stock.warehouse} unitType={product.unitType} />
+          <StockLevel level={product.stock.warehouse} product={product} />
         ),
     },
     {
       id: 'shop',
       header: 'Shop',
-      cell: (product) => <StockLevel level={product.stock.shop} unitType={product.unitType} />,
+      cell: (product) => <StockLevel level={product.stock.shop} product={product} />,
     },
     {
       id: 'status',
@@ -163,10 +184,12 @@ export function ProductsPage() {
         title="Products"
         description="Prices, sale units, barcodes and stock in the warehouse and the shop."
         actions={
-          <Button onClick={() => setDialog({ type: 'edit' })}>
-            <Plus aria-hidden="true" />
-            Add product
-          </Button>
+          can(user, 'catalog') && (
+            <Button onClick={() => setDialog({ type: 'edit' })}>
+              <Plus aria-hidden="true" />
+              Add product
+            </Button>
+          )
         }
       />
 

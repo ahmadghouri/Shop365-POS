@@ -29,8 +29,9 @@ All responses use `{ "data": ... }` on success and
 | POST | `/api/auth/reset-password` | none | `{ token, password }`, signs out all devices |
 | GET | `/api/health/live`, `/api/health/ready` | none | Liveness and readiness |
 
-Login, forgot, and reset are rate limited (`RATE_LIMIT_AUTH_MAX` per 15
-minutes per IP).
+Login, forgot, and reset are rate limited (`RATE_LIMIT_AUTH_MAX`, default 30, per
+15 minutes per IP). For login only failed attempts count. All other API calls
+share `RATE_LIMIT_API_MAX` (default 3000 per 15 minutes per IP).
 
 ## Staff accounts and roles
 
@@ -64,7 +65,7 @@ out every user whose role changed. Running it again changes nothing.
 
 A super_admin switches individual shop actions on or off per manager. Every
 switch is ON for a new manager. Viewing pages is always allowed; a switch
-only controls actions, except `reports`.
+only controls actions, except `reports`, which also hides cost prices.
 
 | Key | Allows |
 |---|---|
@@ -72,12 +73,13 @@ only controls actions, except `reports`.
 | `stock` | Stock adjustments, including expiry removal |
 | `transfers` | Stock transfers |
 | `suppliers` | Create and edit suppliers |
-| `supplierPayments` | Record and void supplier payments |
-| `purchaseOrders` | Create, edit, order and cancel purchase orders |
-| `receivePurchaseOrders` | Receive purchase orders |
+| `supplierPayments` | Record and void supplier payments, and pay now when receiving. Supplier returns need it too |
+| `purchaseOrders` | Create, edit, order and cancel purchase orders. Supplier returns need it and `supplierPayments` |
+| `receivePurchaseOrders` | Receive purchase orders (a "paid now" amount above 0 also needs `supplierPayments`) |
 | `voidsAndReturns` | Void sales and record returns |
 | `sell` | Sell at the till |
-| `reports` | All reports and profit. Without it, the sales summary shows only the manager's own sales without profit, and the other reports return 403 |
+| `customers` | Edit customers and their credit limits, and void khata payments. Adding a customer and taking a khata payment need only `sell` |
+| `reports` | All reports, profit and the shop's cost prices. Without it, the sales summary shows only the manager's own sales without profit, the other reports return 403, and responses omit cost fields (see below) |
 
 - Only switches that are OFF are stored (`User.deniedPermissions`), so a
   manager without stored data, or a key added later, counts as ON.
@@ -90,6 +92,29 @@ only controls actions, except `reports`.
   switched-off action returns 403 `PERMISSION_DENIED` ("The owner has
   turned this off for your account.").
 - A role change resets the switches to all ON.
+
+### Cost visibility
+
+The shop's own cost view follows `reports`: a super_admin always sees it, a
+manager only with `reports` on, a cashier never. Without it the backend omits
+these fields (the keys are absent, not zero) and the UI hides their columns:
+
+| Endpoint | Omitted fields |
+|---|---|
+| `GET/POST /api/products`, `GET/PATCH /api/products/:id` | `avgCost`, `lastCost` |
+| `GET /api/inventory/movements`, `POST /api/inventory/adjustments` | `unitCost` |
+| `/api/inventory/counts` (list, detail, create, lines, complete, cancel) | lines' `unitCost` and `varianceValue`; summary `shortageValue`, `excessValue`, `netValue` |
+| `GET/POST /api/inventory/conversions` | `value`, `from.unitCost`, `to.unitCost` |
+| `POST /api/sales`, `GET /api/sales/:id`, void, returns | lines' `lineCost` |
+| `GET /api/reports/sales-summary` | `grossProfit` |
+
+Sending `avgCost` to `POST /api/products` or `PATCH /api/products/:id` also
+needs `reports` (403 `PERMISSION_DENIED` otherwise).
+
+Supplier bill prices stay visible to managers with the purchase switches,
+because they type them: purchase order and receive costs, supplier statements,
+payments, and supplier return (debit note) costs, whose default is the last
+cost billed by that supplier. A stock-in adjustment still accepts a cost.
 
 ## Profile endpoints
 
@@ -149,6 +174,53 @@ the last super_admin.
 
 The web app shows the admin dashboard at `/admin` only to super_admins. That
 check is for UX; the API enforces the role on every request.
+
+## Audit log
+
+Every important change writes one append-only `AuditLog` entry: who
+(`actor`, `actorName`), what (`action`, `entityType`, `entityId`,
+`entityLabel`), the changed fields only (`changes: [{ field, from, to }]`)
+and when (`createdAt`). Passwords, hashes and tokens are never logged; a
+password change is logged without values.
+
+Logged actions (`AUDIT_ACTIONS` in `models/AuditLog.js`): `product.create`,
+`product.update`, `category.create`, `category.update`, `stock.adjust`,
+`stock.transfer`, `purchase_order.receive`, `supplier_payment.create`,
+`supplier_payment.void`, `supplier_return.create`, `sale.void`, `sale.return`, `user.create`,
+`user.update`, `user.role`, `user.password`, `user.permissions`,
+`settings.update`.
+
+Writing an entry from a service (`lib/audit.js`):
+
+```js
+const { recordAudit, diffChanges } = require('../lib/audit');
+
+// Inside runInTransaction, pass the session so the entry commits with the change.
+await recordAudit(
+  {
+    actorId: userId, // required; the actor's name is looked up and stored
+    action: 'product.update', // must be in AUDIT_ACTIONS (add new ones there first)
+    entityType: 'product', // free text, snake_case, for example 'stock_count'
+    entityId: product._id, // optional
+    entityLabel: product.name, // optional, searchable
+    changes: diffChanges(before, after, ['salePrice', 'isActive']), // optional
+  },
+  { session }, // optional outside a transaction
+);
+```
+
+`diffChanges(before, after, fields)` returns `{ field, from, to }` for the
+listed fields whose plain values differ. Money stays in paisa and
+quantities in base units; the web app formats known fields (for example
+`salePrice` as `Rs 480 → Rs 500`).
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/audit-logs` | super_admin only (403 for others). Query: `page`, `limit` (1 to 100, default 20), `dateFrom`, `dateTo` (shop-timezone days), `actorId`, `entityType`, `action`, `search` (entity label, plain text). Newest first. Returns `{ entries, pagination }` |
+
+The web app shows it at **Admin → Audit log** (`/audit-log`), with filters for
+staff, item type, action, dates and a search by item name or number. Changes
+read like `Price: Rs 480 → Rs 500`.
 
 ## Sessions
 

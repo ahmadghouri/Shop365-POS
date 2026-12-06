@@ -3,13 +3,17 @@ import { Ban, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DataTable } from '@/components/data-table/DataTable';
 import { StatusBadge } from '@/components/StatusBadge';
+import { useAuth } from '@/features/auth/auth-context';
+import { can } from '@/features/auth/roles';
 import { useSettings } from '@/features/settings/use-settings';
 import { formatDateTime, formatMoney } from '@/lib/format';
 import { RecordPaymentDialog, VoidPaymentDialog } from './PaymentDialogs';
 import { useSupplierPayments } from './use-suppliers';
 
-/** Payments made to `supplier`, with record and void. */
+/** Payments made to `supplier`, with record and void for users allowed to pay suppliers. */
 export function SupplierPayments({ supplier }) {
+  const { user } = useAuth();
+  const canPay = can(user, 'supplierPayments');
   const { data: settings } = useSettings();
   const [page, setPage] = useState(1);
   const paymentsQuery = useSupplierPayments(supplier.id, { page });
@@ -37,7 +41,9 @@ export function SupplierPayments({ supplier }) {
         payment.status === 'voided' ? `Voided: ${payment.voidReason}` : payment.note || '-',
     },
     { id: 'status', header: 'Status', cell: (payment) => <StatusBadge status={payment.status} /> },
-    {
+  ];
+  if (canPay) {
+    columns.push({
       id: 'actions',
       header: <span className="sr-only">Actions</span>,
       className: 'text-right',
@@ -53,15 +59,17 @@ export function SupplierPayments({ supplier }) {
             Void
           </Button>
         ),
-    },
-  ];
+    });
+  }
 
   return (
     <div className="grid gap-4">
-      <Button className="w-fit" onClick={() => setRecording(true)}>
-        <Plus aria-hidden="true" />
-        Record payment
-      </Button>
+      {canPay && (
+        <Button className="w-fit" onClick={() => setRecording(true)}>
+          <Plus aria-hidden="true" />
+          Record payment
+        </Button>
+      )}
       <DataTable
         caption="Payments"
         columns={columns}

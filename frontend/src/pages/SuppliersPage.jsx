@@ -15,6 +15,8 @@ import {
 import { DataTable } from '@/components/data-table/DataTable';
 import { PageHeader } from '@/components/PageHeader';
 import { StatusBadge } from '@/components/StatusBadge';
+import { useAuth } from '@/features/auth/auth-context';
+import { can } from '@/features/auth/roles';
 import { useSettings } from '@/features/settings/use-settings';
 import { SupplierFormDialog } from '@/features/suppliers/SupplierFormDialog';
 import { useSupplierList } from '@/features/suppliers/use-suppliers';
@@ -29,6 +31,8 @@ const STATUS_OPTIONS = [
 ];
 
 export function SuppliersPage() {
+  const { user } = useAuth();
+  const canEdit = can(user, 'suppliers');
   const { data: settings } = useSettings();
   const { page, filters, searchInput, setSearchInput, setPage, setFilters } =
     useListParams(FILTER_DEFAULTS);
@@ -66,7 +70,9 @@ export function SuppliersPage() {
       header: 'Status',
       cell: (supplier) => <StatusBadge status={supplier.isActive ? 'active' : 'inactive'} />,
     },
-    {
+  ];
+  if (canEdit) {
+    columns.push({
       id: 'actions',
       header: <span className="sr-only">Actions</span>,
       className: 'text-right',
@@ -81,8 +87,8 @@ export function SuppliersPage() {
           Edit
         </Button>
       ),
-    },
-  ];
+    });
+  }
 
   return (
     <div className="grid gap-6">
@@ -90,10 +96,12 @@ export function SuppliersPage() {
         title="Suppliers"
         description="People you buy stock from, and what you owe them."
         actions={
-          <Button onClick={() => setDialog({})}>
-            <Plus aria-hidden="true" />
-            New supplier
-          </Button>
+          canEdit && (
+            <Button onClick={() => setDialog({})}>
+              <Plus aria-hidden="true" />
+              New supplier
+            </Button>
+          )
         }
       />
 

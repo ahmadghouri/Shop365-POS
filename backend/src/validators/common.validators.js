@@ -1,6 +1,8 @@
 const { z } = require('zod');
 
-const objectId = (label) => z.string().regex(/^[a-f\d]{24}$/i, `Invalid ${label}`);
+// Lowercased so ids compare equal to `String(doc._id)` however the client typed them.
+const objectId = (label) =>
+  z.string().regex(/^[a-f\d]{24}$/i, `Invalid ${label}`).toLowerCase();
 
 /** `?page&limit` for page-based lists. Extend it with the list's own filters. */
 const paginationQuery = z.object({

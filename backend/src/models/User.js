@@ -14,6 +14,7 @@ const PERMISSIONS = Object.freeze([
   'receivePurchaseOrders',
   'voidsAndReturns',
   'sell',
+  'customers',
   'reports',
 ]);
 
@@ -72,4 +73,17 @@ async function checkPermission({ userId, role }, key) {
   return Boolean(user) && hasPermission(user, key);
 }
 
-module.exports = { User, USER_ROLES, MANAGEMENT_ROLES, PERMISSIONS, toPublicUser, checkPermission };
+/** Cost prices, margins and profit follow the `reports` permission; cashiers never see them. */
+function canSeeCost(auth) {
+  return checkPermission(auth, 'reports');
+}
+
+module.exports = {
+  User,
+  USER_ROLES,
+  MANAGEMENT_ROLES,
+  PERMISSIONS,
+  toPublicUser,
+  checkPermission,
+  canSeeCost,
+};

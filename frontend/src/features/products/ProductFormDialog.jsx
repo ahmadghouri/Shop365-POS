@@ -34,6 +34,7 @@ const NEW_PRODUCT = {
   warehouseThreshold: 0,
   shopThreshold: 0,
   isActive: true,
+  scaleCode: '',
 };
 
 function toDraft(product) {
@@ -48,6 +49,7 @@ function toDraft(product) {
     warehouseThreshold: product.stock.warehouse.lowStockThreshold,
     shopThreshold: product.stock.shop.lowStockThreshold,
     isActive: product.isActive,
+    scaleCode: String(product.scaleCode ?? ''),
   };
 }
 
@@ -60,6 +62,10 @@ function validate(values) {
     name: values.name.trim() ? null : 'Name is required',
     categoryId: values.categoryId ? null : 'Choose a category',
     salePrice: values.salePrice === null ? 'Enter the sale price' : null,
+    scaleCode:
+      !values.scaleCode.trim() || /^0*[1-9]\d{0,4}$/.test(values.scaleCode.trim())
+        ? null
+        : 'Enter a number from 1 to 99999',
     ...Object.fromEntries(unitErrors),
   });
 }
@@ -117,6 +123,8 @@ export function ProductFormDialog({ product, onClose }) {
   const categories = (categoriesQuery.data ?? []).filter(
     (category) => category.isActive || category.id === product?.category.id,
   );
+  // Hidden scale codes are left as they are on the server.
+  const showScaleCode = Boolean(settings?.scaleBarcode?.enabled) && form.unitType === 'weight';
 
   function set(changes) {
     // A function value updates the field's current value (the unit list takes updaters).
@@ -161,6 +169,7 @@ export function ProductFormDialog({ product, onClose }) {
         warehouse: form.shopOnly ? 0 : (form.warehouseThreshold ?? 0),
         shop: form.shopThreshold ?? 0,
       },
+      ...(showScaleCode && { scaleCode: form.scaleCode.trim() ? Number(form.scaleCode) : null }),
     };
     try {
       if (isNew) {
@@ -231,7 +240,7 @@ export function ProductFormDialog({ product, onClose }) {
         <Select
           value={form.unitType}
           disabled={!isNew}
-          onValueChange={(unitType) => set({ unitType, units: [] })}
+          onValueChange={(unitType) => set({ unitType, units: [], scaleCode: '' })}
         >
           <FormField
             label="Sold"
@@ -259,6 +268,21 @@ export function ProductFormDialog({ product, onClose }) {
             onChange={(salePrice) => set({ salePrice })}
           />
         </FormField>
+        {showScaleCode && (
+          <FormField
+            label="Scale code (optional)"
+            hint="The product number set on the label scale."
+            error={errors.scaleCode}
+          >
+            <Input
+              inputMode="numeric"
+              maxLength={5}
+              autoComplete="off"
+              value={form.scaleCode}
+              onChange={(event) => set({ scaleCode: event.target.value })}
+            />
+          </FormField>
+        )}
         {!form.shopOnly && (
           <FormField label="Low stock alert: warehouse" error={errors.warehouseThreshold}>
             <QuantityInput

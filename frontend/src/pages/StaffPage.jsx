@@ -3,14 +3,8 @@ import { UserPlus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { PageHeader } from '@/components/PageHeader';
+import { FilterSelect } from '@/components/data-table/FilterSelect';
 import { useAuth } from '@/features/auth/auth-context';
 import { ROLE_LABELS, ROLES } from '@/features/auth/roles';
 import { AddStaffDialog } from '@/features/staff/StaffDialogs';
@@ -20,35 +14,16 @@ import { useStaffList } from '@/features/staff/use-staff';
 import { useListParams } from '@/hooks/use-list-params';
 
 const PAGE_SIZE = 10;
-// Radix Select does not allow an empty item value, so "all" stands for no filter.
-const ALL = 'all';
 const ROLE_OPTIONS = [
-  { value: ALL, label: 'All roles' },
+  { value: '', label: 'All roles' },
   ...ROLES.map((role) => ({ value: role, label: ROLE_LABELS[role] })),
 ];
 const STATUS_OPTIONS = [
-  { value: ALL, label: 'All statuses' },
+  { value: '', label: 'All statuses' },
   { value: 'active', label: 'Active' },
   { value: 'inactive', label: 'Inactive' },
 ];
 const FILTER_DEFAULTS = { role: '', status: '' };
-
-function FilterSelect({ label, value, options, onChange }) {
-  return (
-    <Select value={value || ALL} onValueChange={(next) => onChange(next === ALL ? '' : next)}>
-      <SelectTrigger className="w-36" aria-label={label}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {options.map((option) => (
-          <SelectItem key={option.value} value={option.value}>
-            {option.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
-}
 
 export function StaffPage() {
   const { user } = useAuth();

@@ -7,9 +7,13 @@ import { DetailList } from '@/components/DetailList';
 import { PageHeader } from '@/components/PageHeader';
 import { QueryState } from '@/components/QueryState';
 import { StatusBadge } from '@/components/StatusBadge';
+import { useAuth } from '@/features/auth/auth-context';
+import { can } from '@/features/auth/roles';
 import { LOCATION_LABELS } from '@/features/inventory/inventory-labels';
 import { formatRate } from '@/features/pos/pos-format';
+import { costsWithTax } from '@/features/purchase-orders/purchase-taxes';
 import { ReceiveDialog } from '@/features/purchase-orders/ReceiveDialog';
+import { TaxSummary } from '@/features/purchase-orders/TaxSummary';
 import { usePurchaseOrder } from '@/features/purchase-orders/use-purchase-orders';
 import { RECEIVABLE_STATUSES, useStatusChange } from '@/features/purchase-orders/use-status-change';
 import { useSettings } from '@/features/settings/use-settings';
@@ -17,6 +21,7 @@ import { formatDate, formatDateTime, formatMoney, formatQuantity } from '@/lib/f
 import { lineTotal } from '@/lib/pricing';
 
 function PurchaseOrderDetail({ order }) {
+  const { user } = useAuth();
   const { data: settings } = useSettings();
   const money = (paisa) => formatMoney(paisa, settings?.currencyLabel);
   const timeZone = settings?.timezone;
@@ -24,10 +29,30 @@ function PurchaseOrderDetail({ order }) {
   const statusChange = useStatusChange();
   const changing = statusChange.pendingId === order.id;
   const isReceived = order.status === 'received';
-  const canReceive = RECEIVABLE_STATUSES.includes(order.status);
+  const isOpen = RECEIVABLE_STATUSES.includes(order.status);
+  const canChange = can(user, 'purchaseOrders');
+  const isEditable = canChange && order.status === 'draft';
+  const canReceive = isOpen && can(user, 'receivePurchaseOrders');
   // `?receive=1` opens the receive dialog, so direct stock-in lands here ready to receive.
   const receiving = canReceive && searchParams.get('receive') === '1';
   const setReceiving = (open) => setSearchParams(open ? { receive: '1' } : {}, { replace: true });
+  // Taxes are entered on receiving, so their amounts are on the received subtotal.
+  const total = isReceived ? order.receivedTotal : order.orderTotal;
+  const taxTotal = order.taxes.reduce((sum, tax) => sum + tax.amount, 0);
+  const unitCosts = costsWithTax(
+    order.items.map((item) =>
+      isReceived
+        ? {
+            quantity: item.receivedQuantity,
+            unitCost: item.receivedUnitCost,
+            unitType: item.unitType,
+            kaatQuantity: item.kaatQuantity,
+          }
+        : item,
+    ),
+    taxTotal,
+  );
+  const costById = new Map(order.items.map((item, index) => [item.id, unitCosts[index]]));
 
   const columns = [
     {
@@ -54,6 +79,19 @@ function PurchaseOrderDetail({ order }) {
           settings?.currencyLabel,
         ),
     },
+    ...(order.taxes.length > 0
+      ? [
+          {
+            id: 'costWithTax',
+            header: 'Cost incl. tax',
+            className: 'text-right tabular-nums',
+            cell: (item) =>
+              costById.get(item.id) === null
+                ? '-'
+                : formatRate(costById.get(item.id), item.unitType, settings?.currencyLabel),
+          },
+        ]
+      : []),
     ...(isReceived
       ? [
           {
@@ -62,6 +100,21 @@ function PurchaseOrderDetail({ order }) {
             className: 'text-right tabular-nums',
             cell: (item) => formatQuantity(item.receivedQuantity, item.unitType),
           },
+        ]
+      : []),
+    ...(isReceived && order.items.some((item) => item.kaatQuantity > 0)
+      ? [
+          {
+            id: 'kaat',
+            header: 'Kaat',
+            className: 'text-right tabular-nums',
+            cell: (item) =>
+              item.kaatQuantity ? formatQuantity(item.kaatQuantity, item.unitType) : '-',
+          },
+        ]
+      : []),
+    ...(isReceived
+      ? [
           {
             id: 'expiry',
             header: 'Expiry',
@@ -93,7 +146,7 @@ function PurchaseOrderDetail({ order }) {
         }
         actions={
           <>
-            {order.status === 'draft' && (
+            {isEditable && (
               <Button variant="outline" asChild>
                 <Link to={`/purchase-orders/${order.id}/edit`}>
                   <Pencil aria-hidden="true" />
@@ -101,7 +154,7 @@ function PurchaseOrderDetail({ order }) {
                 </Link>
               </Button>
             )}
-            {order.status === 'draft' && (
+            {isEditable && (
               <Button
                 variant="outline"
                 disabled={changing}
@@ -111,7 +164,7 @@ function PurchaseOrderDetail({ order }) {
                 Mark as ordered
               </Button>
             )}
-            {canReceive && (
+            {isOpen && canChange && (
               <Button
                 variant="outline"
                 disabled={changing}
@@ -165,6 +218,14 @@ function PurchaseOrderDetail({ order }) {
       )}
 
       <DataTable caption="Order lines" columns={columns} rows={order.items} />
+      {order.taxes.length > 0 && (
+        <TaxSummary
+          subtotal={total - taxTotal}
+          taxes={order.taxes}
+          total={total}
+          currencyLabel={settings?.currencyLabel}
+        />
+      )}
 
       {receiving && <ReceiveDialog order={order} onClose={() => setReceiving(false)} />}
       <ConfirmDialog {...statusChange.dialogProps} />

@@ -14,8 +14,14 @@ const {
   createPaymentBody,
   voidPaymentBody,
 } = require('../validators/supplier.validators');
+const returnController = require('../controllers/supplier-return.controller');
+const {
+  listReturnsQuery,
+  returnIdParams,
+  createReturnBody,
+} = require('../validators/supplier-return.validators');
 
-/** Suppliers, their statements and payments. Manager and super_admin only. */
+/** Suppliers, their statements, payments and returns. Manager and super_admin only. */
 function createSupplierRouter() {
   const router = Router();
 
@@ -56,6 +62,24 @@ function createSupplierRouter() {
     requirePermission('supplierPayments'),
     validate({ params: paymentIdParams, body: voidPaymentBody }),
     controller.voidPayment,
+  );
+  router.get(
+    '/:supplierId/returns',
+    validate({ params: supplierIdParams, query: listReturnsQuery }),
+    returnController.listReturns,
+  );
+  router.get(
+    '/:supplierId/returns/:returnId',
+    validate({ params: returnIdParams }),
+    returnController.getReturn,
+  );
+  router.post(
+    '/:supplierId/returns',
+    // A return lowers what we owe, like a payment.
+    requirePermission('purchaseOrders'),
+    requirePermission('supplierPayments'),
+    validate({ params: supplierIdParams, body: createReturnBody }),
+    returnController.createReturn,
   );
 
   return router;

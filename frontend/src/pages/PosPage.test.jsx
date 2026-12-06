@@ -6,6 +6,7 @@ import {
   daal,
   lastBody,
   ok,
+  settings,
   signedInAs,
   superAdmin,
 } from '@/test/pos-fixtures';
@@ -25,7 +26,20 @@ const surf = {
   stock: { warehouse: { quantity: 0, lowStockThreshold: 0 }, shop: { quantity: 50, lowStockThreshold: 0 } },
 };
 
-const routes = { ...signedInAs(testUser), ...catalogRoute([daal, surf]) };
+const routes = {
+  ...signedInAs(testUser),
+  ...catalogRoute([daal, surf]),
+};
+
+// Scale label: prefix 27, Daal's scale code 01234, 1235 g, check digit 4.
+const SCALE_LABEL = '2701234012354';
+const scaleRoutes = {
+  ...routes,
+  'GET /api/settings': ok({
+    settings: { ...settings, scaleBarcode: { ...settings.scaleBarcode, enabled: true } },
+  }),
+  ...catalogRoute([{ ...daal, scaleCode: 1234 }, surf]),
+};
 
 const saleCreated = ok(
   {
@@ -38,6 +52,8 @@ const saleCreated = ok(
       discount: 0,
       roundOff: 0,
       total: 145000,
+      paymentMethod: 'cash',
+      paymentReference: null,
       cashReceived: 145000,
       change: 0,
       status: 'completed',
@@ -158,11 +174,170 @@ describe('PosPage', () => {
     expect(within(screen.getByRole('list', { name: 'Cart' })).getAllByRole('listitem')).toHaveLength(3);
   });
 
+  it('checks a price with F6 without adding anything to the cart', async () => {
+    mockApi(routes);
+    const { user } = renderApp('/pos');
+    await screen.findByRole('combobox', { name: 'Search products' });
+
+    await user.keyboard('{F6}');
+    const dialog = await screen.findByRole('dialog', { name: 'Price check' });
+    const search = within(dialog).getByRole('combobox', { name: 'Search products' });
+    await user.type(search, '8961000000028{Enter}');
+
+    const price = within(dialog).getByRole('region', { name: 'Price' });
+    expect(price).toHaveTextContent('Excel Surf');
+    expect(price).toHaveTextContent('50 pcs in shop');
+    expect(within(price).getByText('Promo').closest('li')).toHaveClass('font-semibold');
+
+    await user.type(search, 'nothing-here{Enter}');
+    expect(within(dialog).getByText('No product found for “nothing-here”.')).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Price check' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Cart (0)' })).toBeInTheDocument();
+  });
+
+  it('prices a typed weight in the price check', async () => {
+    mockApi(routes);
+    const { user } = renderApp('/pos');
+    await screen.findByRole('combobox', { name: 'Search products' });
+
+    await user.keyboard('{F6}');
+    const dialog = await screen.findByRole('dialog', { name: 'Price check' });
+    await user.type(within(dialog).getByRole('combobox', { name: 'Search products' }), 'daal');
+    await user.click(await within(dialog).findByRole('option', { name: /Daal Mash/ }));
+
+    const price = within(dialog).getByRole('region', { name: 'Price' });
+    expect(within(price).getByLabelText('Custom quantity price')).toHaveTextContent('-');
+    await user.type(within(price).getByLabelText('Custom quantity'), '1.7');
+    expect(within(price).getByLabelText('Custom quantity price')).toHaveTextContent('Rs 850');
+  });
+
+  it('sells the weight printed on a scale label at the rate', async () => {
+    const fetchMock = mockApi({ ...scaleRoutes, 'POST /api/sales': saleCreated });
+    const { user } = renderApp('/pos');
+    const search = await screen.findByRole('combobox', { name: 'Search products' });
+
+    await user.type(search, `${SCALE_LABEL}{Enter}`);
+
+    const cart = screen.getByRole('list', { name: 'Cart' });
+    expect(within(cart).getAllByRole('listitem')).toHaveLength(1);
+    expect(cart).toHaveTextContent('Daal Mash');
+    expect(cart).toHaveTextContent('1.235 kg');
+    expect(cart).toHaveTextContent('Rs 617.50');
+    const checkout = screen.getByRole('form', { name: 'Checkout' });
+
+    await user.type(search, '2709999005000{Enter}');
+    expect(await screen.findByText('No product has scale code 09999')).toBeInTheDocument();
+
+    await user.click(within(checkout).getByRole('button', { name: 'Exact' }));
+    await user.click(within(checkout).getByRole('button', { name: /Complete sale/ }));
+    expect(await screen.findByRole('dialog', { name: 'Sale complete' })).toBeInTheDocument();
+    expect(lastBody(fetchMock, 'POST', '/api/sales').items).toEqual([
+      { productId: daal.id, quantity: 1235 },
+    ]);
+  });
+
+  it('shows the weight and price of a scale label in the price check', async () => {
+    mockApi(scaleRoutes);
+    const { user } = renderApp('/pos');
+    await screen.findByRole('combobox', { name: 'Search products' });
+
+    await user.keyboard('{F6}');
+    const dialog = await screen.findByRole('dialog', { name: 'Price check' });
+    const search = within(dialog).getByRole('combobox', { name: 'Search products' });
+    await user.type(search, `${SCALE_LABEL}{Enter}`);
+
+    const price = within(dialog).getByRole('region', { name: 'Price' });
+    expect(price).toHaveTextContent('Daal Mash');
+    expect(within(price).getByLabelText('Custom quantity')).toHaveValue('1.235');
+    expect(within(price).getByLabelText('Custom quantity price')).toHaveTextContent('Rs 617.50');
+
+    await user.type(search, '2709999005000{Enter}');
+    expect(within(dialog).getByText('No product has scale code 09999')).toBeInTheDocument();
+  });
+
   it('opens the till for a super admin, with a way back to the app', async () => {
     mockApi({ ...routes, ...signedInAs(superAdmin) });
     renderApp('/pos');
 
     expect(await screen.findByRole('combobox', { name: 'Search products' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to app' })).toHaveAttribute('href', '/');
+  });
+});
+
+describe('PosPage other payment methods', () => {
+  const paidByJazzCash = ok(
+    {
+      sale: {
+        ...saleCreated.body.data.sale,
+        paymentMethod: 'jazzcash',
+        paymentReference: 'TX-91',
+        cashReceived: 0,
+      },
+      stock: saleCreated.body.data.stock,
+    },
+    201,
+  );
+
+  it('sells by JazzCash from the Other menu with a reference and prints it on the receipt', async () => {
+    const fetchMock = mockApi({ ...routes, 'POST /api/sales': paidByJazzCash });
+    const { user } = renderApp('/pos');
+
+    await fillCart(user);
+    const checkout = screen.getByRole('form', { name: 'Checkout' });
+    await user.click(within(checkout).getByRole('button', { name: 'Other' }));
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+      'JazzCash',
+      'Easypaisa',
+      'Bank transfer',
+      'Card',
+    ]);
+    await user.click(screen.getByRole('menuitem', { name: 'JazzCash' }));
+
+    expect(within(checkout).getByText('Paid by JazzCash').nextSibling).toHaveTextContent('Rs 1,450');
+    expect(within(checkout).queryByLabelText('Cash received (F4)')).not.toBeInTheDocument();
+    expect(within(checkout).queryByRole('button', { name: 'Exact' })).not.toBeInTheDocument();
+    expect(within(checkout).queryByText('Change')).not.toBeInTheDocument();
+    await user.type(within(checkout).getByLabelText(/Reference/), ' TX-91 ');
+    await user.keyboard('{F9}');
+
+    const receipt = await screen.findByRole('dialog', { name: 'Sale complete' });
+    expect(within(receipt).getByText('Paid by').nextSibling).toHaveTextContent(
+      'JazzCash (Ref TX-91)',
+    );
+    expect(within(receipt).queryByText('Change')).not.toBeInTheDocument();
+    expect(lastBody(fetchMock, 'POST', '/api/sales')).toEqual({
+      clientRequestId: expect.any(String),
+      items: expect.any(Array),
+      discount: 0,
+      paymentMethod: 'jazzcash',
+      paymentReference: 'TX-91',
+      expectedTotal: 145000,
+    });
+  });
+
+  it('opens the menu with Alt+O and switches back to cash with the Cash button and F4', async () => {
+    const fetchMock = mockApi({ ...routes, 'POST /api/sales': saleCreated });
+    const { user } = renderApp('/pos');
+
+    await fillCart(user);
+    const checkout = screen.getByRole('form', { name: 'Checkout' });
+    await user.keyboard('{Alt>}o{/Alt}');
+    await user.click(await screen.findByRole('menuitem', { name: 'Card' }));
+    expect(within(checkout).getByText('Paid by Card')).toBeInTheDocument();
+    await user.click(within(checkout).getByRole('button', { name: 'Cash' }));
+    expect(within(checkout).getByLabelText('Cash received (F4)')).toBeInTheDocument();
+
+    await user.click(within(checkout).getByRole('button', { name: 'Other' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Bank transfer' }));
+    await user.keyboard('{F4}');
+    expect(within(checkout).getByLabelText('Cash received (F4)')).toHaveFocus();
+    await user.keyboard('2000');
+    await user.keyboard('{F9}');
+
+    expect(await screen.findByRole('dialog', { name: 'Sale complete' })).toBeInTheDocument();
+    expect(lastBody(fetchMock, 'POST', '/api/sales')).not.toHaveProperty('paymentMethod');
+    expect(lastBody(fetchMock, 'POST', '/api/sales')).toMatchObject({ cashReceived: 200000 });
   });
 });

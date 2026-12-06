@@ -5,6 +5,7 @@ const { CASE_INSENSITIVE } = require('./Category');
 /** weight: grams, priced per kg. volume: ml, priced per L. piece: pieces, priced per piece. */
 const UNIT_TYPES = Object.freeze(['weight', 'volume', 'piece']);
 const MAX_UNITS = 20;
+const MAX_SCALE_CODE = 99_999;
 
 /** A sale or receiving size of the product, such as "500 g", a promo barcode or "Box of 8". */
 const unitSchema = new Schema({
@@ -14,6 +15,14 @@ const unitSchema = new Schema({
   // null: the price follows the product's sale price.
   priceOverride: { type: Number, min: 0, default: null },
 });
+
+const conversionSchema = new Schema(
+  {
+    toProduct: { type: Schema.Types.ObjectId, ref: 'Product', required: true },
+    quantity: { type: Number, required: true, min: 1 },
+  },
+  { _id: false },
+);
 
 const productSchema = new Schema(
   {
@@ -35,8 +44,12 @@ const productSchema = new Schema(
     // Copy of the unit barcodes: a unique index on `units.barcode` would treat
     // every unit without a barcode as the same null key across products.
     barcodes: { type: [String] },
+    // The product number a label scale prints (weight products only).
+    scaleCode: { type: Number, min: 1, max: MAX_SCALE_CODE, default: null },
     avgCost: { type: Number, min: 0, default: 0 },
     lastCost: { type: Number, min: 0, default: 0 },
+    // Saved conversion recipe: `quantity` base units of `toProduct` per price unit of this one.
+    conversion: { type: conversionSchema, default: null },
     isActive: { type: Boolean, default: true },
   },
   // Names sort, and SKUs and barcodes stay unique, regardless of letter case.
@@ -55,6 +68,10 @@ productSchema.index(
     collation: CASE_INSENSITIVE,
   },
 );
+productSchema.index(
+  { scaleCode: 1 },
+  { unique: true, partialFilterExpression: { scaleCode: { $type: 'number' } } },
+);
 productSchema.index({ name: 1, _id: 1 }, { collation: CASE_INSENSITIVE });
 
 productSchema.pre('validate', function syncBarcodes() {
@@ -62,7 +79,7 @@ productSchema.pre('validate', function syncBarcodes() {
 });
 
 /** Manager view. Populate `category` with its name; `stock` comes from stock.service. */
-function toPublicProduct(product, { stock }) {
+function toPublicProduct(product, { stock, includeCost = false }) {
   return {
     id: String(product._id),
     name: product.name,
@@ -79,8 +96,11 @@ function toPublicProduct(product, { stock }) {
       priceOverride: unit.priceOverride ?? null,
       price: unitPrice(unit, product),
     })),
-    avgCost: product.avgCost,
-    lastCost: product.lastCost,
+    scaleCode: product.scaleCode ?? null,
+    ...(includeCost ? { avgCost: product.avgCost, lastCost: product.lastCost } : {}),
+    conversion: product.conversion
+      ? { toProductId: String(product.conversion.toProduct), quantity: product.conversion.quantity }
+      : null,
     isActive: product.isActive,
     stock,
     createdAt: product.createdAt,
@@ -105,6 +125,7 @@ function toCatalogProduct(product, { shopQuantity, hasExpiredStock }) {
       barcode: unit.barcode ?? null,
       price: unitPrice(unit, product),
     })),
+    scaleCode: product.scaleCode ?? null,
     shopQuantity,
     hasExpiredStock,
   };
@@ -112,4 +133,11 @@ function toCatalogProduct(product, { shopQuantity, hasExpiredStock }) {
 
 const Product = model('Product', productSchema);
 
-module.exports = { Product, UNIT_TYPES, MAX_UNITS, toPublicProduct, toCatalogProduct };
+module.exports = {
+  Product,
+  UNIT_TYPES,
+  MAX_UNITS,
+  MAX_SCALE_CODE,
+  toPublicProduct,
+  toCatalogProduct,
+};

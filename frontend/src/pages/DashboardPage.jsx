@@ -16,25 +16,34 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { useAuth } from '@/features/auth/auth-context';
-import { MANAGEMENT_ROLES } from '@/features/auth/roles';
+import { can, MANAGEMENT_ROLES } from '@/features/auth/roles';
 import { SessionList } from '@/features/auth/SessionList';
 import { useSessions } from '@/features/auth/use-sessions';
 import { useBatches } from '@/features/inventory/use-inventory';
+import { useProducts } from '@/features/products/use-products';
+import { SalesOverview } from '@/features/reports/SalesOverview';
 import { SummaryCards } from '@/features/reports/SummaryCards';
 import { todayIn } from '@/features/reports/use-date-range-params';
-import { useSalesSummary, useStockValue } from '@/features/reports/use-reports';
+import { useSalesSummary } from '@/features/reports/use-reports';
+import { PAYMENT_METHOD_LABELS } from '@/features/sales/payment-methods';
 import { useSettings } from '@/features/settings/use-settings';
+import { formatMoney } from '@/lib/format';
 
 /** Stock a manager should act on: low stock per location and expired batches. */
 function StockAlerts() {
-  const stockValue = useStockValue();
+  // Counts come from the lists, so the card does not need the reports permission.
+  const lowInShop = useProducts({ limit: 1, lowStock: 'shop' });
+  const lowInWarehouse = useProducts({ limit: 1, lowStock: 'warehouse' });
   const expired = useBatches({ status: 'expired', limit: 1 });
-  const lowStock = stockValue.data?.lowStock;
   const alerts = [
-    { label: 'Low in the shop', count: lowStock?.shop, to: '/products?lowStock=shop' },
+    {
+      label: 'Low in the shop',
+      count: lowInShop.data?.pagination.total,
+      to: '/products?lowStock=shop',
+    },
     {
       label: 'Low in the warehouse',
-      count: lowStock?.warehouse,
+      count: lowInWarehouse.data?.pagination.total,
       to: '/products?lowStock=warehouse',
     },
     { label: 'Expired batches', count: expired.data?.pagination.total, to: '/inventory/expiry' },
@@ -71,6 +80,38 @@ function StockAlerts() {
   );
 }
 
+/** Today's takings per payment method, net of refunds; the cash one is what the drawer should hold. */
+function PaymentsToday({ rows, currencyLabel }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle role="heading" aria-level={2}>
+          Payments today
+        </CardTitle>
+        <CardDescription>Taken by each method less refunds given back that way. Khata is left out.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        {rows ? (
+          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            {rows.map((row) => (
+              <div key={row.method} className="grid gap-1 rounded-md border p-3">
+                <dt className="text-sm text-muted-foreground">
+                  {row.method === 'cash' ? 'Cash in drawer today' : PAYMENT_METHOD_LABELS[row.method]}
+                </dt>
+                <dd className="text-xl font-semibold tabular-nums">
+                  {formatMoney(row.net, currencyLabel)}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        ) : (
+          <Skeleton className="h-16 w-full" />
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 export function DashboardPage() {
   const { user, logoutAll } = useAuth();
   const { data: settings } = useSettings();
@@ -79,7 +120,6 @@ export function DashboardPage() {
   const summary = useSalesSummary({ dateFrom: today, dateTo: today }, { enabled: Boolean(settings) });
   const { sessions, status, error, reload, revoke } = useSessions();
   const [signingOutAll, setSigningOutAll] = useState(false);
-  const isManagement = MANAGEMENT_ROLES.includes(user.role);
 
   async function handleLogoutAll() {
     setSigningOutAll(true);
@@ -94,21 +134,33 @@ export function DashboardPage() {
     <div className="grid gap-6">
       <PageHeader
         title={`Welcome, ${user.name}`}
-        description={isManagement ? 'Sales at the shop today.' : 'Your sales today.'}
+        description={can(user, 'reports') ? 'Sales at the shop today.' : 'Your sales today.'}
         actions={
-          <Button asChild>
-            <Link to="/pos">
-              <ShoppingCart aria-hidden="true" />
-              Open the till
-            </Link>
-          </Button>
+          can(user, 'sell') && (
+            <Button asChild>
+              <Link to="/pos">
+                <ShoppingCart aria-hidden="true" />
+                Open the till
+              </Link>
+            </Button>
+          )
         }
       />
 
       {summary.isError && <FormAlert message={summary.error.message} />}
       <SummaryCards summary={summary.data?.summary} currencyLabel={settings?.currencyLabel} />
+      {!summary.isError && (
+        <PaymentsToday
+          rows={summary.data?.byPaymentMethod}
+          currencyLabel={settings?.currencyLabel}
+        />
+      )}
 
-      {isManagement && <StockAlerts />}
+      {MANAGEMENT_ROLES.includes(user.role) && <StockAlerts />}
+
+      {settings && can(user, 'reports') && (
+        <SalesOverview today={today} currencyLabel={settings.currencyLabel} />
+      )}
 
       <Card>
         {/* On a phone the button moves under the description instead of squeezing it. */}

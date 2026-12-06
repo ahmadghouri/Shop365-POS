@@ -29,6 +29,21 @@ const maxCashierDiscountPercent = z
   .min(0, 'Discount limit cannot be negative')
   .max(100, 'Discount limit cannot be more than 100');
 
+// Prefix 20 is left to the in-store barcodes the app generates.
+const scaleBarcode = z
+  .object({
+    enabled: z.boolean({ error: 'Scale barcodes on or off must be true or false' }),
+    prefix: z
+      .string({ error: 'Scale prefix must be text' })
+      .regex(/^2[1-9]$/, 'Scale prefix must be 2 digits from 21 to 29'),
+    codeDigits: z
+      .int('Product code digits must be a whole number')
+      .min(4, 'Product code digits must be 4, 5 or 6')
+      .max(6, 'Product code digits must be 4, 5 or 6'),
+    valueType: z.enum(['weight'], { error: 'Scale labels can only hold a weight' }).default('weight'),
+  })
+  .strict();
+
 const updateSettingsBody = z
   .object({
     shopName: text('Shop name', 80).min(1, 'Shop name is required').optional(),
@@ -38,6 +53,7 @@ const updateSettingsBody = z
     timezone: timezone.optional(),
     receiptFooter: text('Receipt footer', 200).optional(),
     maxCashierDiscountPercent: maxCashierDiscountPercent.optional(),
+    scaleBarcode: scaleBarcode.optional(),
   })
   .strict()
   .refine((value) => Object.keys(value).length > 0, {

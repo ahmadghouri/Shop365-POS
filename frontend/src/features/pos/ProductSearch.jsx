@@ -8,6 +8,7 @@ import {
   CommandList,
 } from '@/components/ui/command';
 import { formatQuantity } from '@/lib/format';
+import { formatScaleCode, parseScaleBarcode } from '@/lib/scale-barcode';
 import { formatRate } from './pos-format';
 
 const MAX_RESULTS = 50;
@@ -44,12 +45,16 @@ function findByBarcode(products, barcode) {
 /**
  * Search over the cached catalog. Enter on an exact unit barcode adds that unit at once,
  * so a USB scanner (types the code, then Enter) works without touching the mouse.
+ * With `scaleBarcode` settings, a scale label calls `onScaleScan(product, grams)`, and an unknown
+ * scale code calls `onNotFound(code, message)`.
  */
 export function ProductSearch({
   products,
   currencyLabel,
   inputRef,
+  scaleBarcode,
   onScan,
+  onScaleScan,
   onPick,
   onNotFound,
   placeholder = 'Scan a barcode or search by name or SKU (F2)',
@@ -68,10 +73,20 @@ export function ProductSearch({
       return;
     }
     const match = findByBarcode(products, code);
+    const scale = match ? null : parseScaleBarcode(code, scaleBarcode);
     if (match) {
       event.preventDefault();
       setTerm('');
       onScan(match.product, match.unit);
+    } else if (scale) {
+      event.preventDefault();
+      setTerm('');
+      const product = products.find((item) => item.scaleCode === scale.scaleCode);
+      if (product) {
+        onScaleScan(product, scale.quantity);
+      } else {
+        onNotFound(code, `No product has scale code ${formatScaleCode(scale.scaleCode, scaleBarcode)}`);
+      }
     } else if (results.length === 0) {
       event.preventDefault();
       setTerm('');
@@ -92,7 +107,7 @@ export function ProductSearch({
         onValueChange={setTerm}
         onKeyDown={handleKeyDown}
         placeholder={placeholder}
-        className="h-11 text-base"
+        className="h-11 text-base text-ellipsis"
         autoFocus
       />
       {term.trim() && (

@@ -1,0 +1,1119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Grocery POS User Manual</title>
+<link rel="stylesheet" href="print.css">
+</head>
+<body>
+
+<!-- Source of the PDF manual. Build: node docs/manual/build-pdf.mjs
+     Keep the content of <main> flat (headings are direct children) so the contents page works.
+     A screenshot slot is a figure element with data-shot set to the image name (no .png) and the caption inside. -->
+
+<section class="cover">
+  <div class="kicker">User manual</div>
+  <h1>Grocery POS</h1>
+  <div class="subtitle">How to run your shop with the point of sale system: selling, buying, stock, customer khata, cash and reports.</div>
+  <div class="roles">
+    <div><strong>Owner</strong><span>Super admin. Staff, permissions, settings, audit log, reports and backups.</span></div>
+    <div><strong>Manager</strong><span>Products, suppliers, purchase orders, stock, customers, voids and returns, reports.</span></div>
+    <div><strong>Cashier</strong><span>Till, scanning, discounts, khata sales and receipts.</span></div>
+  </div>
+  <svg class="art" viewBox="0 0 600 150" width="100%" aria-hidden="true">
+    <g fill="none" stroke="#fff" stroke-opacity="0.35" stroke-width="2">
+      <rect x="10" y="40" width="130" height="70" rx="12"/>
+      <rect x="235" y="40" width="130" height="70" rx="12"/>
+      <rect x="460" y="40" width="130" height="70" rx="12"/>
+      <path d="M140 75 H225 M218 68 L226 75 L218 82 M365 75 H450 M443 68 L451 75 L443 82"/>
+    </g>
+    <g fill="#fff" font-family="Segoe UI, Arial" font-size="15" text-anchor="middle" fill-opacity="0.9">
+      <text x="75" y="81">Buy</text><text x="300" y="81">Stock</text><text x="525" y="81">Sell</text>
+    </g>
+  </svg>
+  <div class="foot"><span>For the shop owner, managers and cashiers</span><span>Edition: December 2026</span></div>
+</section>
+
+<section class="toc toc-page">
+  <h2>Contents</h2>
+  <ol id="toc-list"></ol>
+</section>
+
+<main>
+
+<!-- ===================================================================== -->
+<h2 class="chapter" id="about"><span class="num">1</span>About this manual</h2>
+
+<p>This manual explains how to use the Grocery POS (point of sale) system in your shop. It is written for three kinds of readers: the <strong>owner</strong>, the <strong>managers</strong> and the <strong>cashiers</strong>. You do not need to read all of it. Read chapter 2 and 3 first, then the part for your job.</p>
+
+<table>
+  <tr><th style="width:28%">If you are</th><th>Read</th></tr>
+  <tr><td>A cashier</td><td>Chapters 2, 3 and Part A (the till). Keep the quick reference card (chapter 18) near the till.</td></tr>
+  <tr><td>A manager</td><td>Chapters 2, 3, Part A (so you can help at the till) and Part B.</td></tr>
+  <tr><td>The owner</td><td>Everything. Part C is only for you.</td></tr>
+</table>
+
+<h3>How to read this manual</h3>
+<ul>
+  <li>Words in <span class="ui">bold</span> are written exactly as they appear on the screen: buttons, menu items, boxes and tabs.</li>
+  <li>A path such as <span class="ui">Products</span> &gt; row menu &gt; <span class="ui">Edit</span> means: open <span class="ui">Products</span> in the menu, press the three-dot menu on the product's row, then press <span class="ui">Edit</span>.</li>
+  <li>Keys on the keyboard look like this: <kbd>F9</kbd>, <kbd>Esc</kbd>, <kbd>Enter</kbd>.</li>
+  <li>Numbered steps must be done in order.</li>
+  <li>Green <strong>Do</strong> and red <strong>Don't</strong> boxes give the rules for each task. Please follow them. They protect your stock, your cash and your data.</li>
+  <li>Amounts are shown in Rs. Your shop can use another currency label (see Settings).</li>
+</ul>
+
+<div class="note"><strong>About the pictures</strong>The screenshots were taken with sample data for a made-up shop called "Madina Super Store". Names, prices and stock in your shop will be different. The buttons and screens are the same.</div>
+
+<!-- ===================================================================== -->
+<h2 class="chapter" id="system"><span class="num">2</span>How the system fits together</h2>
+
+<p>Everything in the system is linked. A product you add is bought on a purchase order, received into the warehouse, moved to the shop, sold at the till and counted in the reports. Each step uses the result of the step before it. If you understand this chain, you understand the whole system.</p>
+
+<h3>The big picture</h3>
+
+<div class="lanes">
+  <div class="lane"><div class="name">1. Set up<small>Manager</small></div>
+    <div class="chain"><span class="chip">Category</span><span class="arrow">&rarr;</span><span class="chip key">Product</span><span class="arrow">&rarr;</span><span class="chip">Units (250 g, 1 kg, Box of 8)</span><span class="arrow">&rarr;</span><span class="chip">Barcodes</span><span class="arrow">&rarr;</span><span class="chip">Labels</span></div></div>
+  <div class="lane"><div class="name">2. Buy<small>Manager</small></div>
+    <div class="chain"><span class="chip">Supplier</span><span class="arrow">&rarr;</span><span class="chip key">Purchase order</span><span class="arrow">&rarr;</span><span class="chip">+ Taxes from the bill</span><span class="arrow">&rarr;</span><span class="chip">Mark as ordered</span><span class="arrow">&rarr;</span><span class="chip key">Receive (with kaat)</span></div></div>
+  <div class="lane"><div class="name">3. Store and move<small>Manager</small></div>
+    <div class="chain"><span class="chip key">Warehouse stock</span><span class="arrow">&rarr;</span><span class="chip">Transfer</span><span class="arrow">&rarr;</span><span class="chip key">Shop stock</span><span class="chip">Adjust</span><span class="chip">Count</span><span class="chip">Convert</span><span class="chip">Expiry</span></div></div>
+  <div class="lane"><div class="name">4. Sell<small>Cashier</small></div>
+    <div class="chain"><span class="chip">Scan or search</span><span class="arrow">&rarr;</span><span class="chip key">Sale at the till</span><span class="arrow">&rarr;</span><span class="chip">Receipt</span><span class="arrow">&rarr;</span><span class="chip key">Sales page</span></div></div>
+  <div class="lane"><div class="name">5. Money owed<small>Manager, cashier</small></div>
+    <div class="chain"><span class="chip">Supplier balance</span><span class="arrow">&larr;</span><span class="chip">payments, returns</span><span class="chip">Customer khata</span><span class="arrow">&larr;</span><span class="chip">khata payments</span></div></div>
+  <div class="lane"><div class="name">6. Control<small>Owner, manager</small></div>
+    <div class="chain"><span class="chip key">Reports</span><span class="chip">Reorder</span><span class="chip">Stock movements</span><span class="chip">Audit log</span><span class="chip">Backups</span></div></div>
+</div>
+
+<h3>The stock journey</h3>
+<p>The shop has exactly two stock places: the <strong>warehouse</strong> (the store room or godown) and the <strong>shop</strong> (the shelves). The till sells only from the shop stock.</p>
+
+<div class="diagram">
+<svg viewBox="0 0 720 300" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#0f766e"/></marker>
+    <marker id="ahg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#8a94a6"/></marker>
+  </defs>
+  <g font-size="14" font-weight="600" text-anchor="middle">
+    <rect x="10" y="110" width="130" height="62" rx="10" fill="#f5f7fa" stroke="#9aa5b5"/>
+    <text x="75" y="137">Supplier</text><text x="75" y="155" font-size="10.5" font-weight="400" fill="#5b6475">sends goods, bills you</text>
+    <rect x="205" y="110" width="130" height="62" rx="10" fill="#e6f4f2" stroke="#0f766e" stroke-width="1.6"/>
+    <text x="270" y="137">Warehouse</text><text x="270" y="155" font-size="10.5" font-weight="400" fill="#5b6475">store room stock</text>
+    <rect x="400" y="110" width="130" height="62" rx="10" fill="#e6f4f2" stroke="#0f766e" stroke-width="1.6"/>
+    <text x="465" y="137">Shop</text><text x="465" y="155" font-size="10.5" font-weight="400" fill="#5b6475">shelf stock, sold here</text>
+    <rect x="590" y="110" width="120" height="62" rx="10" fill="#f5f7fa" stroke="#9aa5b5"/>
+    <text x="650" y="137">Customer</text><text x="650" y="155" font-size="10.5" font-weight="400" fill="#5b6475">pays, or khata</text>
+  </g>
+  <g stroke="#0f766e" stroke-width="2" fill="none" marker-end="url(#ah)">
+    <path d="M140 141 H200"/>
+    <path d="M335 141 H395"/>
+    <path d="M530 141 H585"/>
+    <path d="M75 108 C75 40, 465 40, 465 105"/>
+  </g>
+  <g font-size="11.5" text-anchor="middle" fill="#0f766e" font-weight="600">
+    <text x="170" y="132">Receive</text>
+    <text x="365" y="132">Transfer</text>
+    <text x="558" y="132">Sale</text>
+    <text x="270" y="50">Shop-only items (meat, chicken) are received straight into the shop</text>
+  </g>
+  <g stroke="#8a94a6" stroke-width="1.6" fill="none" stroke-dasharray="5 4" marker-end="url(#ahg)">
+    <path d="M270 174 C270 245, 75 245, 75 177"/>
+    <path d="M650 174 C650 245, 465 245, 465 177"/>
+  </g>
+  <g font-size="11" text-anchor="middle" fill="#5b6475">
+    <text x="172" y="258">Supplier return (debit note)</text>
+    <text x="558" y="258">Sale return (back to the shelf)</text>
+    <text x="170" y="190">less kaat</text>
+  </g>
+  <g font-size="11" fill="#5b6475">
+    <text x="10" y="290">Also: Adjust stock (opening stock, wastage, damage, expired), Stock counts, Conversions (bag into loose) and Expiry removal.</text>
+  </g>
+</svg>
+</div>
+
+<h3>The money journey</h3>
+<table>
+  <tr><th style="width:22%">Account</th><th style="width:26%">Goes up when</th><th style="width:26%">Goes down when</th><th>Where to see it</th></tr>
+  <tr><td><strong>Supplier balance</strong> (what you owe a supplier)</td><td>You receive a purchase order (the full bill with taxes, including kaat).</td><td>You record a supplier payment, pay at receive (<span class="ui">Paid now</span>), or return goods (debit note).</td><td><span class="ui">Suppliers</span> &gt; the supplier &gt; <span class="ui">Statement</span>. All suppliers: <span class="ui">Reports</span> &gt; <span class="ui">Supplier payables</span>.</td></tr>
+  <tr><td><strong>Customer khata</strong> (what a customer owes you)</td><td>The cashier puts part of a bill <span class="ui">On khata</span>.</td><td>The customer pays (<span class="ui">Record payment</span>), or a khata sale is voided or returned.</td><td><span class="ui">Customers</span> &gt; the customer &gt; <span class="ui">Statement</span>.</td></tr>
+</table>
+
+<div class="example"><strong>Example: one bag of rice from start to finish</strong>
+The manager orders 50 kg of Basmati Chawal from Al-Rehman Traders at Rs 330 per kg with 18% GST. When it arrives, 2 kg is lost to a torn sack (kaat). The manager receives 50 kg with 2 kg kaat. The warehouse gets 48 kg, the supplier is owed for the full 50 kg plus GST, and the real cost per kg goes up. The manager transfers 20 kg to the shop. The cashier sells a "5 kg bag" at the till. Shop stock drops by 5 kg, the sale shows on the Sales page, and the profit shows in Reports using the real (tax and kaat included) cost.</div>
+
+<h3>Who can do what</h3>
+<p>There are three roles. Each person has their own account. Never share a login: the system records who did every sale and every change.</p>
+
+<table>
+  <tr><th style="width:46%">Action</th><th>Owner (super admin)</th><th>Manager</th><th>Cashier</th></tr>
+  <tr><td>Sell at the till</td><td class="yes">Yes</td><td class="yes">Yes *</td><td class="yes">Yes</td></tr>
+  <tr><td>Give a discount</td><td class="yes">Any amount</td><td class="yes">Any amount</td><td class="part">Up to the limit</td></tr>
+  <tr><td>See sales</td><td class="yes">All</td><td class="yes">All</td><td class="part">Own only</td></tr>
+  <tr><td>Add customers, take khata payments</td><td class="yes">Yes</td><td class="yes">Yes</td><td class="yes">Yes</td></tr>
+  <tr><td>Set a customer credit limit, void a khata payment</td><td class="yes">Yes</td><td class="yes">Yes *</td><td class="no">No</td></tr>
+  <tr><td>Void a sale, take a return</td><td class="yes">Yes</td><td class="yes">Yes *</td><td class="no">No</td></tr>
+  <tr><td>Products, categories, barcodes, labels</td><td class="yes">Yes</td><td class="yes">Yes *</td><td class="no">No</td></tr>
+  <tr><td>Stock: adjust, transfer, count, convert, expiry</td><td class="yes">Yes</td><td class="yes">Yes *</td><td class="no">No</td></tr>
+  <tr><td>Suppliers, purchase orders, receiving, payments, returns</td><td class="yes">Yes</td><td class="yes">Yes *</td><td class="no">No</td></tr>
+  <tr><td>Reports, reorder, profit, cost prices, margins and stock value</td><td class="yes">Yes</td><td class="yes">Yes *</td><td class="part">Own sales today (Dashboard)</td></tr>
+  <tr><td>Staff accounts, manager permissions</td><td class="yes">Yes</td><td class="no">No</td><td class="no">No</td></tr>
+  <tr><td>Settings (shop details, discount limit, scale)</td><td class="yes">Yes</td><td class="no">No</td><td class="no">No</td></tr>
+  <tr><td>Audit log</td><td class="yes">Yes</td><td class="no">No</td><td class="no">No</td></tr>
+</table>
+<p class="muted">* The owner can switch these off for each manager. See "Manager permissions" in chapter 14. A manager whose <span class="ui">Reports</span> switch is off does not see the shop's cost prices, margins, profit or stock value anywhere. Supplier bill prices (purchase orders, receiving, supplier statements, debit notes) stay visible.</p>
+
+<h3>The golden rules</h3>
+<p>The system enforces these rules. It will refuse an action that breaks them, and show a message.</p>
+<ol>
+  <li><strong>Stock never goes below zero.</strong> You cannot sell, transfer, return or remove more than the system has at that place. Fix the stock first (receive, transfer or adjust).</li>
+  <li><strong>The till sells only from the shop stock.</strong> Stock in the warehouse must be transferred to the shop before it can be sold.</li>
+  <li><strong>Prices come from the system.</strong> If a price changes while a cart is open, the sale is stopped and the cashier sees the new total.</li>
+  <li><strong>A cashier's discount is limited</strong> by the owner's setting. Managers and the owner can give more.</li>
+  <li><strong>A customer cannot owe more than their credit limit.</strong> A limit of 0 means no khata at all.</li>
+  <li><strong>Nothing is deleted.</strong> Staff, products, categories, suppliers and customers are deactivated, not deleted. Sales are voided, not deleted. This keeps the history and the reports correct.</li>
+  <li><strong>Every important change is recorded</strong> in the audit log with the name of the person who made it.</li>
+</ol>
+
+<h3>Units, weights and money</h3>
+<ul>
+  <li>Each product is sold <span class="ui">By weight (kg)</span>, <span class="ui">By volume (L)</span> or <span class="ui">By piece</span>. This is chosen when the product is added and can never be changed.</li>
+  <li>The <strong>sale price</strong> is per kg, per L or per piece. A <strong>unit</strong> is a size or pack you sell, such as 250 g, 1 kg or Box of 8. All units of a product share one stock.</li>
+  <li>The bill total is rounded to the nearest rupee. The difference is shown as <span class="ui">Round off</span>.</li>
+  <li>There is no sales tax on bills. Purchase taxes (such as GST) are only on supplier bills. You type them on each purchase order, and they raise your cost.</li>
+</ul>
+
+<!-- ===================================================================== -->
+<h2 class="chapter" id="getting-started"><span class="num">3</span>Getting started (everyone)</h2>
+
+<h3>Sign in</h3>
+<ol class="steps">
+  <li>Open the POS in the browser on the shop PC.</li>
+  <li>Type your <span class="ui">Email</span> and <span class="ui">Password</span>.</li>
+  <li>Press <span class="ui">Sign in</span>.</li>
+</ol>
+<figure data-shot="login" class="medium">The sign-in page.</figure>
+<p>Accounts are made by the owner. There is no "sign up" button. If you forget your password, ask the owner (see Troubleshooting).</p>
+
+<h3>The menu</h3>
+<p>The menu is on the left side of the screen. On a small screen, press the menu button at the top left to open it. You only see the pages your role can use.</p>
+<table>
+  <tr><th style="width:45%">Menu item</th><th>Who sees it</th></tr>
+  <tr><td><span class="ui">Dashboard</span></td><td>Everyone</td></tr>
+  <tr><td><span class="ui">Point of sale</span> (the till)</td><td>Everyone who is allowed to sell</td></tr>
+  <tr><td><span class="ui">Sales</span></td><td>Everyone (a cashier sees only their own)</td></tr>
+  <tr><td><span class="ui">Customers</span></td><td>Everyone who is allowed to sell</td></tr>
+  <tr><td><span class="ui">Reports</span></td><td>Manager and owner (if reports are switched on)</td></tr>
+  <tr><td>Catalog: <span class="ui">Products</span>, <span class="ui">Categories</span></td><td>Manager and owner</td></tr>
+  <tr><td>Inventory: <span class="ui">Transfers</span>, <span class="ui">Stock movements</span>, <span class="ui">Expiry</span>, <span class="ui">Stock counts</span>, <span class="ui">Conversions</span></td><td>Manager and owner</td></tr>
+  <tr><td>Purchasing: <span class="ui">Purchase orders</span>, <span class="ui">Suppliers</span>, <span class="ui">Reorder</span></td><td>Manager and owner (<span class="ui">Reorder</span> needs reports switched on)</td></tr>
+  <tr><td>Admin: <span class="ui">Staff</span>, <span class="ui">Settings</span>, <span class="ui">Audit log</span></td><td>Owner only</td></tr>
+  <tr><td><span class="ui">My profile</span></td><td>Everyone</td></tr>
+</table>
+
+<h3>The Dashboard</h3>
+<p>The Dashboard is the first page after you sign in.</p>
+<ul>
+  <li>The top shows today's sales. A cashier sees only their own sales.</li>
+  <li><span class="ui">Payments today</span> shows what came in by each payment method (Cash, JazzCash, Easypaisa, Bank transfer, Card), less refunds given back that way. Khata is left out. <span class="ui">Cash in drawer today</span> is the cash that should be in the drawer from today's sales, after cash refunds.</li>
+  <li><span class="ui">Open the till</span> takes you to the <span class="ui">Point of sale</span> page.</li>
+  <li>Managers and the owner also see <span class="ui">Needs attention</span>: <span class="ui">Low in the shop</span>, <span class="ui">Low in the warehouse</span> and <span class="ui">Expired batches</span>. Click a line to open the list.</li>
+  <li>Managers and the owner with reports switched on also see <span class="ui">This month at a glance</span>: this month's sales, last month, the change against last month, profit this month, and four charts (<span class="ui">Daily sales</span>, <span class="ui">Monthly sales</span>, <span class="ui">Top products</span>, <span class="ui">Sales by category</span>). <span class="ui">All reports</span> opens the Reports page. See chapter 13.</li>
+  <li><span class="ui">Active sessions</span> lists the devices where you are signed in. <span class="ui">Sign out everywhere</span> signs you out on all of them, including this one.</li>
+</ul>
+<figure data-shot="dashboard">The Dashboard of the owner: today's sales, "Needs attention" and the start of "This month at a glance".</figure>
+<figure data-shot="dashboard-cashier">A cashier's Dashboard shows only their own sales today.</figure>
+<figure data-shot="payments-today">Payments today on the Dashboard: what came in by each method, and Cash in drawer today.</figure>
+
+<h3>My profile</h3>
+<p>On <span class="ui">My profile</span> you can add a <span class="ui">Profile picture</span>, change your name (<span class="ui">Save name</span>), change your email (<span class="ui">Change email</span>, needs your current password) and change your password (<span class="ui">Change password</span>, which signs you out on your other devices). Under <span class="ui">Appearance</span> you can choose <span class="ui">Light</span>, <span class="ui">Dark</span> or <span class="ui">System</span>. The sun or moon button at the top of the screen also switches between light and dark. The choice is saved in this browser only.</p>
+
+<h3>Keyboard shortcuts</h3>
+<p>Press the <span class="ui">Keyboard shortcuts</span> button (the keyboard icon) at the top of the screen, in the app header or in the till bar, or press <kbd>?</kbd> when you are not typing in a box. A window lists every shortcut you can use. It shows only the keys for pages and actions your role and permissions allow.</p>
+<p>On every page except the till, <kbd>Alt</kbd> with a number opens a page from the menu. These keys do nothing while you are typing in a box.</p>
+<table>
+  <tr><th style="width:18%">Key</th><th>Opens</th><th style="width:18%">Key</th><th>Opens</th></tr>
+  <tr><td><kbd>Alt+1</kbd></td><td><span class="ui">Dashboard</span></td><td><kbd>Alt+5</kbd></td><td><span class="ui">Reports</span></td></tr>
+  <tr><td><kbd>Alt+2</kbd></td><td><span class="ui">Point of sale</span></td><td><kbd>Alt+6</kbd></td><td><span class="ui">Products</span></td></tr>
+  <tr><td><kbd>Alt+3</kbd></td><td><span class="ui">Sales</span></td><td><kbd>Alt+7</kbd></td><td><span class="ui">Purchase orders</span></td></tr>
+  <tr><td><kbd>Alt+4</kbd></td><td><span class="ui">Customers</span></td><td><kbd>Alt+8</kbd></td><td><span class="ui">Transfers</span></td></tr>
+</table>
+<p>You only get the pages you can see in the menu. The till has its own keys: see "Till keyboard shortcuts" in chapter 4.</p>
+
+<h3>Sign out</h3>
+<ol class="steps">
+  <li>Press <span class="ui">Sign out</span> at the top right.</li>
+  <li>Press <span class="ui">Sign out</span> again to confirm.</li>
+</ol>
+<div class="rules">
+  <div class="do"><h5>Do</h5><ul><li>Sign out whenever you leave the till or the PC.</li><li>Use your own account every time.</li><li>Change your password if you think someone saw it.</li></ul></div>
+  <div class="dont"><h5>Don't</h5><ul><li>Don't share your password or let someone sell under your name.</li><li>Don't write your password on the till.</li><li>Don't leave the till signed in at night.</li></ul></div>
+</div>
+
+<!-- ===================================================================== -->
+<h2 class="part" id="part-a">Part A. Cashier</h2>
+<p class="part-intro">Everything a cashier does at the till: scanning and weighing, discounts, khata sales, completing and printing, reprinting receipts and finding old sales. Managers and the owner use the same till.</p>
+
+<h2 class="chapter" id="till"><span class="num">4</span>Open the till</h2>
+
+<h3>Open the till</h3>
+<ol class="steps">
+  <li>Sign in with your own account.</li>
+  <li>Press <span class="ui">Point of sale</span> in the menu (or <span class="ui">Open the till</span> on the Dashboard).</li>
+  <li>Scan one item to check the scanner works. You can start selling straight away.</li>
+</ol>
+<div class="rules">
+  <div class="do"><h5>Do</h5><ul><li>Sell only under your own name. Every sale records who made it.</li></ul></div>
+  <div class="dont"><h5>Don't</h5><ul><li>Don't sell on a till where another person is signed in. Sign them out and sign in yourself.</li></ul></div>
+</div>
+
+<h3>The till screen</h3>
+<p>The till fills the whole screen. The top bar shows the shop name, <span class="ui">Cashier:</span> with your name, <span class="ui">Sales</span>, the <span class="ui">Keyboard shortcuts</span> button (keyboard icon), the light or dark button and <span class="ui">Sign out</span>. Managers also see <span class="ui">Back to app</span>, which returns to the menu.</p>
+<ul>
+  <li><strong>Left:</strong> the search box (scan or type here) and the <strong>cart</strong> with each line, its count and its price.</li>
+  <li><strong>Right:</strong> <span class="ui">Customer</span>, <span class="ui">Subtotal</span>, <span class="ui">Discount</span>, <span class="ui">Total</span>, <span class="ui">Cash received (F4)</span>, the note buttons, <span class="ui">Other</span> (other payment methods), <span class="ui">Change</span> and the two complete buttons.</li>
+</ul>
+<figure data-shot="till-cart">The till with a cart: 1.25 kg of chicken (custom weight), and a scanned 1 kg Daal Mash, Box of 8 biscuits, two ghee pouches and 5 kg atta, with a Rs 20 discount and Rs 5,000 cash received.</figure>
+
+<h3>Till keyboard shortcuts</h3>
+<p>Press the keyboard button in the till bar, or <kbd>?</kbd>, to see this list on the screen.</p>
+<table>
+  <tr><th style="width:18%">Key</th><th>What it does</th></tr>
+  <tr><td><kbd>F2</kbd></td><td>Go to the search box (ready to scan)</td></tr>
+  <tr><td><kbd>F4</kbd></td><td>Go to the <span class="ui">Cash received</span> box</td></tr>
+  <tr><td><kbd>F6</kbd></td><td>Open <span class="ui">Price check</span></td></tr>
+  <tr><td><kbd>F8</kbd></td><td><span class="ui">Complete &amp; print</span> (complete the sale and print the receipt)</td></tr>
+  <tr><td><kbd>F9</kbd></td><td><span class="ui">Complete sale</span> (no printing)</td></tr>
+  <tr><td><kbd>Esc</kbd></td><td>Clear the cart (asks first)</td></tr>
+  <tr><td><kbd>Alt+C</kbd></td><td>Choose the customer</td></tr>
+  <tr><td><kbd>Alt+I</kbd></td><td>Go to the <span class="ui">Discount</span> box</td></tr>
+  <tr><td><kbd>Alt+K</kbd></td><td>Go to the <span class="ui">On khata</span> box (after choosing a customer)</td></tr>
+  <tr><td><kbd>Alt+X</kbd></td><td><span class="ui">Exact</span> cash</td></tr>
+  <tr><td><kbd>Alt+O</kbd></td><td>Open <span class="ui">Other</span> (JazzCash, Easypaisa, Bank transfer, Card)</td></tr>
+  <tr><td><kbd>Alt+S</kbd></td><td>Open <span class="ui">Sales</span></td></tr>
+  <tr><td><kbd>Alt+B</kbd></td><td>Back to the dashboard (managers and the owner)</td></tr>
+</table>
+<p>These keys work even while the cursor is in the search box, but not while another window is open on the screen. Close it first. When the <span class="ui">Sale complete</span> window is open, <kbd>Alt+P</kbd> prints the receipt and <kbd>Alt+N</kbd> starts a new sale.</p>
+<figure data-shot="keyboard-shortcuts" class="medium">The Keyboard shortcuts window on the till. It lists only the keys this cashier can use.</figure>
+
+<!-- ===================================================================== -->
+<h2 class="chapter" id="selling"><span class="num">5</span>Make a sale</h2>
+
+<h3>Scan a barcode</h3>
+<ol class="steps">
+  <li>Make sure the cursor is in the search box at the top. Press <kbd>F2</kbd> if you are not sure.</li>
+  <li>Scan the item. It goes straight into the cart.</li>
+  <li>Scan the same item again to add one more.</li>
+</ol>
+<p>Each pack or size can have its own barcode. A pack barcode adds that pack at its own price. For example, scanning the "Box of 8" barcode of a biscuit adds the box at the box price, and a promo pack barcode adds the promo pack at the promo price.</p>
+
+<h3>Search by name or SKU</h3>
+<ol class="steps">
+  <li>Type part of the name (or the SKU, the shop's short code) in the search box.</li>
+  <li>The list shows each match with its stock <span class="ui">in shop</span> and its price.</li>
+  <li>Click the product.</li>
+</ol>
+<p>A red warning sign next to a name means that product has <strong>expired stock</strong> in the shop. Check the date on the item you are selling and tell the manager.</p>
+
+<h3>Choose a size or type a custom weight</h3>
+<p>When a product has sizes (units), or is sold by weight or volume, a window opens when you pick it:</p>
+<ul>
+  <li>Click a unit button (for example <span class="ui">250 g</span>, <span class="ui">1 kg</span>, <span class="ui">Box of 8</span>). It shows its price.</li>
+  <li>Or type an amount in <span class="ui">Custom quantity</span> (for example 1.25 for 1.25 kg of chicken). <span class="ui">Price</span> shows what it costs. Press <span class="ui">Add to cart</span>.</li>
+</ul>
+<figure data-shot="pos-units" class="medium">Picking Chicken: choose a unit, or type a custom weight. The price is worked out from the rate per kg.</figure>
+<p>A product sold by the piece without units goes straight into the cart.</p>
+
+<h3>Weighed items with scale labels</h3>
+<p>If your shop uses a label scale (for meat, daal or loose items), weigh the item on the scale and scan the label it prints. The product is added with that exact weight, priced from the rate per kg. You do not type anything.</p>
+<p>If the screen says "No product has scale code ...", the product number on the scale does not match any product. Tell the manager.</p>
+
+<h3>Change or remove a line</h3>
+<ul>
+  <li>Use <span class="ui">-</span> and <span class="ui">+</span>, or type the count, to change how many.</li>
+  <li>Press the bin button on the line to remove it.</li>
+  <li><span class="ui">Clear (Esc)</span> removes everything after you confirm with <span class="ui">Clear cart</span>.</li>
+</ul>
+<p>A sale can have at most 200 lines. If the till says so, complete this sale and start a new one.</p>
+
+<h3>Price check (F6)</h3>
+<p>Use it when a customer asks "how much is this?". Nothing is added to the cart.</p>
+<ol class="steps">
+  <li>Press <span class="ui">Price check (F6)</span>.</li>
+  <li>Scan the item or type its name.</li>
+  <li>The window shows the rate, the price of each unit (the scanned pack is highlighted) and the stock <span class="ui">in shop</span>.</li>
+  <li>To price a loose amount, type it in <span class="ui">Custom quantity</span>. A scale label fills in the weight for you.</li>
+  <li>Press <kbd>Esc</kbd> or click outside the window to close it.</li>
+</ol>
+<figure data-shot="price-check" class="medium">Price check after scanning the 500 g Daal Mash barcode. The scanned unit is highlighted.</figure>
+
+<h3>Give a discount</h3>
+<ol class="steps">
+  <li>Type the amount in <span class="ui">Discount</span>. It is an amount in rupees, not a percent.</li>
+  <li>The <span class="ui">Total</span> updates.</li>
+</ol>
+<p>A cashier can give only up to the limit the owner sets (a percent of the bill). If you go over it, the screen tells you the most you can give and says "Ask a manager for more". If the limit is 0, cashiers cannot give any discount. A manager or the owner can give any discount up to the subtotal.</p>
+<div class="rules">
+  <div class="do"><h5>Do</h5><ul><li>Give a discount only when the shop's policy allows it.</li><li>Call the manager for a bigger discount. The manager can sign in at the till and complete the sale.</li></ul></div>
+  <div class="dont"><h5>Don't</h5><ul><li>Don't lower a price by changing the quantity or choosing a cheaper unit. That breaks the stock and the reports.</li><li>Don't use someone else's login to give a bigger discount.</li></ul></div>
+</div>
+
+<h3>Take cash and complete the sale</h3>
+<ol class="steps">
+  <li>Press <kbd>F4</kbd> and type the cash the customer gives in <span class="ui">Cash received (F4)</span>. Or press <span class="ui">Exact</span> or a note button (Rs 500, Rs 1,000, Rs 5,000).</li>
+  <li>Check <span class="ui">Change</span>. If it says <span class="ui">Short by</span>, the customer has not given enough.</li>
+  <li>Press <span class="ui">Complete sale (F9)</span>, or <span class="ui">Complete &amp; print (F8)</span> to also print the receipt.</li>
+</ol>
+<p>If you leave <span class="ui">Cash received</span> empty, the till takes it as the exact amount.</p>
+<p>The <span class="ui">Sale complete</span> window shows the receipt. Give the customer their change and receipt. Press <span class="ui">Print receipt</span> if you need a paper copy, then <span class="ui">New sale</span>.</p>
+<figure data-shot="sale-complete" class="medium">The Sale complete window with the receipt, Print receipt and New sale.</figure>
+
+<h3>Take JazzCash, Easypaisa, a bank transfer or a card</h3>
+<p>Cash is the default for every bill. If the customer pays another way:</p>
+<ol class="steps">
+  <li>Press <span class="ui">Other</span> next to the note buttons (or <kbd>Alt+O</kbd>).</li>
+  <li>Choose <span class="ui">JazzCash</span>, <span class="ui">Easypaisa</span>, <span class="ui">Bank transfer</span> or <span class="ui">Card</span>.</li>
+  <li>The <span class="ui">Cash received</span> box, the note buttons and <span class="ui">Change</span> are replaced by "Paid by JazzCash: Rs ...". Make sure the customer has paid exactly that amount.</li>
+  <li>If you like, type the transaction ID in <span class="ui">Reference</span>.</li>
+  <li>Press <span class="ui">Complete sale (F9)</span> or <span class="ui">Complete &amp; print (F8)</span>.</li>
+</ol>
+<figure data-shot="pos-other-menu" class="small">The Other menu on the till: JazzCash, Easypaisa, Bank transfer and Card.</figure>
+<figure data-shot="pos-paid-by" class="small">The till in "Paid by JazzCash" mode, with a transaction ID in Reference.</figure>
+<ul>
+  <li>A bill is paid one way only. To go back to cash, press <span class="ui">Cash</span> (or <kbd>F4</kbd>, or <kbd>Alt+X</kbd> for exact cash). The next sale starts on cash again.</li>
+  <li>A khata customer can put part of the bill on khata and pay the rest by the chosen method.</li>
+  <li>The receipt shows "Paid by: JazzCash (Ref ...)" instead of cash and change.</li>
+</ul>
+<div class="rules">
+  <div class="do"><h5>Do</h5><ul><li>Check on the customer's phone, or your own account, that the money really arrived before you complete the sale.</li><li>Type the transaction ID in Reference, so the payment can be matched later.</li></ul></div>
+  <div class="dont"><h5>Don't</h5><ul><li>Don't take part in cash and part by JazzCash on one bill. A bill is paid one way only.</li></ul></div>
+</div>
+
+<h3>The receipt</h3>
+<p>The receipt prints on 80 mm receipt paper. It shows the shop name, address and phone, the invoice number (for example INV-000008), the date, the cashier, every item with its size, the subtotal, discount, round off, total, cash and change (or "Paid by: JazzCash (Ref ...)" for a non-cash bill), and the footer text from Settings. A khata sale also shows the amount <span class="ui">On khata</span> and the customer's new <span class="ui">Khata balance</span>. The receipt ends with a barcode of the invoice number, so the sale can be found again by scanning it.</p>
+<figure data-shot="receipt-print" class="receipt">A printed receipt (80 mm). The barcode at the bottom opens this sale on the Sales page.</figure>
+
+<div class="rules">
+  <div class="do"><h5>Do</h5><ul><li>Check the screen total before you take the money.</li><li>Count the change on the counter in front of the customer.</li><li>Use <kbd>F8</kbd> when the customer wants a receipt.</li></ul></div>
+  <div class="dont"><h5>Don't</h5><ul><li>Don't press complete twice "to be sure". A sale is never charged twice, but wait for the window.</li><li>Don't sell an item that does not scan by typing a different product. Call the manager.</li></ul></div>
+</div>
+
+<h3>When the till refuses the sale</h3>
+<p>The cart is always kept, so you can fix the problem and press complete again. A sale is never charged twice.</p>
+<table>
+  <tr><th style="width:30%">Message</th><th style="width:33%">What it means</th><th>What to do</th></tr>
+  <tr><td>"Not enough stock in the shop for the highlighted items"</td><td>The shop (in the system) has less than you are selling. The line shows "Only ... in stock".</td><td>Lower the quantity or remove the line. Tell the manager, who may need to transfer stock from the warehouse.</td></tr>
+  <tr><td>"Prices changed (the new total is ...)"</td><td>A manager changed a price after the till loaded.</td><td>The cart now shows the new prices. Tell the customer the new total and complete again.</td></tr>
+  <tr><td>"Some items are no longer for sale"</td><td>A product was switched off.</td><td>Remove the highlighted lines.</td></tr>
+  <tr><td>"Could not reach the server"</td><td>The network or the server is down.</td><td>Wait a moment and complete again. Call the manager if it continues.</td></tr>
+  <tr><td>"The discount cannot be more than the subtotal" or "Ask a manager for more"</td><td>The discount is too big.</td><td>Lower the discount, or call a manager.</td></tr>
+  <tr><td>"No product found for ..."</td><td>The scanned barcode is not on any product.</td><td>Search the product by name. Tell the manager to add the barcode.</td></tr>
+</table>
+
+<!-- ===================================================================== -->
+<h2 class="chapter" id="khata-till"><span class="num">6</span>Khata (customer credit) at the till</h2>
+
+<p>A <strong>khata</strong> is a customer's running credit account with the shop. A khata customer can pay part or all of a bill later. Each customer has a <strong>credit limit</strong>: the most they may owe. The manager sets it. A limit of 0 means no credit.</p>
+
+<h3>Sell on khata</h3>
+<ol class="steps">
+  <li>Add the items to the cart as usual.</li>
+  <li>In <span class="ui">Customer</span>, click <span class="ui">Walk-in customer</span> and search by name or phone.</li>
+  <li>Pick the customer. If they are new, press <span class="ui">Add new customer</span> (a new customer starts with no credit, so the manager must set a limit before they can buy on khata).</li>
+  <li>Type the amount to put on their account in <span class="ui">On khata</span>. The hint shows what they already owe and their credit limit.</li>
+  <li><span class="ui">Cash due</span> shows what they pay now. Take that cash and complete the sale, or press <span class="ui">Other</span> to take the rest by JazzCash, Easypaisa, bank transfer or card.</li>
+</ol>
+<figure data-shot="pos-khata" class="small">Checkout for a khata customer: Rs 3,000 on khata, the rest paid in cash.</figure>
+<p>The receipt shows the amount <span class="ui">On khata</span> and their new <span class="ui">Khata balance</span>.</p>
+
+<table>
+  <tr><th style="width:38%">Message</th><th>What to do</th></tr>
+  <tr><td>Over the credit limit</td><td>The customer would owe more than their limit. Put less on khata and take more cash, or ask the manager to raise the limit.</td></tr>
+  <tr><td>"No credit limit set for this customer"</td><td>The limit is 0. The manager must set a limit first.</td></tr>
+  <tr><td>Inactive customer</td><td>The manager switched this customer off. They cannot buy on khata.</td></tr>
+</table>
+
+<h3>Take a khata payment</h3>
+<ol class="steps">
+  <li>Open <span class="ui">Customers</span> and click the customer.</li>
+  <li>Open the <span class="ui">Payments</span> tab and press <span class="ui">Record payment</span>.</li>
+  <li>Type the <span class="ui">Amount</span> (and a note if you like) and press <span class="ui">Record payment</span>.</li>
+</ol>
+<p>A customer cannot pay more than they owe. Only a manager can void a khata payment.</p>
+
+<div class="rules">
+  <div class="do"><h5>Do</h5><ul><li>Always pick the right customer. Check the phone number.</li><li>Give the customer the receipt that shows their new khata balance.</li><li>Record every khata payment the moment you take the cash.</li></ul></div>
+  <div class="dont"><h5>Don't</h5><ul><li>Don't write khata in a paper register as well. The system is the record.</li><li>Don't put a sale on another person's khata, even a family member, without the manager's OK.</li></ul></div>
+</div>
+
+<!-- ===================================================================== -->
+<h2 class="chapter" id="receipts"><span class="num">7</span>Receipts and past sales</h2>
+
+<h3>Reprint a receipt</h3>
+<ol class="steps">
+  <li>Open <span class="ui">Sales</span> (in the menu, or the <span class="ui">Sales</span> button on the till).</li>
+  <li>Pick the day with the <span class="ui">From</span> and <span class="ui">To</span> dates. Today is shown by default.</li>
+  <li>Click the sale's row.</li>
+  <li>Press <span class="ui">Print receipt</span>.</li>
+</ol>
+
+<h3>Find a sale by scanning its receipt</h3>
+<ol class="steps">
+  <li>Open <span class="ui">Sales</span>.</li>
+  <li>Click in the box "Scan a receipt or type its invoice number".</li>
+  <li>Scan the receipt barcode, or type the number (for example <code>12</code> or <code>INV-000012</code>) and press <kbd>Enter</kbd>.</li>
+</ol>
+<p>The sale opens with what was bought, when, by which cashier and how it was paid. This searches all dates. A cashier can open only their own sales. The <span class="ui">Sales</span> list has a <span class="ui">Payment</span> column, and a payment filter to show one payment method only.</p>
+<figure data-shot="sales">The Sales page. Scan a receipt barcode in the box at the top to open that sale.</figure>
+
+<!-- ===================================================================== -->
+<h2 class="part" id="part-b">Part B. Manager</h2>
+<p class="part-intro">Running the shop: the catalog of products, buying from suppliers, keeping the stock right in the warehouse and the shop, customers and khata, voids and returns, and reading the reports. The owner can do all of this too.</p>
+
+<p>The owner may have switched off some actions for your account. If a button is missing, or the screen says "The owner has turned this off for your account", ask the owner.</p>
+
+<h2 class="chapter" id="catalog"><span class="num">8</span>Products and categories</h2>
+
+<h3>Categories</h3>
+<p>Categories group your products (for example Daal &amp; Chawal, Atta &amp; Flour, Ghee &amp; Oil). They are used in the product list, stock counts and the profit reports.</p>
+<ol class="steps">
+  <li>Open <span class="ui">Categories</span> and press <span class="ui">Add category</span>.</li>
+  <li>Type the <span class="ui">Name</span> and press <span class="ui">Add category</span>.</li>
+</ol>
+<p>The row menu has <span class="ui">Rename</span> and <span class="ui">Deactivate</span>. Products in a deactivated category stay in the system, but the till hides them until you press <span class="ui">Activate</span>.</p>
+<figure data-shot="categories">The Categories page.</figure>
+
+<h3>The product list</h3>
+<p>Open <span class="ui">Products</span>. The list shows each product's category, price and stock in the <span class="ui">Warehouse</span> and the <span class="ui">Shop</span>. Stock is shown in the largest pack too, for example "10 × Box of 8 + 3 pcs (83 pcs)". A <span class="ui">Low stock</span> badge means the stock is at or below its alert level. Use the filters to see one category, inactive products, or <span class="ui">Low in warehouse</span> / <span class="ui">Low in shop</span>.</p>
+<figure data-shot="products">The Products page with stock in the warehouse and the shop.</figure>
+
+<h3>Add a product</h3>
+<ol class="steps">
+  <li>Press <span class="ui">Add product</span>.</li>
+  <li>Fill in:
+    <ul>
+      <li><span class="ui">Name</span>, as the customer knows it (it prints on the receipt).</li>
+      <li><span class="ui">SKU (optional)</span>: your own short code, for example DM-01.</li>
+      <li><span class="ui">Category</span>.</li>
+      <li><span class="ui">Sold</span>: <span class="ui">By weight (kg)</span>, <span class="ui">By volume (L)</span> or <span class="ui">By piece</span>. <strong>This cannot be changed later.</strong></li>
+      <li><span class="ui">Sale price</span> per kg, per L or per piece.</li>
+      <li><span class="ui">Scale code (optional)</span>: only for weighed items sold from scale labels. Use the same number as the product number on the scale.</li>
+      <li><span class="ui">Low stock alert: warehouse</span> and <span class="ui">Low stock alert: shop</span>: when stock falls to this level, the product shows as low.</li>
+      <li><span class="ui">Shop only</span>: tick it for fresh items such as meat and chicken. They are never kept in the warehouse.</li>
+      <li><span class="ui">Active (shown at the till)</span>.</li>
+    </ul>
+  </li>
+  <li>Add units (see below).</li>
+  <li>Press <span class="ui">Add product</span>.</li>
+</ol>
+
+<h3>Units: sizes, packs and their barcodes</h3>
+<p>A unit is a size or pack you sell, such as <span class="ui">250 g</span>, <span class="ui">1 kg</span> or <span class="ui">Box of 8</span>. All units take from the product's one stock: selling a Box of 8 takes 8 packets from stock.</p>
+<ul>
+  <li>Press a ready-made size button (for example <span class="ui">250 g</span>, <span class="ui">500 g</span>, <span class="ui">1 kg</span>), or <span class="ui">Add unit</span>.</li>
+  <li><span class="ui">Label</span>: the name shown at the till and on the receipt.</li>
+  <li><span class="ui">Contains</span>: how much of the product is in this unit (for example 8 pieces, or 5 kg).</li>
+  <li><span class="ui">Barcode</span>: scan the maker's barcode, or press <span class="ui">Generate</span> to make a new shop barcode (a 13-digit EAN-13 code starting with 20).</li>
+  <li><span class="ui">Price</span>: leave it empty to follow the sale price (shown as <span class="ui">Auto</span>). Type a price for a fixed price, such as a promo pack or a bag with a discount. <span class="ui">Use auto price</span> removes a fixed price.</li>
+  <li><span class="ui">Remove unit</span> deletes the unit.</li>
+</ul>
+<figure data-shot="product-form" class="tall">Editing Daal Mash: rate Rs 480 per kg, scale code 102, and three units with their own barcodes.</figure>
+
+<div class="example"><strong>Examples</strong>
+Daal Mash at Rs 480/kg with units 250 g, 500 g and 1 kg sells at Rs 120, Rs 240 and Rs 480. If you change the rate, the units follow.<br>
+Chakki Atta at Rs 120/kg: a "5 kg" unit costs Rs 600 (auto), and a "10 kg bag" with a fixed price of Rs 1,150 stays at Rs 1,150 when the rate changes.<br>
+Zeera Biscuits at Rs 50 a packet: "Packet" (the maker's barcode) and "Box of 8" (fixed Rs 380, takes 8 packets from stock).</div>
+
+<div class="rules">
+  <div class="do"><h5>Do</h5><ul><li>Choose <span class="ui">Sold</span> carefully. Loose daal, rice and chicken are by weight; packets are by piece.</li><li>Give every unit a barcode you can scan.</li><li>Tick <span class="ui">Shop only</span> for meat, chicken and other fresh items.</li><li>Set low stock alerts so the Dashboard warns you.</li></ul></div>
+  <div class="dont"><h5>Don't</h5><ul><li>Don't make a second product for a pack size. Add a unit instead, so stock stays in one place.</li><li>Don't use the same barcode on two units.</li><li>Don't delete and re-add a product to fix a mistake. Edit it, or deactivate it.</li></ul></div>
+</div>
+
+<h3>Product row menu</h3>
+<p>Each row in <span class="ui">Products</span> has a menu with <span class="ui">Edit</span>, <span class="ui">Adjust stock</span>, <span class="ui">Convert stock</span>, <span class="ui">Print labels</span> and <span class="ui">Stock history</span>.</p>
+
+<h3>Print barcode labels</h3>
+<p>Use labels for items without a maker's barcode (loose daal packed in the shop, home-made packs, shelf labels).</p>
+<ol class="steps">
+  <li>Make sure the units have barcodes (scan one or press <span class="ui">Generate</span> in <span class="ui">Edit</span>).</li>
+  <li>In the product's menu press <span class="ui">Print labels</span>.</li>
+  <li>Choose how many labels for each unit.</li>
+  <li>Tick <span class="ui">Show price on labels</span> only if you want the price printed. It is <strong>off by default</strong>, because prices change often and an old price on a packet causes arguments at the till.</li>
+  <li>Press <span class="ui">Print ... labels</span> and choose the label printer.</li>
+</ol>
+<figure data-shot="barcode-labels" class="medium">Print labels for Zeera Biscuits: 3 Packet labels and 1 Box of 8 label.</figure>
+<figure data-shot="labels-print" class="small">The printed labels (50 mm wide): name, unit and barcode.</figure>
+
+<h3>Change a price</h3>
+<ol class="steps">
+  <li><span class="ui">Products</span> &gt; row menu &gt; <span class="ui">Edit</span>.</li>
+  <li>Change the <span class="ui">Sale price</span> (and any fixed unit prices) and save.</li>
+</ol>
+<p>The till picks up the new price within about two minutes, or when the page is reloaded. A cart that was open with the old price is stopped at complete and shows the new total. Every price change is in the audit log.</p>
+
+<!-- ===================================================================== -->
+<h2 class="chapter" id="buying"><span class="num">9</span>Suppliers and purchase orders</h2>
+
+<h3>Add a supplier</h3>
+<ol class="steps">
+  <li>Open <span class="ui">Suppliers</span> and press <span class="ui">New supplier</span>.</li>
+  <li>Fill in <span class="ui">Name</span>, <span class="ui">Phone</span>, <span class="ui">Address</span>, <span class="ui">Notes</span> and the <span class="ui">Opening balance</span> (what you already owe them today, 0 if nothing).</li>
+  <li>Press <span class="ui">Add supplier</span>.</li>
+</ol>
+<figure data-shot="suppliers">The Suppliers page with what you owe each supplier.</figure>
+
+<h3>How a purchase order works</h3>
+<div class="lanes">
+  <div class="lane"><div class="name">Status</div><div class="chain"><span class="chip">Draft</span><span class="arrow">&rarr;</span><span class="chip">Ordered</span><span class="arrow">&rarr;</span><span class="chip key">Received</span><span class="chip">or Cancelled (from Draft or Ordered)</span></div></div>
+</div>
+<ul>
+  <li><strong>Draft:</strong> you can still change everything.</li>
+  <li><strong>Ordered:</strong> sent to the supplier. It cannot be edited any more (taxes included).</li>
+  <li><strong>Received:</strong> the goods arrived. Stock went in and the supplier's balance went up. This happens once and cannot be undone. Use a supplier return for goods you send back.</li>
+</ul>
+
+<h3>Create a purchase order</h3>
+<ol class="steps">
+  <li>Open <span class="ui">Purchase orders</span> and press <span class="ui">New purchase order</span>.</li>
+  <li>Choose the <span class="ui">Supplier</span> and, if you like, the <span class="ui">Expected date (optional)</span>.</li>
+  <li>Scan or search products and type the quantity and the cost (per kg, per L or per piece). Scanning a pack barcode adds that pack's quantity: scanning a "Box of 8" twice adds 16 packets.</li>
+  <li><strong>Taxes (optional):</strong> if the supplier adds taxes, press <span class="ui">Add tax</span> under the items, once for each tax. Type the tax name (for example GST), choose the <span class="ui">Type</span> (<span class="ui">Percent of the goods</span>, such as 17.5, or <span class="ui">Fixed amount</span>, such as Rs 500) and type the value. The bin button removes a tax.</li>
+  <li>Check the totals: the form shows the <span class="ui">Subtotal</span>, each tax with its amount, the <span class="ui">Total</span>, and each product's cost with tax, for example "Basmati Chawal with tax: Rs 480/kg".</li>
+  <li>Press <span class="ui">Save draft</span>.</li>
+  <li>When you send the order to the supplier, press <span class="ui">Mark as ordered</span>. After that the order, its taxes included, cannot be edited.</li>
+</ol>
+<figure data-shot="po-form" class="tall">A draft purchase order with two tax rows (GST 18% and a fixed freight charge), the bill total and the cost with tax of each product.</figure>
+
+<h3>Purchase taxes on an order</h3>
+<p>Purchase taxes are taxes and charges a supplier adds to the bill, such as GST or freight. There is no fixed list of taxes: you type them on each order, the way they appear on the supplier's bill. They are never added to customer bills.</p>
+<ul>
+  <li>A <strong>percent</strong> tax (<span class="ui">Percent of the goods</span>) is a percent of the goods subtotal, up to 100, with up to two decimals (such as 17.5).</li>
+  <li>A <strong>fixed</strong> tax (<span class="ui">Fixed amount</span>) is one amount for the whole bill.</li>
+  <li>An order can have up to 10 taxes, each with a different name.</li>
+  <li>Taxes can be changed only while the order is a draft. When the goods arrive, they can be changed again in the Receive window to match the final bill.</li>
+  <li>The order <span class="ui">Total</span> includes the taxes, and that total is what you owe the supplier.</li>
+  <li>Taxes raise your real cost. When the order is received, each line gets its share of the taxes, so the cost per kg, L or piece includes tax. Margins and profit in Reports use this real cost.</li>
+  <li>Who: a manager with the <span class="ui">Purchase orders</span> switch (order form) or the <span class="ui">Receive stock</span> switch (Receive window), and the owner.</li>
+</ul>
+
+<h3>Receive an order (with kaat)</h3>
+<p><strong>Kaat</strong> is stock lost before it reaches the shelf: sacking weight, dust, moisture, torn packets. For example, a 50 kg bag that weighs 48 kg of usable rice has 2 kg kaat. The supplier still bills you for the full 50 kg.</p>
+<ol class="steps">
+  <li>Open the order and press <span class="ui">Receive</span>.</li>
+  <li>For each line, check <span class="ui">Received</span> (0 means it did not arrive), <span class="ui">Cost</span> and <span class="ui">Expiry (optional)</span>.</li>
+  <li><span class="ui">Kaat (optional)</span>: type the amount lost, for example 2 kg.</li>
+  <li><strong>Taxes:</strong> the order's taxes are already filled in. Change them, add one (<span class="ui">Add tax</span>) or remove one (bin button) so they match the supplier's final bill.</li>
+  <li>Type the <span class="ui">Supplier invoice number (optional)</span>.</li>
+  <li>Type <span class="ui">Paid now</span> (0 if you paid nothing). The rest is added to what you owe.</li>
+  <li>Check the total and press <span class="ui">Receive Rs ...</span>.</li>
+</ol>
+<figure data-shot="po-receive">Receiving PO-000004: 2 kg kaat on the rice, GST filled in from the order, freight added from the final bill, invoice number typed. "With tax" shows the real cost per kg.</figure>
+<p>What happens when you press Receive:</p>
+<ul>
+  <li>Stock goes into the <strong>warehouse</strong>. Shop only items (chicken, meat) go straight into the <strong>shop</strong>. The line shows <span class="ui">To warehouse</span> or <span class="ui">To shop</span>.</li>
+  <li>With kaat, only the rest goes into stock (48 kg), but the supplier is owed for the full quantity (50 kg). So the cost per kg goes up a little.</li>
+  <li>A percent tax is worked out again on what actually arrived. A fixed tax stays as ordered.</li>
+  <li>Each line shows <span class="ui">With tax</span>: its cost per kg, L or piece including its share of the taxes. Kaat raises it, because the same bill is spread over less stock.</li>
+  <li>The supplier balance grows by the full total with taxes, less <span class="ui">Paid now</span>.</li>
+  <li>Products with an expiry date get a batch with that date (see Expiry).</li>
+  <li>The audit log entry "Order received" shows the final taxes, for example "Purchase taxes: GST 20%: Rs 4,000".</li>
+</ul>
+<div class="example"><strong>Example</strong>50 kg of rice for Rs 20,000 with 20% GST costs Rs 24,000, so the rice really costs Rs 480 per kg, not Rs 400. Set the sale price from Rs 480. The order page shows the tax lines and a <span class="ui">Cost incl. tax</span> column (it includes kaat too).</div>
+<figure data-shot="po-detail" class="tall">A received order: the tax lines, the kaat, and the Cost incl. tax column (it includes kaat too).</figure>
+
+<div class="rules">
+  <div class="do"><h5>Do</h5><ul><li>Weigh and count the delivery before you press Receive.</li><li>Record kaat honestly. It shows in the kaat report by supplier, so you can talk to the supplier about it.</li><li>Type the expiry date for packed food.</li><li>Type the supplier's invoice number, so you can match their bill.</li></ul></div>
+  <div class="dont"><h5>Don't</h5><ul><li>Don't receive an order before the goods are in the shop.</li><li>Don't receive the same delivery twice (the system refuses a second Receive of one order, but a new order for the same goods would be counted again).</li><li>Don't lower the received quantity to hide kaat. Use the kaat box so the supplier bill stays right.</li></ul></div>
+</div>
+
+<h3>Direct stock-in</h3>
+<p>For goods that arrive without an order (for example the daily chicken delivery):</p>
+<ol class="steps">
+  <li>On <span class="ui">Purchase orders</span>, press <span class="ui">Direct stock-in</span>.</li>
+  <li>Choose the supplier and list what arrived.</li>
+  <li>If the bill has taxes, add them with <span class="ui">Add tax</span> on the same form.</li>
+  <li>Press <span class="ui">Continue to receive</span> and finish as in "Receive an order". The taxes can still be changed in the Receive window.</li>
+</ol>
+<figure data-shot="purchase-orders">The Purchase orders list with drafts, ordered and received orders.</figure>
+
+<h3>The supplier page and payments</h3>
+<p>Click a supplier to see <span class="ui">We owe</span> (or <span class="ui">They owe us</span>) and four tabs:</p>
+<ul>
+  <li><span class="ui">Statement</span>: purchases, payments and returns with the running balance.</li>
+  <li><span class="ui">Payments</span>: press <span class="ui">Record payment</span>, type the <span class="ui">Amount</span> and press <span class="ui">Record payment</span>. <span class="ui">Void</span> cancels a payment (a reason is needed).</li>
+  <li><span class="ui">Purchase orders</span>: this supplier's orders.</li>
+  <li><span class="ui">Returns</span>: goods sent back (see below).</li>
+</ul>
+<figure data-shot="supplier-detail" class="tall">A supplier's statement: opening balance, purchases, payments and the running balance.</figure>
+
+<h3>Return goods to a supplier (debit note)</h3>
+<ol class="steps">
+  <li>Open the supplier and the <span class="ui">Returns</span> tab.</li>
+  <li>Press <span class="ui">Return items</span>.</li>
+  <li>Choose <span class="ui">Return from</span> (warehouse or shop) and add the items and quantities. An empty cost uses the last cost from this supplier (including its taxes). You can lower the cost but not raise it.</li>
+  <li>Add a <span class="ui">Reason (optional)</span> and press <span class="ui">Record return</span>.</li>
+</ol>
+<p>The stock goes out and the total comes off what you owe. Press <span class="ui">Print</span> on the return to print the debit note for the supplier. Only products received from this supplier can go back to them. If the returns are more than you owe, the page shows <span class="ui">They owe us</span>.</p>
+<figure data-shot="supplier-return">A supplier's Returns tab with a debit note for two crushed biscuit packets.</figure>
+
+<h3>Reorder suggestions</h3>
+<p><span class="ui">Reorder</span> lists products that will run short. It looks at the sales of the last 30 days and the stock in both places.</p>
+<ol class="steps">
+  <li>Open <span class="ui">Reorder</span> and type the <span class="ui">Days to cover</span> (for example 14).</li>
+  <li>Tick the products you want to order and choose the supplier for each.</li>
+  <li>Press <span class="ui">Create draft orders</span>. One draft is made for each supplier.</li>
+  <li>Open each draft, check it, then press <span class="ui">Mark as ordered</span>.</li>
+</ol>
+<figure data-shot="reorder">The Reorder page with suggested quantities, rounded up to whole packs.</figure>
+
+<!-- ===================================================================== -->
+<h2 class="chapter" id="stock"><span class="num">10</span>Stock: warehouse and shop</h2>
+
+<p>The shop has two places: the <strong>warehouse</strong> and the <strong>shop</strong>. The till sells only from the shop stock. Stock can never go below zero: a change that would make it negative is refused as a whole. Every change is written to <span class="ui">Stock movements</span> with the balance after it.</p>
+
+<h3>Transfer stock to the shop</h3>
+<ol class="steps">
+  <li>Open <span class="ui">Transfers</span> and press <span class="ui">New transfer</span>.</li>
+  <li>Choose <span class="ui">From</span> and <span class="ui">To</span> (usually warehouse to shop).</li>
+  <li>Scan or search each product and type the quantity. Scanning a pack barcode adds that pack's quantity.</li>
+  <li>Press <span class="ui">Move to shop</span> (or <span class="ui">Move to warehouse</span>).</li>
+</ol>
+<figure data-shot="transfer-new" class="medium">A new transfer from the warehouse to the shop.</figure>
+<p>The stock moves at once. Shop only products cannot be transferred (they are never in the warehouse).</p>
+<figure data-shot="transfers">The Transfers list.</figure>
+<div class="rules">
+  <div class="do"><h5>Do</h5><ul><li>Transfer before the shelf runs empty. Check <span class="ui">Low in the shop</span> on the Dashboard every morning.</li><li>Transfer exactly what you carried to the shelf.</li></ul></div>
+  <div class="dont"><h5>Don't</h5><ul><li>Don't carry stock to the shelf without recording a transfer. The till will say "Not enough stock" while the item is on the shelf.</li><li>Don't fix a shop shortage with an adjustment when the stock is really in the warehouse. Transfer it.</li></ul></div>
+</div>
+
+<h3>Adjust stock</h3>
+<p>Use <span class="ui">Adjust stock</span> (product menu) for stock that changes without a purchase, transfer or sale.</p>
+<ol class="steps">
+  <li>Choose the <span class="ui">Location</span>.</li>
+  <li>Choose the <span class="ui">Reason</span>: <span class="ui">Opening stock</span>, <span class="ui">Stock in</span>, <span class="ui">Wastage</span>, <span class="ui">Damage</span>, <span class="ui">Expired</span>, <span class="ui">Count correction</span> or <span class="ui">Other</span>. For <span class="ui">Other</span>, choose <span class="ui">Add stock</span> or <span class="ui">Remove stock</span>.</li>
+  <li>Type the quantity. For <span class="ui">Count correction</span>, type the <span class="ui">Counted quantity on hand</span>, and the system works out the difference.</li>
+  <li>For stock coming in, you can add the <span class="ui">Cost (optional)</span> and the <span class="ui">Expiry date (optional)</span>.</li>
+  <li>Press <span class="ui">Save adjustment</span>.</li>
+</ol>
+<figure data-shot="adjust-stock" class="medium">Adjust stock for Daal Chana.</figure>
+<div class="rules">
+  <div class="do"><h5>Do</h5><ul><li>Use <span class="ui">Opening stock</span> only once, when you start using the POS.</li><li>Use the right reason. Wastage, damage and expired show up separately in the history.</li><li>Write a note for anything unusual.</li></ul></div>
+  <div class="dont"><h5>Don't</h5><ul><li>Don't use <span class="ui">Stock in</span> for goods from a supplier. Use a purchase order or direct stock-in, so the supplier balance and cost are right.</li><li>Don't adjust to hide a theft or a mistake. Count, and write a note.</li></ul></div>
+</div>
+
+<h3>Stock movements and stock history</h3>
+<p><span class="ui">Stock movements</span> lists every stock change (sales, purchases, transfers, returns, adjustments, counts, conversions) with the balance after it. <span class="ui">Stock history</span> in a product's menu shows the same list for one product. Use it to answer "where did this stock go?". The cost of each movement shows only with the reports permission.</p>
+<figure data-shot="movements">Stock movements: every change with the balance after it.</figure>
+
+<h3>Expiry dates (FEFO)</h3>
+<p>Stock that comes in with an expiry date is kept as a <strong>batch</strong>. The system always uses the batch that expires first (FEFO: first expiry, first out) for sales, transfers and removals.</p>
+<ol class="steps">
+  <li>Open <span class="ui">Expiry</span>.</li>
+  <li>The <span class="ui">Expired</span> tab lists expired batches. <span class="ui">Expiring soon</span> lists batches that expire within the days you choose in <span class="ui">Expiring within</span>.</li>
+  <li>Press <span class="ui">Remove</span> on a batch, then <span class="ui">Remove stock</span>, to take it out as expired.</li>
+</ol>
+<figure data-shot="expiry">The Expiry page.</figure>
+<p>The till shows a warning sign when a product has expired stock in the shop.</p>
+<div class="rules">
+  <div class="do"><h5>Do</h5><ul><li>Put the oldest stock at the front of the shelf, as the system assumes.</li><li>Check <span class="ui">Expiring soon</span> every week and put those items on offer.</li></ul></div>
+  <div class="dont"><h5>Don't</h5><ul><li>Don't sell expired food. Remove it from the shelf and from the system.</li></ul></div>
+</div>
+
+<h3>Stock counts</h3>
+<p>A stock count compares what is really on the shelf with what the system says, and corrects the difference.</p>
+<ol class="steps">
+  <li>Open <span class="ui">Stock counts</span> and press <span class="ui">New count</span>.</li>
+  <li>Choose the <span class="ui">Location</span> and, if you like, one <span class="ui">Category</span>. Press <span class="ui">Start count</span>.</li>
+  <li>Count the shelves. Scan a barcode to add one pack to that line, or type the counted quantity.</li>
+  <li>Press <span class="ui">Save</span> to keep your work. You can come back later.</li>
+  <li>When finished, press <span class="ui">Complete count</span> and confirm.</li>
+</ol>
+<figure data-shot="stock-count" class="tall">A shop count of Daal &amp; Chawal in progress, with counted lines and their differences.</figure>
+<p>Each counted line that differs from the system is corrected to what you counted. Lines you left empty do not change. The finished count shows <span class="ui">Shortage</span>, <span class="ui">Excess</span> and <span class="ui">Net variance</span>, valued at the average cost. These values show only with the reports permission; without it you see the quantities only. <span class="ui">Cancel count</span> closes the count without changing stock. Sales made after a line was saved are not counted as a difference.</p>
+<div class="rules">
+  <div class="do"><h5>Do</h5><ul><li>Count one category at a time, when the shop is quiet.</li><li>Save each line right after you count that shelf.</li><li>Look into big shortages before you complete.</li></ul></div>
+  <div class="dont"><h5>Don't</h5><ul><li>Don't type a number for a shelf you did not count. Leave it empty.</li><li>Don't receive or transfer that category while the count is open, if you can avoid it.</li></ul></div>
+</div>
+
+<h3>Conversions (a bag into loose stock)</h3>
+<p>Use a conversion when you open a big pack and sell it loose, for example one "Chakki Atta 50 kg bag" into 50 kg of loose "Chakki Atta".</p>
+<ol class="steps">
+  <li>On <span class="ui">Products</span>, open the bag's menu and press <span class="ui">Convert stock</span>.</li>
+  <li>Choose the <span class="ui">Location</span> and type the quantity of the bag.</li>
+  <li>In <span class="ui">Convert into</span>, search the loose product and type its quantity.</li>
+  <li>With the reports permission, the window shows the value moved and the new cost of the loose product. Without it, the cost and value are hidden, but the conversion works the same.</li>
+  <li>Tick <span class="ui">Remember this conversion for ...</span> to fill it in next time.</li>
+  <li>Press <span class="ui">Convert</span>.</li>
+</ol>
+<figure data-shot="convert-stock" class="medium">Converting one 50 kg atta bag into loose atta. The saved recipe fills in the amounts.</figure>
+<p><span class="ui">Conversions</span> in the menu lists every conversion. The cost of the bag moves to the loose product, so profit stays right.</p>
+
+<!-- ===================================================================== -->
+<h2 class="chapter" id="customers"><span class="num">11</span>Customers and khata</h2>
+
+<p><span class="ui">Customers</span> lists every customer with what they owe. Tick <span class="ui">Owes money</span> to see only customers with a balance.</p>
+<figure data-shot="customers">The Customers page.</figure>
+
+<h3>Add a customer and set a credit limit</h3>
+<ol class="steps">
+  <li>Open <span class="ui">Customers</span> and press <span class="ui">New customer</span>.</li>
+  <li>Type the <span class="ui">Name</span>, <span class="ui">Phone</span> (each phone can belong to one customer only), <span class="ui">Address</span> and <span class="ui">Notes</span>.</li>
+  <li>Set the <span class="ui">Credit limit</span>: the most this customer may owe. 0 means no khata.</li>
+  <li>Press <span class="ui">Add customer</span>. To change a customer later, open them and edit, then press <span class="ui">Save</span>.</li>
+</ol>
+<p>Only a manager (with the customers permission) or the owner can set or change a credit limit. A cashier can add a customer from the till, always with limit 0.</p>
+
+<h3>The khata page</h3>
+<p>Click a customer to open their khata:</p>
+<ul>
+  <li><span class="ui">Statement</span>: every khata sale, return, void and payment with the running balance, for the dates you choose. <span class="ui">Print statement</span> prints it on receipt paper for the customer.</li>
+  <li><span class="ui">Payments</span>: <span class="ui">Record payment</span> takes a payment. A manager can void a payment (with a reason). That puts the amount back on the khata.</li>
+</ul>
+<figure data-shot="customer-khata" class="tall">Bilal Ahmed's khata: a khata sale and a part payment with the running balance.</figure>
+<div class="rules">
+  <div class="do"><h5>Do</h5><ul><li>Set a sensible limit for each khata customer, and review it every month.</li><li>Print the statement when a customer asks how much they owe.</li></ul></div>
+  <div class="dont"><h5>Don't</h5><ul><li>Don't give khata to unknown walk-in customers.</li><li>Don't void a payment unless it was really recorded by mistake.</li></ul></div>
+</div>
+
+<!-- ===================================================================== -->
+<h2 class="chapter" id="voids"><span class="num">12</span>Sales, voids and returns</h2>
+
+<p>Open <span class="ui">Sales</span> and click a sale to see it: the items, the time, the cashier, the totals and any returns. The cost of each line shows only to the owner and to managers with the reports permission.</p>
+<figure data-shot="sale-detail" class="tall">A sale with a return of one ghee pouch.</figure>
+
+<h3>Void a whole sale</h3>
+<ol class="steps">
+  <li>Open the sale and press <span class="ui">Void sale</span>.</li>
+  <li>Type the <span class="ui">Reason</span> and press <span class="ui">Void sale</span>.</li>
+</ol>
+<p>Every item goes back to shop stock and the money is handed back. This cannot be undone. A sale that already has a return cannot be voided.</p>
+
+<h3>Return some items</h3>
+<ol class="steps">
+  <li>Open the sale and press <span class="ui">Return items</span>.</li>
+  <li>Type what the customer brings back. Leave an item empty to keep it sold. A pack (such as a Box of 8) is returned in whole packs.</li>
+  <li>Untick <span class="ui">Back to stock</span> for items that cannot be sold again (for example spoiled meat or a leaking pouch).</li>
+  <li>Type the <span class="ui">Reason</span> and press <span class="ui">Record return</span>.</li>
+</ol>
+<figure data-shot="return-items" class="medium">The Return items window.</figure>
+<p>The refund is worked out from the price paid after the bill discount. The khata part comes off the customer's khata first. The rest goes back the way the customer paid: cash for a cash sale, otherwise send it back by JazzCash, Easypaisa, bank transfer or card. The sale page says how, for example "Refund Rs 300 by JazzCash". The same applies when you void a whole sale.</p>
+
+<div class="rules">
+  <div class="do"><h5>Do</h5><ul><li>Always type a real reason. The owner reads them in the audit log.</li><li>Check the item and the receipt before you refund.</li></ul></div>
+  <div class="dont"><h5>Don't</h5><ul><li>Don't void a sale to "fix" a wrong item after the customer left. Use a return, or an adjustment, and write a note.</li><li>Don't put spoiled items back to stock.</li></ul></div>
+</div>
+
+<!-- ===================================================================== -->
+<h2 class="chapter" id="reports"><span class="num">13</span>Reports</h2>
+
+<p>Open <span class="ui">Reports</span> and choose the days with <span class="ui">From</span> and <span class="ui">To</span>. Sales numbers cover completed sales in those days, in the shop's time zone. Stock and supplier numbers are for right now. You need the reports permission to see this page.</p>
+<div class="note"><strong>Costs are shown only with the reports permission</strong>A manager whose <span class="ui">Reports</span> switch is off does not see the shop's cost prices anywhere: average and last cost, margins, profit, stock value, the cost of stock movements, stock count values, conversion cost and value, and the cost of sale lines. Supplier bill prices on purchase orders, receiving, supplier statements and debit notes stay visible, because they are needed to order and receive. The owner always sees everything.</div>
+<figure data-shot="reports">The top of the Reports page: the date range and the summary cards.</figure>
+
+<h3>This month at a glance (on the Dashboard)</h3>
+<p>The quickest view of how the shop is doing is on the <span class="ui">Dashboard</span>, under <span class="ui">This month at a glance</span>. You need the reports permission to see it.</p>
+<ul>
+  <li><span class="ui">This month</span>: sales so far this month, after refunds, and the number of bills.</li>
+  <li><span class="ui">Last month</span>: the whole of last month.</li>
+  <li><span class="ui">Vs last month</span>: this month compared with the same days of last month, so a half month is compared fairly.</li>
+  <li><span class="ui">Profit this month</span>: gross profit after refunds.</li>
+  <li><span class="ui">Daily sales</span>: a bar for each day of this month.</li>
+  <li><span class="ui">Monthly sales</span>: sales and gross profit for each of the last 12 months.</li>
+  <li><span class="ui">Top products</span>: this month's best sellers, by sales before bill discounts.</li>
+  <li><span class="ui">Sales by category</span>: which part of the shop sells the most this month, after discounts and refunds.</li>
+</ul>
+<figure data-shot="reports-daily" class="medium">Daily sales: one bar for each day of this month.</figure>
+<figure data-shot="reports-monthly" class="medium">Monthly sales: sales and gross profit for the last 12 months.</figure>
+<figure data-shot="reports-top-products" class="medium">Top products this month (best sellers).</figure>
+<figure data-shot="reports-categories" class="medium">Sales by category this month.</figure>
+
+<h3>Sales charts on the Reports page</h3>
+<p>The Reports page covers any range of days you choose:</p>
+<ul>
+  <li><strong>Summary cards</strong>: <span class="ui">Net sales</span>, number of <span class="ui">Sales</span>, <span class="ui">Average basket</span> (the average bill), <span class="ui">Refunds</span> and <span class="ui">Gross profit</span>.</li>
+  <li><span class="ui">Sales by day</span>: revenue for every day of the range, as a chart and a table. Refunds count on the day they were given.</li>
+  <li><span class="ui">Sales by month</span>: revenue and gross profit per month. Choose how many months to show.</li>
+  <li><span class="ui">Sales by hour</span>: the busiest hours of the day. Use it to plan staff at the till.</li>
+  <li><span class="ui">Top products</span>: best sellers by amount, or by quantity.</li>
+</ul>
+<figure data-shot="reports-by-month">Sales by month on the Reports page.</figure>
+<figure data-shot="reports-by-hour">Sales by hour: the busy times of the day.</figure>
+
+<h3>All reports</h3>
+<table>
+  <tr><th style="width:26%">Report</th><th>What it tells you</th></tr>
+  <tr><td><span class="ui">Sales by cashier</span></td><td>Sales, net sales, revenue, cost, gross profit and margin for each cashier.</td></tr>
+  <tr><td><span class="ui">Profit</span> (<span class="ui">By category</span>, <span class="ui">By product</span>)</td><td>What you earned: revenue (after discounts and returns) minus cost. <strong>Margin</strong> is profit as a percent of revenue. Costs include purchase taxes and kaat.</td></tr>
+  <tr><td><span class="ui">Top products</span></td><td>Best sellers, by sales amount or by quantity (kg, L and pieces are compared separately).</td></tr>
+  <tr><td><span class="ui">Kaat</span></td><td>Stock lost on delivery but billed by suppliers, by product and by supplier, at cost (before tax).</td></tr>
+  <tr><td><span class="ui">Dead stock</span></td><td>Products in stock that did not sell at all in the last <span class="ui">Days</span> you choose, and the money stuck in them.</td></tr>
+  <tr><td><span class="ui">Product margins</span></td><td>For each product and fixed-price unit: last cost, average cost, sale price and margin. Flags: <span class="ui">No cost</span>, <span class="ui">Loss</span> (sold below cost) and <span class="ui">Low margin</span> (under 5%). Tick <span class="ui">Show only problems</span> to see only flagged rows.</td></tr>
+  <tr><td><span class="ui">Stock value</span></td><td>Value of the stock in the warehouse and the shop at average cost, and how many items are low.</td></tr>
+  <tr><td><span class="ui">Payments</span></td><td>For each payment method (Cash, JazzCash, Easypaisa, Bank transfer, Card): bills, amount received, refunds given back that way and the net. Khata parts are left out. Has a <span class="ui">CSV</span> button.</td></tr>
+  <tr><td><span class="ui">Supplier payables</span></td><td>How much you owe suppliers in total, and the largest balances.</td></tr>
+</table>
+<figure data-shot="reports-profit">Profit by category and by product.</figure>
+<figure data-shot="reports-margins">Product margins with the problem flags.</figure>
+
+<h3>Export and print</h3>
+<ul>
+  <li>Each table has a <span class="ui">CSV</span> button. It downloads the table to open in Excel.</li>
+  <li><span class="ui">Print / Save as PDF</span> prints all the tables, or saves them as a PDF.</li>
+</ul>
+<div class="rules">
+  <div class="do"><h5>Do</h5><ul><li>Look at <span class="ui">Product margins</span> after every price change or delivery.</li><li>Compare kaat by supplier every month.</li></ul></div>
+  <div class="dont"><h5>Don't</h5><ul><li>Don't trust profit for products with the <span class="ui">No cost</span> flag. Receive them on a purchase order or add a cost first.</li></ul></div>
+</div>
+
+<!-- ===================================================================== -->
+<h2 class="part" id="part-c">Part C. Owner (super admin)</h2>
+<p class="part-intro">The owner can do everything in Part B, plus staff accounts, manager permissions, shop settings, the audit log and backups.</p>
+
+<h2 class="chapter" id="staff"><span class="num">14</span>Staff and permissions</h2>
+
+<h3>Add a staff member</h3>
+<ol class="steps">
+  <li>Open <span class="ui">Staff</span> and press <span class="ui">Add staff</span>.</li>
+  <li>Type the <span class="ui">Name</span>, <span class="ui">Email</span>, choose the <span class="ui">Role</span> and type a <span class="ui">Password</span> (at least 8 characters, with a letter and a number).</li>
+  <li>Press <span class="ui">Create account</span>.</li>
+  <li>Tell the person their email and password. Ask them to change the password on <span class="ui">My profile</span>.</li>
+</ol>
+<figure data-shot="staff">The Staff page.</figure>
+
+<h3>Change a staff account</h3>
+<p>Each row has a <span class="ui">Role</span> list and a menu with:</p>
+<ul>
+  <li><span class="ui">Edit name</span></li>
+  <li><span class="ui">Set password</span>: sets a new password. The person is signed out everywhere.</li>
+  <li><span class="ui">Permissions</span> (managers only, see below)</li>
+  <li><span class="ui">Sign out everywhere</span></li>
+  <li><span class="ui">Deactivate</span> / <span class="ui">Activate</span>: a deactivated person cannot sign in. Staff are never deleted, so old sales keep their name.</li>
+</ul>
+<p>Changing a role or a password, or deactivating an account, signs that person out. You cannot change your own role or deactivate yourself.</p>
+
+<h3>Manager permissions</h3>
+<ol class="steps">
+  <li>On <span class="ui">Staff</span>, open the manager's menu and press <span class="ui">Permissions</span>.</li>
+  <li>Turn off what this manager should not do.</li>
+  <li>Press <span class="ui">Save</span>.</li>
+</ol>
+<figure data-shot="staff-permissions" class="medium">Permissions for a manager: supplier payments and reports are switched off.</figure>
+<table>
+  <tr><th style="width:26%">Switch</th><th>Allows</th></tr>
+  <tr><td><span class="ui">Catalog</span></td><td>Add and edit products and categories.</td></tr>
+  <tr><td><span class="ui">Stock</span></td><td>Adjust stock and remove expired batches. Also stock counts and conversions.</td></tr>
+  <tr><td><span class="ui">Transfers</span></td><td>Move stock between the warehouse and the shop.</td></tr>
+  <tr><td><span class="ui">Suppliers</span></td><td>Add and edit suppliers.</td></tr>
+  <tr><td><span class="ui">Supplier payments</span></td><td>Record and void payments to suppliers (also needed to pay at receive and for supplier returns).</td></tr>
+  <tr><td><span class="ui">Purchase orders</span></td><td>Create, edit, order and cancel purchase orders. Also supplier returns.</td></tr>
+  <tr><td><span class="ui">Receive stock</span></td><td>Receive purchase orders into stock.</td></tr>
+  <tr><td><span class="ui">Voids and returns</span></td><td>Void sales and take returns.</td></tr>
+  <tr><td><span class="ui">Sell</span></td><td>Use the till.</td></tr>
+  <tr><td><span class="ui">Customers and khata</span></td><td>Edit customers and credit limits, void khata payments.</td></tr>
+  <tr><td><span class="ui">Reports</span></td><td>See shop-wide sales, profit, stock value, supplier balances and reorder, and the shop's cost prices (average and last cost, margins, profit, stock value, stock movement cost, count and conversion values, sale line cost). Without it these values are hidden. Supplier bill prices on purchase orders, receiving, supplier statements and debit notes stay visible.</td></tr>
+</table>
+<p>Every switch is on for a new manager. A change works on the manager's next click, without signing in again. Changing someone's role turns all switches back on.</p>
+<div class="rules">
+  <div class="do"><h5>Do</h5><ul><li>Give each person their own account and the lowest role they need.</li><li>Deactivate staff who leave, the same day.</li><li>Keep at least two owner accounts or a written-down owner password in a safe place.</li></ul></div>
+  <div class="dont"><h5>Don't</h5><ul><li>Don't make a cashier a manager just so they can give a bigger discount. Raise the limit or let the manager handle it.</li><li>Don't share the owner login with managers.</li></ul></div>
+</div>
+
+<!-- ===================================================================== -->
+<h2 class="chapter" id="settings"><span class="num">15</span>Settings</h2>
+<p>Open <span class="ui">Settings</span>, change what you need and press <span class="ui">Save settings</span>.</p>
+<figure data-shot="settings" class="tall">The Settings page.</figure>
+<table>
+  <tr><th style="width:30%">Setting</th><th>What it does</th></tr>
+  <tr><td><span class="ui">Shop name</span>, <span class="ui">Phone</span>, <span class="ui">Address</span></td><td>Printed on receipts, statements and debit notes.</td></tr>
+  <tr><td><span class="ui">Currency label</span></td><td>Shown with every amount, for example Rs.</td></tr>
+  <tr><td><span class="ui">Time zone</span></td><td>For example Asia/Karachi. Decides when each day starts in reports.</td></tr>
+  <tr><td><span class="ui">Receipt footer</span></td><td>Printed at the bottom of every receipt, for example your return policy.</td></tr>
+  <tr><td><span class="ui">Cashier discount limit (%)</span></td><td>The biggest bill discount a cashier can give, as a percent of the bill. 0 means cashiers cannot give a discount. Managers and the owner are not limited.</td></tr>
+  <tr><td><span class="ui">Scale barcodes</span></td><td>Tick <span class="ui">Sell weighed items from scale labels</span> if you use a label scale. Then set the <span class="ui">Scale prefix</span> (21 to 29, 27 by default, must match the scale) and the <span class="ui">Scale code digits</span> (4, 5 or 6, 5 by default). Give each weighed product a <span class="ui">Scale code</span> in its product form, and set the same number on the scale.</td></tr>
+</table>
+<div class="example"><strong>Example scale label</strong>Chicken has scale code 101 at Rs 650 per kg. The scale prints a label for 1.235 kg. Scanning it at the till adds Chicken 1.235 kg for Rs 803.</div>
+<p>Settings has no purchase taxes. Taxes from supplier bills are typed on each purchase order and in the Receive window (see chapter 9).</p>
+
+<!-- ===================================================================== -->
+<h2 class="chapter" id="audit"><span class="num">16</span>Audit log, backups and going live</h2>
+
+<h3>Audit log</h3>
+<p><span class="ui">Audit log</span> shows every important change: who made it, what changed and when. For example price changes, stock adjustments, transfers, counts, conversions, received orders, supplier payments and returns, voids, sale returns, khata payments, staff changes and settings changes. Filter by staff, item type or action, or search by an item name or number.</p>
+<figure data-shot="audit-log">The Audit log.</figure>
+<p>Read it every week. Look for many voids or returns by one person, price changes you did not ask for, and large stock adjustments.</p>
+
+<h3>Backups</h3>
+<p>All the shop's data (products, stock, sales, customers, suppliers, staff) is in one database on the shop PC. If that PC breaks and there is no backup, the data is gone.</p>
+<ul class="checklist">
+  <li>A backup is made every day (your developer schedules it).</li>
+  <li>A copy is kept away from the shop PC: your own cloud account with two-step sign-in, or a USB drive locked with BitLocker.</li>
+  <li>You check once a week that the latest backup is from today or yesterday.</li>
+  <li>Backups are private. They hold customer phone numbers, balances and staff password hashes. Never email them or put them in a shared folder.</li>
+</ul>
+<div class="warn"><strong>Restoring a backup replaces all data</strong>A restore deletes everything that is in the system now and puts back the backup. Only your developer should do it, with the POS stopped.</div>
+
+<h3>Before the shop goes live</h3>
+<ul class="checklist">
+  <li>Every sample password is changed, and every staff member has their own account.</li>
+  <li>Settings are filled in: shop name, phone, address, receipt footer, discount limit, time zone.</li>
+  <li>Categories, products with units, prices and barcodes are added. Labels are printed for items without a barcode.</li>
+  <li>Opening stock is entered for the warehouse and the shop, with expiry dates.</li>
+  <li>Suppliers are added with their opening balances. Khata customers are added with credit limits.</li>
+  <li>Hardware is tested: scanner (it must press Enter after the code), 80 mm receipt printer, 50 mm label printer, scale labels, cash drawer.</li>
+  <li>The PC and router are on a UPS. The POS starts by itself when the PC starts.</li>
+  <li>No sample data is in the shop database.</li>
+</ul>
+
+<!-- ===================================================================== -->
+<h2 class="part" id="part-d">Part D. Routines and help</h2>
+<p class="part-intro">Checklists for every day, week and month, answers to common problems, and the words used in this manual.</p>
+
+<h2 class="chapter" id="routines"><span class="num">17</span>Daily, weekly and monthly routine</h2>
+
+<h3>Every day</h3>
+<h4>Opening (cashier)</h4>
+<ul class="checklist">
+  <li>Sign in with your own account and open <span class="ui">Point of sale</span>.</li>
+  <li>Scan one item to check the scanner works.</li>
+</ul>
+<h4>During the day (manager)</h4>
+<ul class="checklist">
+  <li>Check <span class="ui">Needs attention</span> on the Dashboard.</li>
+  <li>Transfer stock from the warehouse for anything <span class="ui">Low in the shop</span>.</li>
+  <li>Receive deliveries (<span class="ui">Purchase orders</span> &gt; <span class="ui">Receive</span>, or <span class="ui">Direct stock-in</span>). Record kaat and expiry dates.</li>
+  <li>Handle returns and voids with a clear reason.</li>
+</ul>
+<h4>Closing (cashier)</h4>
+<ul class="checklist">
+  <li>Hand the day's cash to the manager or the owner. It should match <span class="ui">Cash in drawer today</span> on the Dashboard.</li>
+  <li>Sign out.</li>
+</ul>
+<h4>Closing (manager or owner)</h4>
+<ul class="checklist">
+  <li>Open <span class="ui">Sales</span> and check today's voids and returns. Ask about anything unusual.</li>
+  <li>Check that today's backup was made.</li>
+</ul>
+
+<h3>Every week</h3>
+<ul class="checklist">
+  <li>Count a few categories (<span class="ui">Stock counts</span>). Rotate them so every category is counted each month.</li>
+  <li>Open <span class="ui">Expiry</span>. Remove expired stock and plan offers for <span class="ui">Expiring soon</span>.</li>
+  <li>Open <span class="ui">Reorder</span> and create draft orders.</li>
+  <li>In <span class="ui">Reports</span>, look at <span class="ui">Product margins</span> (<span class="ui">Show only problems</span>) and <span class="ui">Dead stock</span>.</li>
+  <li>Owner: read the <span class="ui">Audit log</span> for voids, returns, price changes and stock adjustments.</li>
+  <li>Owner: check the backup copy away from the shop PC.</li>
+</ul>
+
+<h3>Every month</h3>
+<ul class="checklist">
+  <li>In <span class="ui">Reports</span>, choose the whole month. Look at sales by day and by month, profit, best sellers and kaat by supplier. Export tables with <span class="ui">CSV</span> if you keep your own records.</li>
+  <li>Check <span class="ui">Supplier payables</span> and pay suppliers (<span class="ui">Record payment</span>).</li>
+  <li>Check <span class="ui">Customers</span> with <span class="ui">Owes money</span> ticked and follow up on khata. Review credit limits.</li>
+  <li>Owner: review staff on <span class="ui">Staff</span>. Deactivate anyone who left. Review each manager's <span class="ui">Permissions</span>.</li>
+</ul>
+
+<!-- ===================================================================== -->
+<h2 class="chapter" id="quick-reference"><span class="num">18</span>Quick reference card for the till</h2>
+<table>
+  <tr><th style="width:25%">Key or button</th><th>What it does</th></tr>
+  <tr><td><kbd>F2</kbd></td><td>Search box (scan here)</td></tr>
+  <tr><td><kbd>F4</kbd></td><td>Cash received</td></tr>
+  <tr><td><kbd>F6</kbd></td><td>Price check (nothing goes in the cart)</td></tr>
+  <tr><td><kbd>F8</kbd></td><td>Complete &amp; print</td></tr>
+  <tr><td><kbd>F9</kbd></td><td>Complete sale</td></tr>
+  <tr><td><kbd>Esc</kbd></td><td>Clear the cart (asks first) or close a window</td></tr>
+  <tr><td><kbd>Alt+C</kbd></td><td>Choose the customer</td></tr>
+  <tr><td><kbd>Alt+I</kbd></td><td>Discount</td></tr>
+  <tr><td><kbd>Alt+K</kbd></td><td>On khata (after choosing a customer)</td></tr>
+  <tr><td><kbd>Alt+X</kbd></td><td>Exact cash</td></tr>
+  <tr><td><kbd>Alt+O</kbd></td><td>Other: JazzCash, Easypaisa, Bank transfer, Card</td></tr>
+  <tr><td><kbd>Alt+S</kbd></td><td>Sales</td></tr>
+  <tr><td><kbd>Alt+B</kbd></td><td>Back to the dashboard (managers and the owner)</td></tr>
+  <tr><td><kbd>Alt+P</kbd> / <kbd>Alt+N</kbd></td><td>On the receipt: print it / start a new sale</td></tr>
+  <tr><td><kbd>?</kbd> or the keyboard button</td><td>Show all keyboard shortcuts</td></tr>
+  <tr><td><span class="ui">Exact</span>, Rs 500, Rs 1,000, Rs 5,000</td><td>Quick cash amounts. Empty cash means exact.</td></tr>
+  <tr><td><span class="ui">Other</span> / <span class="ui">Cash</span></td><td>Pay by JazzCash, Easypaisa, bank or card / back to cash. One method per bill.</td></tr>
+  <tr><td><span class="ui">Walk-in customer</span></td><td>Pick a khata customer</td></tr>
+</table>
+<div class="rules">
+  <div class="do"><h5>Always</h5><ul><li>Sign in with your own account.</li><li>Scan every item. Search by name only when a barcode will not scan.</li><li>Check the total and count the change.</li><li>Sign out when you leave the till.</li></ul></div>
+  <div class="dont"><h5>Never</h5><ul><li>Never sell under another person's name.</li><li>Never give more discount than allowed.</li><li>Never sell expired food.</li><li>Never take cash from the drawer without the manager.</li></ul></div>
+</div>
+
+<!-- ===================================================================== -->
+<h2 class="chapter" id="troubleshooting"><span class="num">19</span>Troubleshooting</h2>
+<div class="faq">
+<h4>The scanner adds nothing</h4>
+<ol>
+  <li>Press <kbd>F2</kbd> to put the cursor in the search box, then scan again. If another window is open, close it first.</li>
+  <li>If the screen says "No product found for ...", that barcode is not on any product unit. A manager can add it in <span class="ui">Products</span> &gt; <span class="ui">Edit</span>, under the unit's <span class="ui">Barcode</span>.</li>
+  <li>If the product was just added or changed, wait two minutes or reload the page.</li>
+  <li>If the product is inactive, or its category is inactive, the till hides it.</li>
+  <li>Test the scanner in Notepad. It must type the code and then press Enter. If it does not press Enter, set the scanner's "Enter suffix" (see the scanner's manual).</li>
+</ol>
+
+<h4>"Not enough stock in the shop", but the item is on the shelf</h4>
+<p>The stock was carried to the shelf without a transfer, or a delivery was not received. A manager should transfer the stock from the warehouse, or receive the purchase order. If the warehouse is empty too, count the shelf and correct it (<span class="ui">Adjust stock</span> &gt; <span class="ui">Count correction</span>).</p>
+
+<h4>The receipt prints wrong</h4>
+<p>In the browser's print window: choose the receipt printer, paper size 80 mm (or the printer's roll size), margins None, scale 100%. If the shop name or footer is wrong, the owner changes it in <span class="ui">Settings</span>. The same print settings apply to barcode labels (50 mm), khata statements and debit notes.</p>
+
+<h4>The screen says "The owner has turned this off for your account"</h4>
+<p>The owner has switched off this action for you on <span class="ui">Staff</span> &gt; <span class="ui">Permissions</span>. The button disappears after this message. Ask the owner if you need it.</p>
+
+<h4>The till says the prices changed</h4>
+<p>A manager changed a price while your cart was open. The cart now shows the new prices. Tell the customer the new total and complete again.</p>
+
+<h4>A cost or margin looks wrong</h4>
+<p>Check the product's last purchase order: the cost, the kaat and the taxes. The <span class="ui">Cost incl. tax</span> column shows the real cost. A product with no purchase has no cost, and shows the <span class="ui">No cost</span> flag in Product margins.</p>
+
+<h4>A manager cannot see costs, margins or profit</h4>
+<p>The owner has switched off <span class="ui">Reports</span> for this manager on <span class="ui">Staff</span> &gt; <span class="ui">Permissions</span>. Without it, cost prices, margins, profit, stock value, movement costs, count and conversion values and sale line costs are hidden. Supplier bill prices on purchase orders, receiving, statements and debit notes still show. The owner can switch <span class="ui">Reports</span> on if this manager should see costs.</p>
+
+<h4>A keyboard shortcut does nothing</h4>
+<p>Close any open window first, and click outside the box you are typing in (page keys like <kbd>Alt+1</kbd> do not work while typing, and not on the till). Press <kbd>?</kbd> to see the keys your account can use.</p>
+
+<h4>Forgotten password</h4>
+<p>Ask the owner. The owner opens <span class="ui">Staff</span>, opens your row's menu, presses <span class="ui">Set password</span> and types a new password. Sign in with it and change it on <span class="ui">My profile</span>. (The sign-in page also has <span class="ui">Forgot password?</span>, which emails a reset link. It works only if the shop's email sending is set up.)</p>
+
+<h4>"Your account has been deactivated", or you cannot sign in</h4>
+<p>The owner may have deactivated your account, or the password was changed. Ask the owner.</p>
+
+<h4>"Route not found" after an update</h4>
+<p>The browser has the new version but the server is still running the old one. Restart the POS server (or restart the shop PC if the server starts by itself), then reload the page.</p>
+
+<h4>"Could not reach the server"</h4>
+<p>Check that the shop PC is on and the POS server is running. Check the network cable or Wi-Fi of the till. Then try again. The cart is kept.</p>
+</div>
+
+<!-- ===================================================================== -->
+<h2 class="chapter" id="glossary"><span class="num">20</span>Glossary</h2>
+<dl class="glossary two-col">
+  <dt>Audit log</dt><dd>The list of every important change, with who made it and when. Owner only.</dd>
+  <dt>Average cost</dt><dd>The cost per kg, L or piece averaged over everything you bought, including taxes and kaat. Used for profit and stock value.</dd>
+  <dt>Batch</dt><dd>Stock of one product that came in with one expiry date.</dd>
+  <dt>Credit limit</dt><dd>The most a khata customer may owe. 0 means no khata.</dd>
+  <dt>Debit note</dt><dd>The printed note for goods returned to a supplier. It lowers what you owe them.</dd>
+  <dt>Direct stock-in</dt><dd>Receiving goods that arrived without a purchase order, in one step.</dd>
+  <dt>EAN-13</dt><dd>The common 13-digit barcode on packets. Shop barcodes made with Generate start with 20. Scale labels start with 21 to 29.</dd>
+  <dt>FEFO</dt><dd>First expiry, first out. The batch that expires first is sold first.</dd>
+  <dt>Kaat</dt><dd>Stock lost before it reaches the shelf (sacking, dust, moisture, torn packets). The supplier is still paid for it, so it raises your cost.</dd>
+  <dt>Khata</dt><dd>A customer's running credit account with the shop.</dd>
+  <dt>Landed cost</dt><dd>The real cost of goods: the supplier price plus its share of purchase taxes, spread over the stock that arrived after kaat.</dd>
+  <dt>Margin</dt><dd>Profit as a percent of the sale price.</dd>
+  <dt>PO (purchase order)</dt><dd>An order to a supplier: Draft, Ordered, then Received (or Cancelled).</dd>
+  <dt>Purchase tax</dt><dd>A tax or charge on supplier bills, such as GST (percent) or freight (fixed amount). Typed on each purchase order and checked again when the goods are received.</dd>
+  <dt>Round off</dt><dd>The small amount added or taken off to make the bill a whole rupee.</dd>
+  <dt>Scale code</dt><dd>The product number set on the label scale and in the product form, so scale labels find the product.</dd>
+  <dt>Shop only</dt><dd>A product (meat, chicken) that is never kept in the warehouse. It is received straight into the shop.</dd>
+  <dt>SKU</dt><dd>Stock keeping unit: the shop's own short code for a product.</dd>
+  <dt>Stock count</dt><dd>Counting the shelves and correcting the system to match.</dd>
+  <dt>Transfer</dt><dd>Moving stock between the warehouse and the shop.</dd>
+  <dt>Unit</dt><dd>A size or pack you sell (250 g, 1 kg, Box of 8). All units of a product share one stock.</dd>
+  <dt>Void</dt><dd>Cancelling a whole sale. All items go back to the shop stock.</dd>
+</dl>
+
+</main>
+</body>
+</html>

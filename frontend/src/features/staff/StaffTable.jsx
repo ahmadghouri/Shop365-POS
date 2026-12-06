@@ -1,5 +1,13 @@
 import { useState } from 'react';
-import { Ellipsis, KeyRound, LogOut, Pencil, UserCheck, UserX } from 'lucide-react';
+import {
+  Ellipsis,
+  KeyRound,
+  LogOut,
+  Pencil,
+  SlidersHorizontal,
+  UserCheck,
+  UserX,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -22,11 +30,10 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { DataTable } from '@/components/data-table/DataTable';
 import { StatusBadge } from '@/components/StatusBadge';
 import { UserAvatar } from '@/components/UserAvatar';
+import { formatDate } from '@/lib/format';
 import { ROLE_LABELS, ROLES } from '@/features/auth/roles';
-import { EditStaffDialog, SetPasswordDialog } from './StaffDialogs';
+import { EditStaffDialog, PermissionsDialog, SetPasswordDialog } from './StaffDialogs';
 import { useChangeStaffRole, useRevokeStaffSessions, useUpdateStaff } from './use-staff';
-
-const dateFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 
 /** Row actions have no form to show an error in, so a failure becomes a toast. */
 async function runRowAction(mutation, variables) {
@@ -98,6 +105,12 @@ function StaffActions({ member }) {
             <KeyRound aria-hidden="true" />
             Set password
           </DropdownMenuItem>
+          {member.role === 'manager' && (
+            <DropdownMenuItem onSelect={() => setDialog('permissions')}>
+              <SlidersHorizontal aria-hidden="true" />
+              Permissions
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem
             disabled={member.activeSessions === 0}
             onSelect={() => setDialog('sessions')}
@@ -118,6 +131,7 @@ function StaffActions({ member }) {
 
       {dialog === 'edit' && <EditStaffDialog member={member} onClose={closeDialog} />}
       {dialog === 'password' && <SetPasswordDialog member={member} onClose={closeDialog} />}
+      {dialog === 'permissions' && <PermissionsDialog member={member} onClose={closeDialog} />}
       <ConfirmDialog
         open={dialog === 'sessions'}
         onOpenChange={closeDialog}
@@ -173,14 +187,14 @@ export function StaffTable({ query, currentUserId, onPageChange }) {
     {
       id: 'sessions',
       header: 'Sessions',
-      className: 'hidden tabular-nums md:table-cell',
+      className: 'hidden text-right tabular-nums md:table-cell',
       cell: (member) => member.activeSessions,
     },
     {
       id: 'created',
       header: 'Added',
       className: 'hidden text-muted-foreground lg:table-cell',
-      cell: (member) => dateFormatter.format(new Date(member.createdAt)),
+      cell: (member) => formatDate(member.createdAt),
     },
     {
       id: 'actions',

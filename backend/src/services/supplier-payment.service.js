@@ -1,3 +1,4 @@
+const { recordAudit } = require('../lib/audit');
 const { badRequest, conflict, notFound } = require('../lib/errors');
 const { withIdempotency } = require('../lib/idempotency');
 const { paginate } = require('../lib/pagination');
@@ -71,10 +72,22 @@ async function createPayment({ userId, supplierId, clientRequestId, amount, paid
         if (!supplier) {
           throw await overpaymentError(supplierId, session);
         }
-        return recordPayment(
+        const payment = await recordPayment(
           { supplierId, amount, paidAt: paidAt ?? new Date(), note, userId, clientRequestId },
           session,
         );
+        await recordAudit(
+          {
+            actorId: userId,
+            action: 'supplier_payment.create',
+            entityType: 'supplier_payment',
+            entityId: payment._id,
+            entityLabel: `${payment.paymentNumber} (${supplier.name})`,
+            changes: [{ field: 'amount', from: null, to: amount }],
+          },
+          { session },
+        );
+        return payment;
       }),
   );
 
@@ -103,7 +116,22 @@ async function voidPayment({ userId, supplierId, paymentId, reason }) {
         ? conflict('PAYMENT_ALREADY_VOIDED', 'This payment is already voided')
         : notFound('PAYMENT_NOT_FOUND', 'Payment not found');
     }
-    await Supplier.updateOne({ _id: supplierId }, { $inc: { balance: payment.amount } }, { session });
+    const supplier = await Supplier.findOneAndUpdate(
+      { _id: supplierId },
+      { $inc: { balance: payment.amount } },
+      { session, projection: 'name', lean: true },
+    );
+    await recordAudit(
+      {
+        actorId: userId,
+        action: 'supplier_payment.void',
+        entityType: 'supplier_payment',
+        entityId: payment._id,
+        entityLabel: `${payment.paymentNumber} (${supplier.name})`,
+        changes: [{ field: 'status', from: 'completed', to: 'voided' }],
+      },
+      { session },
+    );
     return payment;
   });
 

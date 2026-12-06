@@ -8,6 +8,7 @@ import {
   manager,
   ok,
   onePage,
+  settings,
   signedInAs,
   superAdmin,
 } from '@/test/pos-fixtures';
@@ -31,9 +32,11 @@ describe('ProductsPage', () => {
 
     const row = (await screen.findByText('Daal Mash')).closest('tr');
     expect(within(row).getByText('Rs 500/kg')).toBeInTheDocument();
-    expect(within(row).getByText('20 kg')).toBeInTheDocument();
+    expect(within(row).getByText('40 × 500 g (20 kg)')).toBeInTheDocument();
     // 3 kg in the shop is at or below the 5 kg alert.
-    expect(within(row).getByText('3 kg')).toBeInTheDocument();
+    expect(within(row).getByText('6 × 500 g (3 kg)')).toBeInTheDocument();
+    const biscuitRow = screen.getByText('Biscuits').closest('tr');
+    expect(within(biscuitRow).getByText('10 × Box of 8 (80 pcs)')).toBeInTheDocument();
     expect(within(row).getByText('Low stock')).toBeInTheDocument();
     expect(screen.getByText('Box of 8')).toBeInTheDocument();
   });
@@ -149,6 +152,34 @@ describe('ProductsPage', () => {
 
     const unit = within(dialog).getByRole('group', { name: 'Unit 1' });
     expect(await within(unit).findByText('This barcode is already in use')).toBeInTheDocument();
+    // Scale barcodes are off, so there is no scale code to set.
+    expect(within(dialog).queryByLabelText('Scale code (optional)')).not.toBeInTheDocument();
+  });
+
+  it('sends the scale code of a weight product and marks one that is taken', async () => {
+    const message = 'Another product already uses this scale code';
+    const fetchMock = mockApi({
+      ...routes,
+      'GET /api/settings': ok({
+        settings: { ...settings, scaleBarcode: { ...settings.scaleBarcode, enabled: true } },
+      }),
+      'PATCH /api/products/product-daal': apiError(409, 'SCALE_CODE_TAKEN', message, [
+        { field: 'scaleCode', message },
+      ]),
+    });
+    const { user } = renderApp('/products');
+
+    await user.click(await screen.findByRole('button', { name: 'Actions for Daal Mash' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Edit' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit Daal Mash' });
+    const scaleCode = within(dialog).getByLabelText('Scale code (optional)');
+    await user.type(scaleCode, '01234');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(scaleCode).toHaveAccessibleDescription(message));
+    expect(lastBody(fetchMock, 'PATCH', '/api/products/product-daal')).toMatchObject({
+      scaleCode: 1234,
+    });
   });
 
   it('adds stock with a cost and an expiry date', async () => {
@@ -196,6 +227,18 @@ describe('ProductsPage', () => {
     expect(screen.getByRole('menuitem', { name: 'Print labels' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Stock history' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add product' })).toBeInTheDocument();
+  });
+
+  it('hides add and edit from a manager without the catalog permission', async () => {
+    const noCatalog = { ...manager, permissions: { ...manager.permissions, catalog: false } };
+    mockApi({ ...routes, ...signedInAs(noCatalog) });
+    const { user } = renderApp('/products');
+
+    await user.click(await screen.findByRole('button', { name: 'Actions for Daal Mash' }));
+
+    expect(await screen.findByRole('menuitem', { name: 'Adjust stock' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Edit' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add product' })).not.toBeInTheDocument();
   });
 
   it('is not available to cashiers', async () => {

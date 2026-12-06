@@ -9,7 +9,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Barcode } from '@/components/Barcode';
 import { PrintArea } from '@/components/PrintArea';
 import { useSettings } from '@/features/settings/use-settings';
@@ -17,11 +19,13 @@ import { formatMoney } from '@/lib/format';
 
 const MAX_COPIES = 100;
 
-/** Prints price labels for the units of `product` that have a barcode. Mounted only while open. */
+/** Prints barcode labels (price optional) for the barcoded units of `product`. Mounted while open. */
 export function BarcodeLabelsDialog({ product, onClose }) {
   const { data: settings } = useSettings();
   const units = product.units.filter((unit) => unit.barcode);
   const [copies, setCopies] = useState(() => Object.fromEntries(units.map((unit) => [unit.id, 1])));
+  // Off by default: prices change often, so a printed price can go stale.
+  const [showPrice, setShowPrice] = useState(false);
   const labels = units.flatMap((unit) => Array.from({ length: copies[unit.id] }, () => unit));
 
   return (
@@ -62,6 +66,16 @@ export function BarcodeLabelsDialog({ product, onClose }) {
             </li>
           ))}
         </ul>
+        {units.length > 0 && (
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id="labels-show-price"
+              checked={showPrice}
+              onCheckedChange={(checked) => setShowPrice(checked === true)}
+            />
+            <Label htmlFor="labels-show-price">Show price on labels</Label>
+          </div>
+        )}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>
             Close
@@ -80,9 +94,11 @@ export function BarcodeLabelsDialog({ product, onClose }) {
               <span className="w-full truncate text-xs font-semibold">
                 {product.name} {unit.label}
               </span>
-              <span className="text-sm font-bold">
-                {formatMoney(unit.price, settings?.currencyLabel)}
-              </span>
+              {showPrice && (
+                <span className="text-sm font-bold">
+                  {formatMoney(unit.price, settings?.currencyLabel)}
+                </span>
+              )}
               <Barcode code={unit.barcode} />
             </div>
           ))}

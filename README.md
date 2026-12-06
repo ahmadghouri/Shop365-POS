@@ -1,6 +1,12 @@
-# MERN Starter Kit
+# Grocery POS
 
-A production-minded MERN starter with secure, session-based authentication.
+A point of sale and stock system for a grocery shop: a barcode till, loose
+items sold by weight, two stock locations, suppliers and customer credit
+(khata). It runs on one shop PC with a local MongoDB and needs
+no internet or outside services.
+
+Going live in a shop? Follow the [go-live checklist](docs/GO-LIVE.md) and set
+up [daily backups](docs/BACKUP.md).
 
 Created by **Muhammad Ahmad**. Released under the [MIT License](LICENSE).
 
@@ -13,20 +19,22 @@ Created by **Muhammad Ahmad**. Released under the [MIT License](LICENSE).
 
 ## Features
 
-- Grocery POS: products sold by weight, volume or piece, with sale units (250 g, 1 kg,
+- Products sold by weight, volume or piece, with sale units (250 g, 1 kg,
   "Box of 8", promo barcodes), generated barcodes and printed labels
-- Two stock locations (warehouse and shop), a stock ledger, transfers, adjustments,
-  and expiry tracking
-- Suppliers, purchase orders with one-click receiving, supplier balances and payments
-- Cash till with barcode scanning, custom weights, a capped cashier discount,
-  receipts, voids, returns and reports
-- Staff accounts with roles (super_admin, manager, cashier), created by the super_admin (no public sign-up)
-- Login, logout, and "sign out everywhere"
-- Short-lived JWT access token (memory only) + rotating refresh token (httpOnly cookie)
-- Refresh token reuse detection and per-device session list with remote sign out
-- Forgot password / reset password (single-use, hashed, expiring tokens)
-- Rate limiting, CSRF origin checks, security headers, validated env config
-- Light and dark theme, accessible forms, reusable UI components
+- Till with barcode scanning, weighing-scale labels, custom weights, a capped
+  cashier discount, receipts, voids and returns
+- Customers with credit (khata), credit limits and payments
+- Two stock locations (warehouse and shop), a stock ledger, transfers,
+  adjustments, stock counts and expiry tracking
+- Suppliers, purchase orders with one-click receiving, supplier balances and
+  payments
+- Reports (sales, margins, dead stock) and an audit log
+- Staff accounts per person with roles (super_admin, manager, cashier) and
+  per-manager permissions, created by the super_admin (no public sign-up)
+- Secure sessions: short-lived access token, rotating refresh cookie, "sign out
+  everywhere", password reset, rate limiting and validated config
+- Database backup and restore scripts
+- Light and dark theme
 
 ## Project structure
 
@@ -145,6 +153,8 @@ In development, password reset emails are printed to the API log
 | `pnpm dev:backend` / `pnpm dev:frontend` | Start only one part |
 | `pnpm seed` | Create a super_admin, a manager, and a cashier (skips existing users; MongoDB must be running) |
 | `pnpm --filter backend seed:demo` | Add sample products, suppliers, stock and sales (development only, once) |
+| `pnpm --filter backend backup` | Back up the database to `backend/backups/` (keeps the newest 14) |
+| `pnpm --filter backend restore <folder> --yes` | Replace all data with a backup (without `--yes` it only shows the plan) |
 | `pnpm lint` | ESLint for backend and frontend |
 | `pnpm test` | Backend and frontend Jest suites |
 | `pnpm test:e2e` | Playwright E2E (starts API + web app automatically) |
@@ -153,8 +163,25 @@ In development, password reset emails are printed to the API log
 This is a pnpm workspace (`pnpm-workspace.yaml`) with one lockfile. Run a
 package script with `pnpm --filter <backend|frontend|e2e> <script>`.
 
+## Backups
+
+```bash
+pnpm --filter backend backup
+pnpm --filter backend restore "<backup folder>" --yes
+```
+
+A backup is a timestamped folder with one Extended JSON file per collection
+and a `manifest.json`. It runs while the shop is open. Configure it with
+`BACKUP_DIR` and `BACKUP_KEEP` in `backend/.env`. Backups hold password hashes
+and customer data, so keep them private. Restore checks the backup, saves the
+current data as a backup, then replaces it and signs everyone out; stop the API
+first. [docs/BACKUP.md](docs/BACKUP.md) covers restoring, a daily Windows Task
+Scheduler job and copies to a USB drive or cloud folder.
+
 ## Documentation
 
+- [docs/GO-LIVE.md](docs/GO-LIVE.md): checklist before using the POS in a shop
+- [docs/BACKUP.md](docs/BACKUP.md): backup, restore and daily scheduling
 - [docs/POS.md](docs/POS.md): products, stock, purchasing, selling and reports
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): layers, folders, conventions
 - [docs/AUTH.md](docs/AUTH.md): token, session, and password reset flows

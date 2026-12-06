@@ -9,9 +9,10 @@ const KIND_LABELS = Object.freeze({
   purchase: 'Purchase received',
   payment: 'Payment',
   payment_void: 'Payment voided',
+  return: 'Returned to supplier',
 });
 
-/** Purchases and payments in a date range, with the running balance (what we owe). */
+/** Purchases, payments and returns in a date range, with the running balance (what we owe). */
 export function SupplierStatement({ supplierId }) {
   const { data: settings } = useSettings();
   const { filters, setFilters } = useDateRangeParams();
@@ -39,7 +40,7 @@ export function SupplierStatement({ supplierId }) {
     },
     {
       id: 'debit',
-      header: 'Paid',
+      header: 'Paid or returned',
       className: 'text-right tabular-nums',
       cell: (entry) => amount(entry.debit),
     },

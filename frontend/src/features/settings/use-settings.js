@@ -6,7 +6,7 @@ const settingsKey = ['settings'];
 // Settings rarely change, and a save here writes the new value straight into the cache.
 const SETTINGS_STALE_TIME = 10 * 60 * 1000;
 
-/** Shop settings: name, contact details, currency label, time zone, receipt footer, discount limit. */
+/** Shop settings: shop details, time zone, receipt footer, discount limit, scale labels. */
 export function useSettings() {
   return useQuery({
     queryKey: settingsKey,

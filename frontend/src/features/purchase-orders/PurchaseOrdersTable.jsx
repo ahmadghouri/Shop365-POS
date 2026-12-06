@@ -12,13 +12,15 @@ import { Spinner } from '@/components/ui/spinner';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { DataTable } from '@/components/data-table/DataTable';
 import { StatusBadge } from '@/components/StatusBadge';
+import { useAuth } from '@/features/auth/auth-context';
+import { can } from '@/features/auth/roles';
 import { useSettings } from '@/features/settings/use-settings';
 import { formatDate, formatMoney } from '@/lib/format';
 import { RECEIVABLE_STATUSES, useStatusChange } from './use-status-change';
 
-/** The actions the order's detail page offers for its status. */
-function OrderActions({ order, pending, onConfirm }) {
-  const isDraft = order.status === 'draft';
+/** The actions the order's detail page offers for its status and the user's permissions. */
+function OrderActions({ order, canChange, canReceive, pending, onConfirm }) {
+  const canEdit = canChange && order.status === 'draft';
 
   return (
     <DropdownMenu modal={false}>
@@ -35,7 +37,7 @@ function OrderActions({ order, pending, onConfirm }) {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {isDraft && (
+        {canEdit && (
           <DropdownMenuItem asChild>
             <Link to={`/purchase-orders/${order.id}/edit`}>
               <Pencil aria-hidden="true" />
@@ -43,23 +45,29 @@ function OrderActions({ order, pending, onConfirm }) {
             </Link>
           </DropdownMenuItem>
         )}
-        {isDraft && (
+        {canEdit && (
           <DropdownMenuItem onSelect={() => onConfirm('order', order)}>
             <Send aria-hidden="true" />
             Mark as ordered
           </DropdownMenuItem>
         )}
-        <DropdownMenuItem asChild>
-          <Link to={`/purchase-orders/${order.id}?receive=1`}>
-            <PackageCheck aria-hidden="true" />
-            Receive
-          </Link>
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onSelect={() => onConfirm('cancel', order)}>
-          <X aria-hidden="true" />
-          Cancel order
-        </DropdownMenuItem>
+        {canReceive && (
+          <DropdownMenuItem asChild>
+            <Link to={`/purchase-orders/${order.id}?receive=1`}>
+              <PackageCheck aria-hidden="true" />
+              Receive
+            </Link>
+          </DropdownMenuItem>
+        )}
+        {canChange && (
+          <>
+            {(canEdit || canReceive) && <DropdownMenuSeparator />}
+            <DropdownMenuItem variant="destructive" onSelect={() => onConfirm('cancel', order)}>
+              <X aria-hidden="true" />
+              Cancel order
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -67,6 +75,9 @@ function OrderActions({ order, pending, onConfirm }) {
 
 /** Purchase orders from `usePurchaseOrderList`; a row opens its order, its menu changes it. */
 export function PurchaseOrdersTable({ query, onPageChange }) {
+  const { user } = useAuth();
+  const canChange = can(user, 'purchaseOrders');
+  const canReceive = can(user, 'receivePurchaseOrders');
   const { data: settings } = useSettings();
   const statusChange = useStatusChange();
   const money = (paisa) => formatMoney(paisa, settings?.currencyLabel);
@@ -105,7 +116,9 @@ export function PurchaseOrdersTable({ query, onPageChange }) {
       className: 'hidden md:table-cell',
       cell: (order) => formatDate(order.createdAt, settings?.timezone),
     },
-    {
+  ];
+  if (canChange || canReceive) {
+    columns.push({
       id: 'actions',
       header: <span className="sr-only">Actions</span>,
       className: 'text-right',
@@ -113,12 +126,14 @@ export function PurchaseOrdersTable({ query, onPageChange }) {
         RECEIVABLE_STATUSES.includes(order.status) && (
           <OrderActions
             order={order}
+            canChange={canChange}
+            canReceive={canReceive}
             pending={statusChange.pendingId === order.id}
             onConfirm={statusChange.confirm}
           />
         ),
-    },
-  ];
+    });
+  }
 
   return (
     <>
