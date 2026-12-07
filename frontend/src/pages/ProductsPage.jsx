@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { Barcode, Ellipsis, History, PackagePlus, Pencil, Plus, Shuffle } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -102,6 +103,23 @@ export function ProductsPage() {
   // `{ type, product }` while a dialog is open; `edit` without a product adds one.
   const [dialog, setDialog] = useState(null);
   const Dialog = dialog && DIALOGS[dialog.type];
+  // Products picked for printing labels together, by id. Kept across pages and filters.
+  const [selected, setSelected] = useState({});
+  const selectedProducts = Object.values(selected);
+  const pageProducts = productsQuery.data?.products ?? [];
+  const allOnPageSelected =
+    pageProducts.length > 0 && pageProducts.every((product) => selected[product.id]);
+
+  function toggleSelected(products, checked) {
+    setSelected((current) => {
+      const next = { ...current };
+      for (const product of products) {
+        if (checked) next[product.id] = product;
+        else delete next[product.id];
+      }
+      return next;
+    });
+  }
 
   const categoryOptions = [
     { value: '', label: 'All categories' },
@@ -112,6 +130,25 @@ export function ProductsPage() {
   ];
 
   const columns = [
+    {
+      id: 'select',
+      header: (
+        <Checkbox
+          aria-label="Select all products on this page"
+          checked={allOnPageSelected}
+          disabled={pageProducts.length === 0}
+          onCheckedChange={(checked) => toggleSelected(pageProducts, checked === true)}
+        />
+      ),
+      className: 'w-8',
+      cell: (product) => (
+        <Checkbox
+          aria-label={`Select ${product.name}`}
+          checked={Boolean(selected[product.id])}
+          onCheckedChange={(checked) => toggleSelected([product], checked === true)}
+        />
+      ),
+    },
     {
       id: 'name',
       header: 'Product',
@@ -222,6 +259,20 @@ export function ProductsPage() {
           options={LOW_STOCK_OPTIONS}
           onChange={(lowStock) => setFilters({ lowStock })}
         />
+        {selectedProducts.length > 0 && (
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              onClick={() => setDialog({ type: 'labels', products: selectedProducts })}
+            >
+              <Barcode aria-hidden="true" />
+              Print labels ({selectedProducts.length})
+            </Button>
+            <Button variant="ghost" onClick={() => setSelected({})}>
+              Clear selection
+            </Button>
+          </div>
+        )}
       </div>
 
       <DataTable
@@ -234,7 +285,13 @@ export function ProductsPage() {
         emptyMessage="No products match your filters."
       />
 
-      {Dialog && <Dialog product={dialog.product} onClose={() => setDialog(null)} />}
+      {Dialog && (
+        <Dialog
+          product={dialog.product}
+          products={dialog.products}
+          onClose={() => setDialog(null)}
+        />
+      )}
     </div>
   );
 }
