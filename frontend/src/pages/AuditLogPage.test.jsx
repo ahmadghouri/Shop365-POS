@@ -27,11 +27,25 @@ const payment = {
   changes: [{ field: 'amount', from: null, to: 100000 }],
   createdAt: '2026-12-02T06:00:00.000Z',
 };
+/** A sale synced from an offline till, which charged the older price of a unit. */
+const offlinePrice = {
+  id: 'log-3',
+  actor: { id: manager.id, name: manager.name },
+  action: 'sale.offline_price',
+  entityType: 'sale',
+  entityId: 'sale-9',
+  entityLabel: 'INV-000009',
+  changes: [{ field: 'Daal Mash 500 g', from: 25000, to: 24000 }],
+  createdAt: '2026-12-02T07:00:00.000Z',
+};
 
 const routes = {
   ...signedInAs(superAdmin),
   'GET /api/admin/users?limit=100': ok({ users: [superAdmin, manager], pagination: onePage(2) }),
-  'GET /api/audit-logs?page=1': ok({ entries: [payment, priceChange], pagination: onePage(2) }),
+  'GET /api/audit-logs?page=1': ok({
+    entries: [offlinePrice, payment, priceChange],
+    pagination: onePage(3),
+  }),
   'GET /api/audit-logs?page=1&action=product.update': ok({
     entries: [priceChange],
     pagination: onePage(1),
@@ -57,6 +71,9 @@ describe('AuditLogPage', () => {
     expect(row.getByText('Shop stock: 0 g → 6 kg')).toBeInTheDocument();
     expect(row.getByText('02-Dec-2026, 10:00 am')).toBeInTheDocument();
     expect(rowFor('PAY-000001 (Karachi Traders)').getByText('Amount: Rs 1,000')).toBeInTheDocument();
+    const offlineRow = rowFor('INV-000009');
+    expect(offlineRow.getByText('Offline sale at an older price')).toBeInTheDocument();
+    expect(offlineRow.getByText('Daal Mash 500 g: Rs 250 → Rs 240')).toBeInTheDocument();
   });
 
   it('filters by action', async () => {

@@ -60,7 +60,7 @@
 
 <table>
   <tr><th style="width:28%">Agar aap hain</th><th>Ye parhein</th></tr>
-  <tr><td>Cashier</td><td>Chapter 2, 3 aur Hissa A (till). Quick reference card (chapter 18) till ke paas rakhein.</td></tr>
+  <tr><td>Cashier</td><td>Chapter 2, 3 aur Hissa A (till). Quick reference card (chapter 19) till ke paas rakhein.</td></tr>
   <tr><td>Manager</td><td>Chapter 2, 3, Hissa A (taa ke till par madad kar sakein) aur Hissa B.</td></tr>
   <tr><td>Owner</td><td>Sab kuch. Hissa C sirf aap ke liye hai.</td></tr>
 </table>
@@ -165,26 +165,27 @@ Manager Al-Rehman Traders se 50 kg Basmati Chawal Rs 330 per kg par 18% GST ke s
   <tr><td>Sales dekhna</td><td class="yes">Sab</td><td class="yes">Sab</td><td class="part">Sirf apni</td></tr>
   <tr><td>Customers add karna, khata payment lena</td><td class="yes">Haan</td><td class="yes">Haan</td><td class="yes">Haan</td></tr>
   <tr><td>Customer ki credit limit lagana, khata payment void karna</td><td class="yes">Haan</td><td class="yes">Haan *</td><td class="no">Nahi</td></tr>
-  <tr><td>Sale void karna, return lena</td><td class="yes">Haan</td><td class="yes">Haan *</td><td class="no">Nahi</td></tr>
+  <tr><td>Sale void karna, return lena (internet ke baghair cash refund bhi)</td><td class="yes">Haan</td><td class="yes">Haan *</td><td class="no">Nahi</td></tr>
   <tr><td>Products, categories, barcodes, labels</td><td class="yes">Haan</td><td class="yes">Haan *</td><td class="no">Nahi</td></tr>
+  <tr><td>Packs dekhna (har pack kitna aaya, bika aur bacha)</td><td class="yes">Haan</td><td class="yes">Haan</td><td class="no">Nahi</td></tr>
   <tr><td>Stock: adjust, transfer, count, convert, expiry</td><td class="yes">Haan</td><td class="yes">Haan *</td><td class="no">Nahi</td></tr>
   <tr><td>Suppliers, purchase orders, receiving, payments, returns</td><td class="yes">Haan</td><td class="yes">Haan *</td><td class="no">Nahi</td></tr>
-  <tr><td>Reports, reorder, profit, aur cost prices, margins aur stock value dekhna</td><td class="yes">Haan</td><td class="yes">Haan *</td><td class="part">Aaj ki apni sales (Dashboard)</td></tr>
+  <tr><td>Reports, reorder, Stock overview, Product report, profit, aur cost prices, margins aur stock value dekhna</td><td class="yes">Haan</td><td class="yes">Haan *</td><td class="part">Aaj ki apni sales (Dashboard)</td></tr>
   <tr><td>Staff accounts, manager permissions</td><td class="yes">Haan</td><td class="no">Nahi</td><td class="no">Nahi</td></tr>
   <tr><td>Settings (dukaan ki details, discount limit, scale)</td><td class="yes">Haan</td><td class="no">Nahi</td><td class="no">Nahi</td></tr>
   <tr><td>Audit log</td><td class="yes">Haan</td><td class="no">Nahi</td><td class="no">Nahi</td></tr>
 </table>
-<p class="muted">* Owner ye cheezein har manager ke liye band kar sakta hai. Chapter 14 mein "Manager permissions" dekhein. Jis manager ka <span class="ui">Reports</span> switch off ho, use dukaan ki cost prices, margins, profit aur stock value kahin nazar nahi aate. Supplier bill ki prices (purchase orders, receiving, supplier statements, debit notes) phir bhi nazar aati hain.</p>
+<p class="muted">* Owner ye cheezein har manager ke liye band kar sakta hai. Chapter 15 mein "Manager permissions" dekhein. Jis manager ka <span class="ui">Reports</span> switch off ho, use dukaan ki cost prices, margins, profit aur stock value kahin nazar nahi aate. Supplier bill ki prices (purchase orders, receiving, supplier statements, debit notes) phir bhi nazar aati hain.</p>
 
 <h3>Sunehri usool</h3>
 <p>System in usoolon par khud amal karwata hai. Jo kaam inhein toray, system usay mana kar deta hai aur message dikhata hai.</p>
 <ol>
-  <li><strong>Stock kabhi zero se neeche nahi jata.</strong> Jitna stock system mein us jagah par hai, us se zyada aap bech, transfer, return ya nikaal nahi sakte. Pehle stock theek karein (receive, transfer ya adjust).</li>
-  <li><strong>Till sirf shop ke stock se bechta hai.</strong> Godaam ka stock bechne se pehle shop mein transfer karna zaroori hai.</li>
+  <li><strong>Stock zero se neeche sirf tab jata hai jab cashier till par ijazat de, ya offline till ka bill sync ho.</strong> Jitna stock system mein us jagah par hai, us se zyada aap transfer, return ya nikaal nahi sakte. Pehle stock theek karein (receive, transfer ya adjust).</li>
+  <li><strong>Till pehle shop ke stock se bechta hai.</strong> Shop ka stock kam ho to till poochta hai, phir baqi godaam se ya minus mein kaatta hai. Shop khaali hone se pehle stock transfer karein.</li>
   <li><strong>Price system se aati hai.</strong> Agar cart khula ho aur price badal jaye, to sale ruk jati hai aur cashier ko naya total dikhta hai.</li>
   <li><strong>Cashier ka discount mehdood hai</strong>, owner ki setting ke mutabiq. Manager aur owner zyada de sakte hain.</li>
   <li><strong>Customer apni credit limit se zyada udhaar nahi le sakta.</strong> Limit 0 ka matlab hai bilkul khata nahi.</li>
-  <li><strong>Kuch bhi delete nahi hota.</strong> Staff, products, categories, suppliers aur customers deactivate hote hain, delete nahi. Sales void hoti hain, delete nahi. Is tarah history aur reports durust rehti hain.</li>
+  <li><strong>Jis cheez ki history ho woh delete nahi hoti.</strong> Staff, categories, suppliers aur customers deactivate hote hain, delete nahi. Product sirf tab delete hota hai jab woh kabhi stock mein nahi aaya, bika nahi, order ya count nahi hua (ghalti se bana hua); warna usay deactivate karein. Sales void hoti hain, delete nahi. Is tarah history aur reports durust rehti hain.</li>
   <li><strong>Har ahem tabdeeli record hoti hai</strong> audit log mein, karne wale ke naam ke saath.</li>
 </ol>
 
@@ -218,7 +219,7 @@ Manager Al-Rehman Traders se 50 kg Basmati Chawal Rs 330 per kg par 18% GST ke s
   <tr><td><span class="ui">Customers</span></td><td>Har us shakhs ko jise bechne ki ijazat hai</td></tr>
   <tr><td><span class="ui">Reports</span></td><td>Manager aur owner (agar reports on hon)</td></tr>
   <tr><td>Catalog: <span class="ui">Products</span>, <span class="ui">Categories</span></td><td>Manager aur owner</td></tr>
-  <tr><td>Inventory: <span class="ui">Transfers</span>, <span class="ui">Stock movements</span>, <span class="ui">Expiry</span>, <span class="ui">Stock counts</span>, <span class="ui">Conversions</span></td><td>Manager aur owner</td></tr>
+  <tr><td>Inventory: <span class="ui">Stock overview</span>, <span class="ui">Transfers</span>, <span class="ui">Stock movements</span>, <span class="ui">Expiry</span>, <span class="ui">Stock counts</span>, <span class="ui">Conversions</span></td><td>Manager aur owner (<span class="ui">Stock overview</span> ke liye reports on honi chahiye)</td></tr>
   <tr><td>Purchasing: <span class="ui">Purchase orders</span>, <span class="ui">Suppliers</span>, <span class="ui">Reorder</span></td><td>Manager aur owner (<span class="ui">Reorder</span> ke liye reports on honi chahiye)</td></tr>
   <tr><td>Admin: <span class="ui">Staff</span>, <span class="ui">Settings</span>, <span class="ui">Audit log</span></td><td>Sirf owner</td></tr>
   <tr><td><span class="ui">My profile</span></td><td>Sab ko</td></tr>
@@ -231,7 +232,7 @@ Manager Al-Rehman Traders se 50 kg Basmati Chawal Rs 330 per kg par 18% GST ke s
   <li><span class="ui">Payments today</span> batata hai ke har payment method (Cash, JazzCash, Easypaisa, Bank transfer, Card) se kitna aaya, us tareeqe se wapis kiye gaye refunds minus kar ke. Khata is mein shamil nahi. <span class="ui">Cash in drawer today</span> woh cash hai jo aaj ki sales se, cash refunds ke baad, drawer mein hona chahiye.</li>
   <li><span class="ui">Open the till</span> aap ko <span class="ui">Point of sale</span> page par le jata hai.</li>
   <li>Manager aur owner ko <span class="ui">Needs attention</span> bhi nazar aata hai: <span class="ui">Low in the shop</span>, <span class="ui">Low in the warehouse</span> aur <span class="ui">Expired batches</span>. Line par click karein to list khul jati hai.</li>
-  <li>Jin managers aur owner ki reports on hon, unhein <span class="ui">This month at a glance</span> bhi nazar aata hai: is mahine ki sales, pichla mahina, pichle mahine ke muqable mein farq, is mahine ka profit, aur chaar charts (<span class="ui">Daily sales</span>, <span class="ui">Monthly sales</span>, <span class="ui">Top products</span>, <span class="ui">Sales by category</span>). <span class="ui">All reports</span> Reports page kholta hai. Chapter 13 dekhein.</li>
+  <li>Jin managers aur owner ki reports on hon, unhein <span class="ui">This month at a glance</span> bhi nazar aata hai: is mahine ki sales, pichla mahina, pichle mahine ke muqable mein farq, is mahine ka profit, aur chaar charts (<span class="ui">Daily sales</span>, <span class="ui">Monthly sales</span>, <span class="ui">Top products</span>, <span class="ui">Sales by category</span>). <span class="ui">All reports</span> Reports page kholta hai. Chapter 14 dekhein.</li>
   <li><span class="ui">Active sessions</span> un devices ki list hai jahan aap signed in hain. <span class="ui">Sign out everywhere</span> aap ko sab jagah se sign out kar deta hai, is device se bhi.</li>
 </ul>
 <figure data-shot="dashboard">Owner ka Dashboard: aaj ki sales, "Needs attention" aur "This month at a glance" ka shuru.</figure>
@@ -265,7 +266,7 @@ Manager Al-Rehman Traders se 50 kg Basmati Chawal Rs 330 per kg par 18% GST ke s
 
 <!-- ===================================================================== -->
 <h2 class="part" id="part-a">Hissa A. Cashier</h2>
-<p class="part-intro">Till par cashier ka saara kaam: scan aur wazan karna, discount, khata sale, sale complete karna aur print karna, receipt dobara print karna aur purani sales dhoondna. Manager aur owner bhi yahi till istemal karte hain.</p>
+<p class="part-intro">Till par cashier ka saara kaam: scan aur wazan karna, discount, khata sale, sale complete karna aur print karna, receipt dobara print karna, purani sales dhoondna, aur internet band ho to bechna. Manager aur owner bhi yahi till istemal karte hain.</p>
 
 <h2 class="chapter" id="till"><span class="num">4</span>Till kholein</h2>
 
@@ -281,7 +282,7 @@ Manager Al-Rehman Traders se 50 kg Basmati Chawal Rs 330 per kg par 18% GST ke s
 </div>
 
 <h3>Till ki screen</h3>
-<p>Till poori screen par hota hai. Top bar mein dukaan ka naam, <span class="ui">Cashier:</span> ke saath aap ka naam, <span class="ui">Sales</span>, <span class="ui">Keyboard shortcuts</span> button (keyboard wala icon), light ya dark button aur <span class="ui">Sign out</span> hota hai. Managers ko <span class="ui">Back to app</span> bhi nazar aata hai, jo wapis menu par le jata hai.</p>
+<p>Till poori screen par hota hai. Top bar mein dukaan ka naam, <span class="ui">Cashier:</span> ke saath aap ka naam, <span class="ui">Sales</span>, <span class="ui">Keyboard shortcuts</span> button (keyboard wala icon), light ya dark button aur <span class="ui">Sign out</span> hota hai. Managers ko <span class="ui">Back to app</span> bhi nazar aata hai, jo wapis menu par le jata hai. Internet band ho to top bar mein laal <span class="ui">Offline</span> badge aata hai, aur jab bills sync ke intezar mein hon to <span class="ui">N to sync</span> button (chapter 8 dekhein).</p>
 <ul>
   <li><strong>Baayein:</strong> search box (yahan scan ya type karein) aur <strong>cart</strong>, jis mein har line, us ki ginti aur price hai.</li>
   <li><strong>Daayein:</strong> <span class="ui">Customer</span>, <span class="ui">Subtotal</span>, <span class="ui">Discount</span>, <span class="ui">Total</span>, <span class="ui">Cash received (F4)</span>, note wale buttons, <span class="ui">Other</span> (doosre payment tareeqe), <span class="ui">Change</span> aur complete ke do buttons.</li>
@@ -298,6 +299,9 @@ Manager Al-Rehman Traders se 50 kg Basmati Chawal Rs 330 per kg par 18% GST ke s
   <tr><td><kbd>F8</kbd></td><td><span class="ui">Complete &amp; print</span> (sale complete aur receipt print)</td></tr>
   <tr><td><kbd>F9</kbd></td><td><span class="ui">Complete sale</span> (bina print)</td></tr>
   <tr><td><kbd>Esc</kbd></td><td>Cart khaali karti hai (pehle poochti hai)</td></tr>
+  <tr><td><kbd>Alt+H</kbd></td><td>Bill ko <span class="ui">Hold</span> karti hai</td></tr>
+  <tr><td><kbd>Alt+R</kbd></td><td><span class="ui">Held bills</span> kholti hai</td></tr>
+  <tr><td><kbd>Alt+T</kbd></td><td><span class="ui">Return</span> kholti hai (owner aur managers)</td></tr>
   <tr><td><kbd>Alt+C</kbd></td><td>Customer chunein</td></tr>
   <tr><td><kbd>Alt+I</kbd></td><td><span class="ui">Discount</span> box par jati hai</td></tr>
   <tr><td><kbd>Alt+K</kbd></td><td><span class="ui">On khata</span> box par jati hai (customer chunne ke baad)</td></tr>
@@ -329,12 +333,14 @@ Manager Al-Rehman Traders se 50 kg Basmati Chawal Rs 330 per kg par 18% GST ke s
 <p>Naam ke saath laal warning ka nishaan ho to us product ka shop mein <strong>expired stock</strong> hai. Jo cheez bech rahe hain us ki date check karein aur manager ko batayein.</p>
 
 <h3>Size chunein ya custom wazan likhein</h3>
-<p>Jab product ke sizes (units) hon, ya woh wazan ya volume se bikta ho, to chunne par ek window khulti hai:</p>
+<p>Jab product ke sizes (units) hon, ya woh wazan ya volume se bikta ho, to chunne par ek window khulti hai. Upar rate aur shop ka stock likha hota hai, misaal "Rs 120/kg · 15 kg in shop".</p>
 <ul>
   <li>Unit ka button dabayein (misaal: <span class="ui">250 g</span>, <span class="ui">1 kg</span>, <span class="ui">Box of 8</span>). Us par price likhi hoti hai.</li>
+  <li>Har unit button par ye bhi likha hota hai ke shop ka stock kitne units ke liye kaafi hai. Misaal: shop mein 15 kg atta ho to <span class="ui">5 kg</span> bag par <span class="ui">Enough for 3</span> aur <span class="ui">10 kg bag</span> par <span class="ui">Enough for 1</span>.</li>
+  <li>Agar shop mein ek unit se bhi kam ho to button par laal <span class="ui">Not enough in shop</span> likha hota hai. Button phir bhi kaam karta hai; sale complete karte waqt till poochega (neeche "Jab shop ka stock kam ho" dekhein). Behtar hai ke manager ko batayein taa ke woh godaam se stock transfer kare.</li>
   <li>Ya <span class="ui">Custom quantity</span> mein miqdaar likhein (misaal: 1.25 kg chicken ke liye 1.25). <span class="ui">Price</span> batata hai kitne ki banti hai. <span class="ui">Add to cart</span> dabayein.</li>
 </ul>
-<figure data-shot="pos-units" class="medium">Chicken chunte hue: unit chunein, ya custom wazan likhein. Price per kg rate se nikalti hai.</figure>
+<figure data-shot="pos-units" class="medium">Cooking Oil chunte hue jab shop mein 1 L hai: 1 L button par "Enough for 1" aur 5 L tin par "Not enough in shop". Custom 0.5 L ki price per L rate se banti hai.</figure>
 <p>Jo product piece se bikta ho aur us ke units na hon, woh seedha cart mein chala jata hai.</p>
 
 <h3>Scale label wali tuli hui cheezein</h3>
@@ -348,6 +354,22 @@ Manager Al-Rehman Traders se 50 kg Basmati Chawal Rs 330 per kg par 18% GST ke s
   <li><span class="ui">Clear (Esc)</span> <span class="ui">Clear cart</span> se tasdeeq ke baad sab kuch hata deta hai.</li>
 </ul>
 <p>Ek sale mein zyada se zyada 200 lines ho sakti hain. Agar till ye bataye, to ye sale complete karein aur nayi shuru karein.</p>
+
+<h3>Bill hold karein (Alt+H)</h3>
+<p>Ek customer ki bari tokri till par hai aur agle customer ke paas sirf ek do cheezein hain. Bare bill ko hold karein, jaldi wale customer ko pehle nipta dein, phir bara bill wapas layein.</p>
+<ol class="steps">
+  <li><span class="ui">Hold (Alt+H)</span> dabayein.</li>
+  <li>Chahein to naam ya note likhein (maslan "Neeli shirt wale uncle") aur <span class="ui">Hold bill</span> dabayein. Cart ab khaali hai.</li>
+  <li>Agle customer ko aam tareeqe se sale karein.</li>
+  <li><span class="ui">Held bills (Alt+R)</span> dabayein. Saath wala number batata hai kitne bill intezar mein hain. Har bill par note, items, total, waqt aur hold karne wale ka naam hota hai.</li>
+  <li>Bill par <span class="ui">Resume</span> dabayein. Us ki cheezein cart mein wapas aa jati hain. Sale aam tareeqe se mukammal karein.</li>
+</ol>
+<ul>
+  <li>Agar resume karte waqt cart mein cheezein hon, to wo bill us ki jagah hold ho jata hai, kuch zaya nahi hota.</li>
+  <li>Held bills isi till par rehte hain, page reload hone par bhi. Ye stock alag nahi rakhte, aur total aaj ki prices se banta hai.</li>
+  <li>Discount, customer aur cash yaad nahi rehte. Resume ke baad dobara likhein.</li>
+  <li>Zyada se zyada 20 bill hold ho sakte hain. Jo bill nahi chahiye, use <span class="ui">Held bills</span> mein dabbe (bin) wale button se delete karein.</li>
+</ul>
 
 <h3>Price check (F6)</h3>
 <p>Jab customer pooche "ye kitne ka hai?" tab istemal karein. Cart mein kuch add nahi hota.</p>
@@ -404,21 +426,37 @@ Manager Al-Rehman Traders se 50 kg Basmati Chawal Rs 330 per kg par 18% GST ke s
 
 <h3>Receipt</h3>
 <p>Receipt 80 mm receipt paper par print hoti hai. Is par dukaan ka naam, pata aur phone, invoice number (misaal INV-000008), date, cashier, har cheez apne size ke saath, subtotal, discount, round off, total, cash aur change (ya non-cash bill par "Paid by: JazzCash (Ref ...)"), aur Settings wala footer text hota hai. Khata sale par <span class="ui">On khata</span> raqam aur customer ka naya <span class="ui">Khata balance</span> bhi hota hai. Receipt ke aakhir mein invoice number ka barcode hota hai, taa ke usay scan kar ke sale dobara dhoondi ja sake.</p>
-<figure data-shot="receipt-print" class="receipt">Print hui receipt (80 mm). Neeche wala barcode Sales page par yehi sale kholta hai.</figure>
+<p><strong>Offer ki bachat:</strong> jis unit ki apni price us ki auto price se kam ho, woh <strong>offer</strong> hai (misaal Surf Excel "Offer" Rs 470, jab "Regular" Rs 500 ka hai; chapter 9 dekhein).</p>
+<ul>
+  <li><strong>Cart</strong> mein aisi line par har pack ki bachat likhi hoti hai, misaal <span class="ui">Offer · Rs 470 (Rs 30 off)</span>.</li>
+  <li><strong>Receipt</strong> par us line ke neeche poori line ki bachat hoti hai, misaal do Offer packs par "Offer: Rs 60 off".</li>
+  <li>Totals ke baad "You saved Rs ..." likha hota hai: tamam offers ki bachat plus bill ka discount. Koi bachat na ho to ye line nahi aati.</li>
+</ul>
+<p>Internet band ho to receipt ki jagah temporary slip milti hai, jis par <span class="ui">Invoice</span> ki jagah <span class="ui">Slip</span> likha hota hai (chapter 8 dekhein).</p>
+<figure data-shot="receipt-print" class="receipt">Offer wali print hui receipt (80 mm): Surf Excel (Offer) line ke neeche "Offer: Rs 30 off", aur totals ke baad "You saved Rs 50" (offer aur Rs 20 discount). Neeche wala barcode Sales page par yehi sale kholta hai.</figure>
 
 <div class="rules">
   <div class="do"><h5>Karein</h5><ul><li>Paise lene se pehle screen ka total check karein.</li><li>Baqi paise customer ke saamne counter par ginein.</li><li>Customer ko receipt chahiye ho to <kbd>F8</kbd> istemal karein.</li></ul></div>
   <div class="dont"><h5>Na karein</h5><ul><li>"Pakka karne ke liye" complete do dafa na dabayein. Sale kabhi do dafa charge nahi hoti, lekin window ka intezar karein.</li><li>Jo cheez scan na ho, usay koi aur product type kar ke na bechein. Manager ko bulayein.</li></ul></div>
 </div>
 
+<h3>Jab shop ka stock kam ho</h3>
+<p>Agar system mein shop ka stock cart se kam hai, to till sale nahi rokta. Ek window har kam wale product ko dikhati hai:</p>
+<ul>
+  <li><span class="ui">Take from the warehouse?</span>: godaam mein kaafi stock hai. <span class="ui">Take from warehouse</span> dabayein. Pehle shop ka stock katta hai aur baqi godaam ke stock se.</li>
+  <li><span class="ui">Not enough stock, even in the warehouse</span>: laal line batati hai ke kaun sa stock minus mein jayega, misaal "The warehouse stock goes to -600 g". Sale complete karne ke liye <span class="ui">Sell anyway</span> dabayein. Shop only product (jaise gosht) shop mein minus mein jata hai.</li>
+  <li><span class="ui">Cancel</span> se cart waisa hi rehta hai. Kam wali lines par "Only ... in the shop" likha hota hai, taake aap quantity kam karein ya line hata dein.</li>
+</ul>
+<p>Minus wale product par Products page par <span class="ui">Minus stock</span> likha aata hai. Agla stock jo aaye (purchase order, transfer ya adjustment) pehle minus poora karta hai, aur <span class="ui">Reorder</span> usay suggested quantity mein jor deta hai. Sale void ho to stock wapas wahin jata hai jahan se kata tha.</p>
+
 <h3>Jab till sale se mana kare</h3>
 <p>Cart hamesha mehfooz rehta hai, is liye masla theek kar ke dobara complete daba sakte hain. Sale kabhi do dafa charge nahi hoti.</p>
 <table>
   <tr><th style="width:30%">Message</th><th style="width:33%">Matlab</th><th>Kya karein</th></tr>
-  <tr><td>"Not enough stock in the shop for the highlighted items"</td><td>System mein shop ka stock us se kam hai jitna aap bech rahe hain. Line par "Only ... in stock" likha hota hai.</td><td>Quantity kam karein ya line hata dein. Manager ko batayein, shayad godaam se stock transfer karna pare.</td></tr>
+  <tr><td>"Not enough stock in the shop for the highlighted items"</td><td>Shop ka stock kam tha aur aap ne <span class="ui">Cancel</span> dabaya. Line par "Only ... in the shop" likha hota hai.</td><td>Quantity kam karein ya line hata dein, ya dobara complete kar ke ijazat dein. Manager ko batayein, shayad godaam se stock transfer karna pare.</td></tr>
   <tr><td>"Prices changed (the new total is ...)"</td><td>Till load hone ke baad manager ne price badli.</td><td>Cart ab nayi prices dikhata hai. Customer ko naya total batayein aur dobara complete karein.</td></tr>
   <tr><td>"Some items are no longer for sale"</td><td>Koi product band kar diya gaya.</td><td>Highlight wali lines hata dein.</td></tr>
-  <tr><td>"Could not reach the server"</td><td>Network ya server band hai.</td><td>Thora intezar kar ke dobara complete karein. Masla rahe to manager ko bulayein.</td></tr>
+  <tr><td>"Could not reach the server, and khata and other payment methods need it"</td><td>Internet ya server band hai, aur ye khata ya JazzCash, Easypaisa, bank ya card wali sale hai. (Cash sale till khud offline save kar leta hai, chapter 8.)</td><td>Cart mehfooz hai. Customer se cash lein aur complete karein, ya bill hold kar ke internet aane par complete karein.</td></tr>
   <tr><td>"The discount cannot be more than the subtotal" ya "Ask a manager for more"</td><td>Discount bohat zyada hai.</td><td>Discount kam karein, ya manager ko bulayein.</td></tr>
   <tr><td>"No product found for ..."</td><td>Scan kiya hua barcode kisi product par nahi.</td><td>Product naam se dhoondein. Manager ko barcode add karne ka kahein.</td></tr>
 </table>
@@ -473,11 +511,93 @@ Manager Al-Rehman Traders se 50 kg Basmati Chawal Rs 330 per kg par 18% GST ke s
 <h3>Receipt scan kar ke sale dhoondein</h3>
 <ol class="steps">
   <li><span class="ui">Sales</span> kholein.</li>
-  <li>"Scan a receipt or type its invoice number" wale box mein click karein.</li>
-  <li>Receipt ka barcode scan karein, ya number likhein (misaal <code>12</code> ya <code>INV-000012</code>) aur <kbd>Enter</kbd> dabayein.</li>
+  <li>"Scan a receipt or type its invoice or slip number" wale box mein click karein.</li>
+  <li>Receipt ka barcode scan karein, ya number likhein (misaal <code>12</code> ya <code>INV-000012</code>) aur <kbd>Enter</kbd> dabayein. Offline temporary slip ka number (misaal <code>OFF-K7Q2-000001</code>) bhi chalta hai, jab woh sync ho chuki ho.</li>
 </ol>
 <p>Sale khul jati hai: kya khareeda, kab, kis cashier ne becha aur payment kaise hui. Ye tamam dates mein dhoondta hai. Cashier sirf apni sales khol sakta hai. <span class="ui">Sales</span> ki list mein <span class="ui">Payment</span> column hai, aur payment filter se sirf ek payment method ki sales dekh sakte hain.</p>
 <figure data-shot="sales">Sales page. Upar wale box mein receipt ka barcode scan karein to woh sale khul jati hai.</figure>
+
+<!-- ===================================================================== -->
+<h2 class="chapter" id="offline"><span class="num">8</span>Jab internet band ho jaye</h2>
+
+<p>Internet ya server band ho jaye to bhi till chalta rehta hai. Till ne jo products aur prices aakhri dafa download kiye the, unhi se aap <strong>cash</strong> par bechte rehte hain. Har bill isi till par save hota hai aur internet wapis aate hi khud server par chala jata hai (is ko <strong>sync</strong> kehte hain). Customer ko ek temporary slip milti hai, jo sync hone par aam INV- invoice ban jati hai.</p>
+
+<h3>Kaise pata chalega ke till offline hai</h3>
+<ul>
+  <li>Till ke top bar mein laal <span class="ui">Offline</span> badge aata hai. Bari screen par saath mein likha hota hai <span class="ui">· prices from ...</span> aur date aur waqt: till ki prices us waqt ki hain.</li>
+  <li>Checkout mein <span class="ui">Customer</span> aur <span class="ui">Other</span> nazar nahi aate. Un ki jagah ye note hota hai: "Cash sales only while offline. Khata and other payment methods need the internet."</li>
+  <li>Jab tak koi bill sync ke intezar mein ho, top bar mein <span class="ui">N to sync</span> button hota hai, misaal <span class="ui">2 to sync</span>.</li>
+</ul>
+<p>Till tab bhi offline maana jata hai jab PC ka network chal raha ho lekin server jawab na de. Internet wapis aaye to badge khud gayab ho jata hai.</p>
+<figure data-shot="offline-till">Offline till: top bar mein "Offline · prices from ..." badge aur "3 to sync", aur checkout mein sirf cash wala note.</figure>
+
+<h3>Offline bechein (sirf cash)</h3>
+<ol class="steps">
+  <li>Hamesha ki tarah scan karein ya naam se dhoondein. Size wali window, <span class="ui">Price check (F6)</span> aur <span class="ui">Hold (Alt+H)</span> bhi chalte hain.</li>
+  <li>Discount de sakte hain, apni limit ke andar.</li>
+  <li>Cash lein (<span class="ui">Cash received (F4)</span>, <span class="ui">Exact</span> ya note wale buttons) aur <span class="ui">Complete sale (F9)</span> ya <span class="ui">Complete &amp; print (F8)</span> dabayein.</li>
+  <li><span class="ui">Sale complete</span> window temporary slip dikhati hai. Customer ko baqi paise aur slip dein, phir <span class="ui">New sale</span> dabayein.</li>
+</ol>
+<ul>
+  <li>Khata, JazzCash, Easypaisa, bank transfer aur card ke liye internet chahiye. Aisa customer ho to us se cash lein, ya bill hold kar ke internet aane par complete karein.</li>
+  <li>Agar internet sale ke beech band ho, aur till ne abhi <span class="ui">Offline</span> nahi dikhaya tha, to cash sale complete karne par till usay khud isi till par save kar leta hai. Sale do dafa nahi hoti.</li>
+  <li>Offline till stock ki kami par nahi rokta, kyun ke us ke paas server ka taaza stock nahi hota. Har offline bill till par dikhne wala shop stock foran kam kar deta hai. Sync par stock pehle shop se, phir godaam se katta hai, aur zaroorat ho to minus mein chala jata hai.</li>
+</ul>
+
+<h3>Temporary slip</h3>
+<p>Offline sale ka abhi invoice number nahi hota. Is liye us ki receipt ek <strong>temporary slip</strong> hoti hai:</p>
+<ul>
+  <li><span class="ui">Invoice</span> ki jagah <span class="ui">Slip</span> likha hota hai, aur number aisa hota hai: <code>OFF-K7Q2-000001</code>. Beech ke chaar harf is till ka code hain, aur aakhri number har offline sale par ek barhta hai.</li>
+  <li>Slip par likha hota hai: "Temporary slip. Your invoice number is given when the shop is back online."</li>
+  <li>Baqi sab aam receipt jaisa hai: cheezein, offer ki bachat, total, cash, change, aur neeche slip number ka barcode.</li>
+</ul>
+<p>Sync hone par sale ko agla INV- invoice number milta hai, aur us ki date wohi rehti hai jab woh biki thi. Sale apna slip number bhi rakhti hai:</p>
+<ul>
+  <li><span class="ui">Sales</span> page par slip ka barcode scan karein ya number likhein, to wohi sale khulti hai. List mein invoice number ke neeche slip number bhi likha hota hai.</li>
+  <li>Sale ke page par <span class="ui">Offline slip</span> row slip ka number dikhati hai.</li>
+  <li>Till par <span class="ui">Return (Alt+T)</span> mein bhi slip scan kar sakte hain, jab woh sync ho chuki ho.</li>
+</ul>
+<figure data-shot="offline-slip" class="receipt">Offline print hui temporary slip: "Slip" ke saath OFF- number, ye note ke invoice number internet wapis aane par milega, aur slip number ka barcode.</figure>
+
+<h3>Offline refund (manager)</h3>
+<p>Internet ke baghair sirf <strong>baghair receipt ka cash refund</strong> ho sakta hai. Ye sirf owner ya woh manager kar sakta hai jis ka <span class="ui">Voids and returns</span> switch on ho.</p>
+<ol class="steps">
+  <li><span class="ui">Return (Alt+T)</span> dabayein.</li>
+  <li>Wapis aayi har cheez scan karein, ya naam likh kar chunein. Refund till ki un prices par hota hai jo us ne aakhri dafa download ki thin.</li>
+  <li><span class="ui">Reason (optional)</span> likhein aur <span class="ui">Refund Rs ...</span> dabayein.</li>
+  <li>Message aata hai: "Refund saved on this till: give Rs ... back in cash. It syncs when the internet is back." Customer ko itna cash wapis dein.</li>
+</ol>
+<p>Cheezein foran till ke shop stock mein wapis aa jati hain. Offline mein receipt scan karein to ye message aata hai: "Returns from a receipt need the internet. Without it, scan or search the items to refund them." Receipt wala return aur void internet wapis aane par karein.</p>
+
+<h3>Sync ke intezar mein bills</h3>
+<p>Har offline bill (sale ya refund) isi till ke browser mein save hota hai, us shakhs ke naam se jis ne banaya. Internet wapis aate hi bills khud server par chale jate hain, pehle purane. Jab tak koi bill baqi ho, till har 30 second baad dobara koshish karta hai.</p>
+<ol class="steps">
+  <li>Top bar mein <span class="ui">N to sync</span> dabayein. <span class="ui">Offline bills</span> window khulti hai.</li>
+  <li>Har bill par slip number (refund par <span class="ui">Refund</span>), waqt, banane wale ka naam, raqam aur haal hota hai: <span class="ui">Waiting</span> (intezar mein) ya <span class="ui">Failed</span> (server ne mana kiya; wajah laal mein likhi hoti hai).</li>
+  <li>Foran bhejne ke liye <span class="ui">Sync now</span> dabayein.</li>
+  <li><span class="ui">Failed</span> bill ki wajah theek kar ke <span class="ui">Retry</span> dabayein. Retry sirf wohi shakhs kar sakta hai jis ka bill hai.</li>
+</ol>
+<ul>
+  <li>Bill sirf tab sync hota hai jab us ka banane wala is till par signed in ho. Kisi aur ke bill par likha hota hai "Syncs when ... signs in."</li>
+  <li>Bills sirf till par hi nahi, app ke har page se sync hote hain, jab tak us bill wala shakhs signed in ho.</li>
+  <li>Owner aur managers ko <span class="ui">Failed</span> bill par bin wala button nazar aata hai, aur tasdeeq ke liye <span class="ui">Remove bill</span>. Ye bill hamesha ke liye mita deta hai: us ke paise aur stock ki tabdeeli dukaan ke record mein kabhi nahi aati. Sirf tab karein jab pakka ho ke bill ghalat tha.</li>
+  <li>Sab sync ho jaye to button gayab ho jata hai, aur bills <span class="ui">Sales</span> page aur reports mein aa jate hain.</li>
+</ul>
+<figure data-shot="offline-bills" class="medium">Offline bills window: Ayesha Khan ki do cash sales sync ke intezar mein, aur manager ka ek refund jo usi manager ke sign in karne par sync hoga. Sync now intezar wale bills bhejta hai.</figure>
+
+<h3>Yaad rakhne wale usool</h3>
+<ul>
+  <li>Offline mein sirf <strong>cash sale</strong> aur <strong>cash refund</strong> hote hain.</li>
+  <li>Customer ko temporary slip (<code>OFF-XXXX-000000</code>) milti hai, jo sync par INV- invoice ban jati hai.</li>
+  <li>Till poora din offline chal sakta hai. Agar offline hote hue page reload ho ya PC restart ho, to till usi shakhs ke liye khulta hai jis ne pichle 24 ghante mein is PC par internet ke saath sign in kiya ya till khola.</li>
+  <li>Prices wohi hain jo till ne aakhri dafa download ki thin. Jo line aaj ki price se mukhtalif price par sync ho, woh owner ko <span class="ui">Audit log</span> mein "Offline sale at an older price" ke naam se nazar aati hai.</li>
+  <li>Bills har user ke naam se rakhe jate hain, aur tab sync hote hain jab wohi user signed in ho.</li>
+  <li>Refund sirf woh manager (ya owner) kar sakta hai jis ke paas returns ki permission ho.</li>
+</ul>
+<div class="rules">
+  <div class="do"><h5>Karein</h5><ul><li>Har subah internet ke saath sign in kar ke till kholein, taa ke till ke paas taaza products aur prices hon.</li><li>Internet aane ke baad dekhein ke <span class="ui">to sync</span> button gayab ho gaya. <span class="ui">Failed</span> bill ho to manager ko batayein.</li><li>Internet aane ke baad jis shakhs ke bills baqi hon, woh ek dafa isi till par sign in kare, taa ke us ke bills sync ho jayein.</li></ul></div>
+  <div class="dont"><h5>Na karein</h5><ul><li>Offline hote hue sign out na karein. Dobara sign in ke liye internet chahiye. (Bills phir bhi till par mehfooz rehte hain.)</li><li>Till ke browser ka site data ya history clear na karein, aur till ka browser na badlein. Jo bills sync nahi hue woh hamesha ke liye mit jate hain.</li></ul></div>
+</div>
 
 <!-- ===================================================================== -->
 <h2 class="part" id="part-b">Hissa B. Manager</h2>
@@ -485,7 +605,7 @@ Manager Al-Rehman Traders se 50 kg Basmati Chawal Rs 330 per kg par 18% GST ke s
 
 <p>Ho sakta hai owner ne aap ke account ke liye kuch kaam band kar diye hon. Agar koi button nazar na aaye, ya screen par "The owner has turned this off for your account" likha aaye, to owner se poochein.</p>
 
-<h2 class="chapter" id="catalog"><span class="num">8</span>Products aur categories</h2>
+<h2 class="chapter" id="catalog"><span class="num">9</span>Products aur categories</h2>
 
 <h3>Categories</h3>
 <p>Categories aap ke products ko groups mein rakhti hain (misaal: Daal &amp; Chawal, Atta &amp; Flour, Ghee &amp; Oil). Ye product list, stock counts aur profit reports mein kaam aati hain.</p>
@@ -498,6 +618,7 @@ Manager Al-Rehman Traders se 50 kg Basmati Chawal Rs 330 per kg par 18% GST ke s
 
 <h3>Product list</h3>
 <p><span class="ui">Products</span> kholein. List mein har product ki category, price, aur <span class="ui">Warehouse</span> aur <span class="ui">Shop</span> ka stock dikhta hai. Stock sab se bare pack mein bhi dikhta hai, misaal "10 × Box of 8 + 3 pcs (83 pcs)". <span class="ui">Low stock</span> badge ka matlab hai stock alert level par ya us se neeche hai. Filters se ek category, inactive products, ya <span class="ui">Low in warehouse</span> / <span class="ui">Low in shop</span> dekhein.</p>
+<p><strong>Product delete karein:</strong> row menu &gt; <span class="ui">Delete</span>. Sirf woh product delete hota hai jo kabhi stock mein nahi aaya, bika nahi, order ya count nahi hua, misaal ghalti se bana hua product. Baqi products ke liye window yehi batati hai aur <span class="ui">Deactivate instead</span> ka button deti hai: records mein product rehta hai, lekin till aur product list mein nazar nahi aata.</p>
 <figure data-shot="products">Products page, godaam aur shop ke stock ke saath.</figure>
 
 <h3>Product add karein</h3>
@@ -526,8 +647,9 @@ Manager Al-Rehman Traders se 50 kg Basmati Chawal Rs 330 per kg par 18% GST ke s
   <li>Bana banaya size button dabayein (misaal <span class="ui">250 g</span>, <span class="ui">500 g</span>, <span class="ui">1 kg</span>), ya <span class="ui">Add unit</span>.</li>
   <li><span class="ui">Label</span>: woh naam jo till aur receipt par dikhta hai.</li>
   <li><span class="ui">Contains</span>: is unit mein product kitna hai (misaal 8 piece, ya 5 kg).</li>
-  <li><span class="ui">Barcode</span>: company ka barcode scan karein, ya dukaan ka naya barcode banane ke liye <span class="ui">Generate</span> dabayein (13 digit EAN-13 code jo 20 se shuru hota hai).</li>
-  <li><span class="ui">Price</span>: sale price ke mutabiq chalne ke liye khaali chhorein (<span class="ui">Auto</span> dikhta hai). Fixed price ke liye price likhein, jaise promo pack ya discount wala bag. <span class="ui">Use auto price</span> fixed price hata deta hai.</li>
+  <li><span class="ui">Barcode</span>: company ka barcode scan karein, ya dukaan ka naya barcode banane ke liye <span class="ui">Generate</span> dabayein (13 digit EAN-13 code jo 20 se shuru hota hai). Barcode INV- ya OFF- se shuru nahi ho sakta, kyun ke receipt aur offline slip ke number aise shuru hote hain.</li>
+  <li><span class="ui">Price</span>: sale price ke mutabiq chalne ke liye khaali chhorein (<span class="ui">Auto</span> dikhta hai). Fixed price ke liye price likhein, jaise promo pack ya discount wala bag. Fixed price ke neeche likha hota hai "Fixed price. Auto would be Rs ...". <span class="ui">Use auto price</span> fixed price hata deta hai.</li>
+  <li><strong>Offer:</strong> jis unit ki fixed price us ki auto price se kam ho, woh offer hai. Till cart mein us ki bachat dikhata hai, aur receipt par "Offer: Rs ... off" aur "You saved Rs ..." (chapter 5, "Receipt").</li>
   <li><span class="ui">Remove unit</span> unit ko delete karta hai.</li>
 </ul>
 <figure data-shot="product-form" class="tall">Daal Mash edit karte hue: rate Rs 480 per kg, scale code 102, aur teen units apne barcodes ke saath.</figure>
@@ -535,15 +657,43 @@ Manager Al-Rehman Traders se 50 kg Basmati Chawal Rs 330 per kg par 18% GST ke s
 <div class="example"><strong>Misaalein</strong>
 Daal Mash Rs 480/kg, units 250 g, 500 g aur 1 kg ke saath, Rs 120, Rs 240 aur Rs 480 mein bikti hai. Rate badlein to units bhi saath badalte hain.<br>
 Chakki Atta Rs 120/kg: "5 kg" unit Rs 600 ka (auto), aur "10 kg bag" jis ki fixed price Rs 1,150 hai, rate badalne par bhi Rs 1,150 rehta hai.<br>
-Zeera Biscuits Rs 50 ka packet: "Packet" (company ka barcode) aur "Box of 8" (fixed Rs 380, stock se 8 packet nikalta hai).</div>
+Zeera Biscuits Rs 50 ka packet: "Packet" (company ka barcode) aur "Box of 8" (fixed Rs 380, stock se 8 packet nikalta hai).<br>
+10 kg bag (auto Rs 1,200) aur Box of 8 (auto Rs 400) ki fixed price auto se kam hai, is liye till inhein bhi offer ki tarah dikhata hai: Rs 50 aur Rs 20 off.</div>
+
+<div class="example"><strong>Company ka offer pack: Surf Excel Regular aur Offer</strong>
+Company Surf Excel ke do pack bhejti hai, dono par apna barcode: aam pack Rs 500 ka, aur offer pack Rs 470 ka. Inhein <strong>ek hi product</strong> banayein: Surf Excel, <span class="ui">By piece</span>, sale price Rs 500, aur do units:<br>
+"Regular": <span class="ui">Contains</span> 1, aam pack ka barcode, price khaali (auto Rs 500).<br>
+"Offer": <span class="ui">Contains</span> 1, offer pack ka barcode, fixed price Rs 470.<br>
+Dono barcode ek hi stock se bechte hain. Offer wala barcode scan karein to till Rs 470 lagata hai aur cart mein "Offer · Rs 470 (Rs 30 off)" dikhata hai. Kitne Regular aur kitne Offer pack aaye aur bike, ye <span class="ui">Packs</span> batata hai (neeche dekhein).</div>
 
 <div class="rules">
   <div class="do"><h5>Karein</h5><ul><li><span class="ui">Sold</span> soch samajh kar chunein. Khuli daal, chawal aur chicken wazan se; packet piece se.</li><li>Har unit ko aisa barcode dein jo scan ho sake.</li><li>Gosht, chicken aur doosri taaza cheezon par <span class="ui">Shop only</span> tick karein.</li><li>Low stock alerts lagayein taa ke Dashboard aap ko khabardar kare.</li></ul></div>
-  <div class="dont"><h5>Na karein</h5><ul><li>Pack size ke liye doosra product na banayein. Unit add karein, taa ke stock ek jagah rahe.</li><li>Do units par ek hi barcode na lagayein.</li><li>Ghalti theek karne ke liye product delete kar ke dobara na banayein. Edit karein, ya deactivate karein.</li></ul></div>
+  <div class="dont"><h5>Na karein</h5><ul><li>Pack size ya company ke offer pack ke liye doosra product na banayein. Unit add karein, taa ke stock ek jagah rahe.</li><li>Do units par ek hi barcode na lagayein.</li><li>Ghalti theek karne ke liye product delete kar ke dobara na banayein. Edit karein, ya deactivate karein.</li></ul></div>
 </div>
 
 <h3>Product ka row menu</h3>
-<p><span class="ui">Products</span> ki har line ke menu mein <span class="ui">Edit</span>, <span class="ui">Adjust stock</span>, <span class="ui">Convert stock</span>, <span class="ui">Print labels</span> aur <span class="ui">Stock history</span> hain.</p>
+<p><span class="ui">Products</span> ki har line ke menu mein <span class="ui">Edit</span>, <span class="ui">Adjust stock</span>, <span class="ui">Convert stock</span>, <span class="ui">Print labels</span> aur <span class="ui">Stock history</span> hain. Saath mein:</p>
+<ul>
+  <li><span class="ui">Product report</span>: is product ki poori report (stock, value, sales, khareedari aur history). Sirf owner aur reports permission wale managers ko nazar aata hai. Chapter 11 mein "Product report" dekhein.</li>
+  <li><span class="ui">Packs</span>: har pack kitna aaya, bika aur bacha. Sirf un products par jin ke units hon. Neeche dekhein.</li>
+</ul>
+
+<h3>Har pack kitna (Packs)</h3>
+<p>Jab ek product ke kai packs hon (misaal Surf Excel ke Regular aur Offer, ya biscuit ka Packet aur Box of 8), to sab ka stock ek hai. <span class="ui">Packs</span> window phir bhi alag alag batati hai ke har pack kitna aaya, kitna bika aur kitna bacha.</p>
+<ol class="steps">
+  <li><span class="ui">Products</span> &gt; row menu &gt; <span class="ui">Packs</span>. <span class="ui">Packs: ...</span> window product ke naam ke saath khulti hai.</li>
+  <li><span class="ui">From</span> aur <span class="ui">To</span> se din chunein. Shuru mein is mahine ki pehli tareekh se aaj tak hota hai.</li>
+</ol>
+<ul>
+  <li><span class="ui">Bought</span>: un dino mein receive hue purchase orders ki is pack wali lines (kaat ke baad), packs mein. Aadha pack fraction mein aata hai, misaal 12.5. Is ke liye purchase order par pack lines banayein (chapter 10, "Purchase order banayein").</li>
+  <li><span class="ui">Sold</span>: mukammal sales mein bike packs.</li>
+  <li><span class="ui">Returned</span>: return ho kar wapis stock mein aaye packs.</li>
+  <li><span class="ui">Left (estimate)</span>: Bought - Sold + Returned, sirf chune hue dino ka. Ye andaza hai.</li>
+  <li><span class="ui">No pack</span> row: woh khareedari aur sales jo kisi pack ke baghair hui (khula wazan, ya purchase order ki aam line), kg, L ya pieces mein. Jo pack product se hata diya gaya, woh bhi yahan ginta hai.</li>
+  <li>Neeche <span class="ui">Total stock now</span>: shop + godaam = is waqt ka kul stock.</li>
+</ul>
+<p>Sab packs ka stock aur cost ek hi hai. Is liye damage, stock counts aur adjustments sirf kul stock mein nazar aate hain, pack ki lines mein nahi. Window ke neeche note bhi yehi kehta hai.</p>
+<figure data-shot="packs" class="medium">Is mahine Surf Excel ke packs: 48 Regular aur 24 Offer packs khareede gaye, un ki sales, ek Offer pack wapis aaya, Left (estimate), No pack row, aur neeche Total stock now.</figure>
 
 <h3>Barcode labels print karein</h3>
 <p>Labels un cheezon ke liye hain jin par company ka barcode nahi (dukaan mein pack ki hui khuli daal, ghar ke bane packs, shelf labels).</p>
@@ -565,7 +715,7 @@ Zeera Biscuits Rs 50 ka packet: "Packet" (company ka barcode) aur "Box of 8" (fi
 <p>Till taqreeban do minute mein, ya page reload hone par, nayi price le leta hai. Jo cart purani price par khula tha, woh complete par ruk jata hai aur naya total dikhata hai. Har price ki tabdeeli audit log mein hoti hai.</p>
 
 <!-- ===================================================================== -->
-<h2 class="chapter" id="buying"><span class="num">9</span>Suppliers aur purchase orders</h2>
+<h2 class="chapter" id="buying"><span class="num">10</span>Suppliers aur purchase orders</h2>
 
 <h3>Supplier add karein</h3>
 <ol class="steps">
@@ -589,13 +739,30 @@ Zeera Biscuits Rs 50 ka packet: "Packet" (company ka barcode) aur "Box of 8" (fi
 <ol class="steps">
   <li><span class="ui">Purchase orders</span> kholein aur <span class="ui">New purchase order</span> dabayein.</li>
   <li><span class="ui">Supplier</span> chunein aur chahein to <span class="ui">Expected date (optional)</span> bhi.</li>
-  <li>Products scan karein ya dhoondein, quantity aur cost (per kg, per L ya per piece) likhein. Pack ka barcode scan karne se us pack ki quantity add hoti hai: "Box of 8" do dafa scan karein to 16 packet add hote hain.</li>
+  <li>Products scan karein ya dhoondein, quantity aur cost (per kg, per L ya per piece) likhein. Pack ka barcode scan karne se us pack ki line banti hai aur us pack ki quantity add hoti hai: "Box of 8" do dafa scan karein to <span class="ui">Zeera Biscuits · Box of 8</span> line par 16 packet aate hain (neeche "Pack lines" dekhein).</li>
   <li><strong>Taxes (optional):</strong> agar supplier bill par tax lagata hai, to items ke neeche <span class="ui">Add tax</span> dabayein, har tax ke liye ek dafa. Tax ka naam likhein (misaal GST), <span class="ui">Type</span> chunein (<span class="ui">Percent of the goods</span>, jaise 17.5, ya <span class="ui">Fixed amount</span>, jaise Rs 500) aur value likhein. Bin (kooray daan) wala button tax hata deta hai.</li>
   <li>Totals check karein: form mein <span class="ui">Subtotal</span>, har tax aur us ki raqam, <span class="ui">Total</span>, aur har product ki tax samet cost dikhti hai, misaal "Basmati Chawal with tax: Rs 480/kg".</li>
   <li><span class="ui">Save draft</span> dabayein.</li>
   <li>Jab order supplier ko bhejein, <span class="ui">Mark as ordered</span> dabayein. Is ke baad order, taxes samet, edit nahi ho sakta.</li>
 </ol>
-<figure data-shot="po-form" class="tall">Draft purchase order do tax rows ke saath (GST 18% aur fixed freight), bill ka total aur har product ki tax samet cost.</figure>
+<p><strong>Pack lines:</strong> jis product ke units hon, us ki line par naam ke neeche ek dropdown hota hai, jis mein <span class="ui">No pack</span> aur us product ke packs hote hain. Pack chunein to line us pack ki ho jati hai aur us ka naam "Product · Pack" ban jata hai, misaal <span class="ui">Surf Excel · Offer</span>.</p>
+<ul>
+  <li>Pack ka barcode scan karne se pack line khud banti hai. Wohi barcode dobara scan karein to usi line ki quantity barhti hai.</li>
+  <li>Naam se dhoond kar chunne par aam line banti hai (<span class="ui">No pack</span>). Dropdown se usay kisi pack ki line bana sakte hain.</li>
+  <li>Har product aur pack order par sirf ek dafa aa sakta hai. Jo pack pehle se list par ho, usay doosri line par chunein to "... is already on the list." aata hai. Ek product ki aam line aur us ke har pack ki line saath saath ho sakti hain, misaal <span class="ui">Surf Excel · Regular</span>, <span class="ui">Surf Excel · Offer</span> aur <span class="ui">Surf Excel</span>.</li>
+  <li>Quantity aur cost phir bhi kg, L ya piece mein hain, aur sab packs product ke ek hi stock mein jate hain. Pack line sirf ye yaad rakhti hai ke kaun sa pack aaya, taa ke <span class="ui">Packs</span> (chapter 9) har pack ka hisaab dikha sake.</li>
+  <li>Receive window aur order ke page par bhi line ka naam pack ke saath hota hai. <span class="ui">Direct stock-in</span> ka form bhi yehi hai.</li>
+</ul>
+<figure data-shot="po-form" class="tall">Draft purchase order pack lines ke saath (Carton of 12, 1 L aur 5 L tin, har ek ka naam "Product · Pack" aur us ki pack list), do tax rows (GST aur fixed freight), bill ka total aur har line ki tax samet cost.</figure>
+
+<h3>Pichli dafa kitne ka liya tha? (purchase history)</h3>
+<p>Order form mein <span class="ui">Last cost</span> ka column hai jis mein har product ki pichli khareed dikhti hai, misaal <span class="ui">Rs 420/kg</span> aur us ke neeche tareekh. Jo product pehle kabhi nahi liya, us par <span class="ui">Not bought before</span> likha hota hai. Receive window mein bhi yehi column hai.</p>
+<ol class="steps">
+  <li>Last cost ke neeche <span class="ui">History</span> dabayein.</li>
+  <li>Window mein us product ki saari pichli khareedain hoti hain, nayi sab se upar: kis date ko maal aaya, supplier aur PO number, kitna liya (aur kaat agar thi), per kg, L ya piece cost, aur line ka total tax ke saath.</li>
+  <li>Purani khareedon ke liye <span class="ui">Next</span> aur <span class="ui">Previous</span> dabayein. Band karne ke liye <kbd>Esc</kbd> dabayein. Aap ke order ki lines waisi hi rehti hain.</li>
+</ol>
+<p>Ye costs supplier ke bill ki prices hain, tax se pehle. Jo manager purchase orders khol sakta hai, wo inhein dekh sakta hai, bilkul order ki prices ki tarah.</p>
 
 <h3>Order par purchase taxes</h3>
 <p>Purchase taxes woh taxes aur charges hain jo supplier bill mein lagata hai, jaise GST ya freight (kiraya). Taxes ki koi pakki list nahi: aap har order par woh likhte hain jo supplier ke bill par hain. Customer ke bills mein ye kabhi nahi judte.</p>
@@ -620,7 +787,7 @@ Zeera Biscuits Rs 50 ka packet: "Packet" (company ka barcode) aur "Box of 8" (fi
   <li><span class="ui">Paid now</span> likhein (kuch nahi diya to 0). Baqi raqam aap ke dene wale hisaab mein judh jati hai.</li>
   <li>Total check karein aur <span class="ui">Receive Rs ...</span> dabayein.</li>
 </ol>
-<figure data-shot="po-receive">PO-000004 receive karte hue: chawal par 2 kg kaat, GST order se bhara hua, freight final bill se add kiya, invoice number likha hua. "With tax" asal cost per kg dikhata hai.</figure>
+<figure data-shot="po-receive">PO-000004 receive karte hue: khule chawal par 2 kg kaat, pack line "Chakki Atta · 10 kg bag", GST order se bhara hua, freight final bill se add kiya, invoice number likha hua. "With tax" asal cost per kg dikhata hai.</figure>
 <p>Receive dabane par kya hota hai:</p>
 <ul>
   <li>Stock <strong>warehouse</strong> (godaam) mein jata hai. Shop only cheezein (chicken, gosht) seedhi <strong>shop</strong> mein jati hain. Line par <span class="ui">To warehouse</span> ya <span class="ui">To shop</span> likha hota hai.</li>
@@ -680,9 +847,9 @@ Zeera Biscuits Rs 50 ka packet: "Packet" (company ka barcode) aur "Box of 8" (fi
 <figure data-shot="reorder">Reorder page, mashwara di gayi quantities poore packs tak round ki hui.</figure>
 
 <!-- ===================================================================== -->
-<h2 class="chapter" id="stock"><span class="num">10</span>Stock: godaam aur shop</h2>
+<h2 class="chapter" id="stock"><span class="num">11</span>Stock: godaam aur shop</h2>
 
-<p>Dukaan ki do jagah hain: <strong>warehouse</strong> (godaam) aur <strong>shop</strong>. Till sirf shop ke stock se bechta hai. Stock kabhi zero se neeche nahi ja sakta: jo tabdeeli usay manfi kar de, woh poori ki poori mana ho jati hai. Har tabdeeli <span class="ui">Stock movements</span> mein baad wale balance ke saath likhi jati hai.</p>
+<p>Dukaan ki do jagah hain: <strong>warehouse</strong> (godaam) aur <strong>shop</strong>. Till shop ke stock se bechta hai, aur godaam se ya minus mein sirf tab jab cashier ijazat de (dekhein <span class="ui">Jab shop ka stock kam ho</span>) ya offline till ka bill sync ho (chapter 8). Koi aur tabdeeli jo stock ko manfi kar de, woh poori ki poori mana ho jati hai. Har tabdeeli <span class="ui">Stock movements</span> mein baad wale balance ke saath likhi jati hai.</p>
 
 <h3>Stock shop mein transfer karein</h3>
 <ol class="steps">
@@ -696,7 +863,7 @@ Zeera Biscuits Rs 50 ka packet: "Packet" (company ka barcode) aur "Box of 8" (fi
 <figure data-shot="transfers">Transfers ki list.</figure>
 <div class="rules">
   <div class="do"><h5>Karein</h5><ul><li>Shelf khaali hone se pehle transfer karein. Har subah Dashboard par <span class="ui">Low in the shop</span> dekhein.</li><li>Jitna shelf par le gaye, bilkul utna hi transfer karein.</li></ul></div>
-  <div class="dont"><h5>Na karein</h5><ul><li>Transfer record kiye baghair stock shelf par na le jayein. Cheez shelf par hogi lekin till kahega "Not enough stock".</li><li>Agar stock asal mein godaam mein hai to shop ki kami adjustment se theek na karein. Transfer karein.</li></ul></div>
+  <div class="dont"><h5>Na karein</h5><ul><li>Transfer record kiye baghair stock shelf par na le jayein. Cheez shelf par hogi lekin till godaam se kaatne ka poochega.</li><li>Agar stock asal mein godaam mein hai to shop ki kami adjustment se theek na karein. Transfer karein.</li></ul></div>
 </div>
 
 <h3>Stock adjust karein</h3>
@@ -717,6 +884,35 @@ Zeera Biscuits Rs 50 ka packet: "Packet" (company ka barcode) aur "Box of 8" (fi
 <h3>Stock movements aur stock history</h3>
 <p><span class="ui">Stock movements</span> har stock tabdeeli (sales, khareedari, transfers, returns, adjustments, counts, conversions) baad wale balance ke saath dikhata hai. Product ke menu mein <span class="ui">Stock history</span> ek product ki yehi list dikhati hai. "Ye stock kahan gaya?" ka jawab is se milta hai. Har movement ki cost sirf reports permission ke saath nazar aati hai.</p>
 <figure data-shot="movements">Stock movements: har tabdeeli, baad wale balance ke saath.</figure>
+
+<h3>Stock overview</h3>
+<p>Menu mein Inventory &gt; <span class="ui">Stock overview</span> ek hi page par poori dukaan ka stock dikhata hai: godaam aur shop mein kitna hai, us ki cost kitni hai, woh kitne mein bikega, aur chune hue dino mein har product kitna bika. Ye page sirf owner aur un managers ko nazar aata hai jin ki reports on hon.</p>
+<ul>
+  <li>Upar <span class="ui">From</span> aur <span class="ui">To</span> se din chunein. Shuru mein is mahine ki pehli tareekh se aaj tak hota hai. Din sirf sales wale columns badalte hain; stock aur value hamesha is waqt ki hoti hai.</li>
+  <li>Cards: <span class="ui">Warehouse value</span>, <span class="ui">Shop value</span>, <span class="ui">Total stock value</span> (average cost par), <span class="ui">Retail value</span> (sale price par) aur <span class="ui">Expected profit</span> (retail value minus stock value, neeche margin ke saath).</li>
+  <li>Retail value per kg, L ya piece wali sale price se nikalti hai; offer aur pack ki prices is mein istemal nahi hotin. Minus stock 0 gina jata hai. Cards har product ke hain, aur table ki <span class="ui">Total</span> line sirf list wale products ki.</li>
+  <li>Table mein har product ki line: <span class="ui">Warehouse</span>, <span class="ui">Shop</span> aur <span class="ui">Total</span> stock, <span class="ui">Avg cost</span>, <span class="ui">Last cost</span>, <span class="ui">Sale price</span>, <span class="ui">Stock value</span>, <span class="ui">Retail value</span>, <span class="ui">Expected profit</span>, <span class="ui">Margin %</span>, aur chune hue dino ki <span class="ui">Sold</span>, <span class="ui">Revenue</span> aur <span class="ui">Profit earned</span>.</li>
+  <li>Naam se dhoondein, category ya location (<span class="ui">All locations</span>, <span class="ui">Warehouse</span>, <span class="ui">Shop</span>) se filter karein, aur <span class="ui">By stock value</span>, <span class="ui">By revenue</span> ya <span class="ui">By name</span> se tarteeb dein. <span class="ui">CSV</span> filter wali poori list download karta hai.</li>
+  <li>Product ke naam par click karein to us ki <span class="ui">Product report</span> unhi dino ke saath khulti hai.</li>
+</ul>
+<figure data-shot="stock-overview">Shop ke filter ke saath Stock overview: upar paanch value cards, filters, aur har product ki line us ke shop stock, cost, value, expected profit aur margin ke saath. Chune hue dinon ke sales columns right side par aage hain.</figure>
+
+<h3>Product report</h3>
+<p>Product report ek product ki poori kahani ek page par hai. Isay kholne ke do raaste hain: <span class="ui">Stock overview</span> mein product ke naam par click karein, ya <span class="ui">Products</span> &gt; row menu &gt; <span class="ui">Product report</span>. Dono ke liye reports permission chahiye. Upar <span class="ui">Stock overview</span> button wapis list par le jata hai.</p>
+<ul>
+  <li><strong>Upar ke cards:</strong> <span class="ui">Warehouse stock</span>, <span class="ui">Shop stock</span> aur <span class="ui">Total stock</span> (minus ho to <span class="ui">Minus stock</span> likha aata hai), <span class="ui">Avg cost</span>, <span class="ui">Last cost</span>, <span class="ui">Sale price</span>, <span class="ui">Stock value</span>, <span class="ui">Retail value</span> aur <span class="ui">Expected profit</span>.</li>
+  <li><span class="ui">Sales and purchases</span>: chune hue dino (<span class="ui">From</span>, <span class="ui">To</span>) mein <span class="ui">Sold</span>, <span class="ui">Revenue</span>, <span class="ui">Cost of goods sold</span>, <span class="ui">Profit</span> (margin ke saath), <span class="ui">Refunds</span> (aur kitna wapis aaya) aur <span class="ui">Bought</span> (tax samet raqam ke saath). Revenue bill discount aur returns ke baad hai, bilkul profit report ki tarah.</li>
+  <li><span class="ui">By month</span>: pichle 12 mahino ka revenue aur profit ka chart, aur table (<span class="ui">Month</span>, <span class="ui">Sold</span>, <span class="ui">Revenue</span>, <span class="ui">Profit</span>, <span class="ui">Bought</span>).</li>
+  <li>Neeche chaar tabs:
+    <ul>
+      <li><span class="ui">Stock history</span>: har stock tabdeeli, jagah, baad wala balance aur kis ne ki. <span class="ui">Open</span> us sale, order ya count ko kholta hai.</li>
+      <li><span class="ui">Purchases</span>: har khareed: date, supplier, order, quantity (aur kaat), cost aur tax samet total.</li>
+      <li><span class="ui">Sales</span>: har sale line: invoice, quantity, <span class="ui">Sold as</span>, line total, kitna return hua aur status.</li>
+      <li><span class="ui">Price changes</span>: sale price, average cost, last cost aur unit prices ki tabdeeliyan, purani aur nayi value aur kis ne ki.</li>
+    </ul>
+  </li>
+</ul>
+<figure data-shot="product-report">Surf Excel ki product report ka upar wala hissa: stock aur value ke cards, aur is mahine ke Sales and purchases. By month aur chaaron tabs (Stock history, Purchases, Sales, Price changes) page par neeche hain.</figure>
 
 <h3>Expiry dates (FEFO)</h3>
 <p>Jo stock expiry date ke saath aata hai woh <strong>batch</strong> ki shakal mein rakha jata hai. Sales, transfers aur removals ke liye system hamesha woh batch istemal karta hai jo pehle expire ho (FEFO: first expiry, first out, yani jo pehle expire ho woh pehle nikle).</p>
@@ -762,7 +958,7 @@ Zeera Biscuits Rs 50 ka packet: "Packet" (company ka barcode) aur "Box of 8" (fi
 <p>Menu mein <span class="ui">Conversions</span> har conversion ki list hai. Bag ki cost khule product mein chali jati hai, is liye profit durust rehta hai.</p>
 
 <!-- ===================================================================== -->
-<h2 class="chapter" id="customers"><span class="num">11</span>Customers aur khata</h2>
+<h2 class="chapter" id="customers"><span class="num">12</span>Customers aur khata</h2>
 
 <p><span class="ui">Customers</span> har customer aur us ke baqi ki list hai. Sirf baqi wale customers dekhne ke liye <span class="ui">Owes money</span> tick karein.</p>
 <figure data-shot="customers">Customers page.</figure>
@@ -789,9 +985,13 @@ Zeera Biscuits Rs 50 ka packet: "Packet" (company ka barcode) aur "Box of 8" (fi
 </div>
 
 <!-- ===================================================================== -->
-<h2 class="chapter" id="voids"><span class="num">12</span>Sales, void aur return</h2>
+<h2 class="chapter" id="voids"><span class="num">13</span>Sales, void aur return</h2>
 
 <p><span class="ui">Sales</span> kholein aur sale par click karein: cheezein, waqt, cashier, totals aur agar koi return hua ho. Har line ki cost sirf owner aur reports permission wale managers ko nazar aati hai.</p>
+<ul>
+  <li><span class="ui">Customer saved</span>: customer ki kul bachat, yani offers ki bachat plus bill ka discount. Ye row sirf tab aati hai jab koi bachat hui ho.</li>
+  <li><span class="ui">Offline slip</span>: agar sale offline till par hui thi, to us ki temporary slip ka number (chapter 8).</li>
+</ul>
 <figure data-shot="sale-detail" class="tall">Ek sale jis mein ghee ke ek pouch ka return hua.</figure>
 
 <h3>Poori sale void karein</h3>
@@ -811,13 +1011,26 @@ Zeera Biscuits Rs 50 ka packet: "Packet" (company ka barcode) aur "Box of 8" (fi
 <figure data-shot="return-items" class="medium">Return items window.</figure>
 <p>Refund bill discount ke baad di gayi price se nikalta hai. Khata wala hissa pehle customer ke khate se kam hota hai. Baqi raqam usi tareeqe se wapis karein jis se customer ne di thi: cash sale ho to cash, warna JazzCash, Easypaisa, bank transfer ya card se bhejein. Sale ke page par likha hota hai, misaal "Refund Rs 300 by JazzCash". Poori sale void karne par bhi yehi hota hai.</p>
 
+<h3>Till par return (receipt ke saath ya baghair)</h3>
+<p>Owner aur returns permission wale managers ko till par <span class="ui">Return (Alt+T)</span> nazar aata hai.</p>
+<ol class="steps">
+  <li><span class="ui">Return (Alt+T)</span> dabayein.</li>
+  <li><strong>Receipt ke saath:</strong> receipt ke neeche wala barcode scan karein (ya <code>INV-000012</code> likh kar Enter dabayein). Us sale ki <span class="ui">Return items</span> window khul jati hai. Upar wale tareeqe se aage barhein.</li>
+  <li><strong>Receipt ke baghair:</strong> har cheez scan karein, ya naam likh kar chunein (khuli cheez par poochta hai kitni wapis aayi). Window mein <span class="ui">Refund in cash</span> nazar aata hai.</li>
+  <li><span class="ui">Reason (optional)</span> likhein aur <span class="ui">Refund Rs ...</span> dabayein. Customer ko itna cash wapis dein.</li>
+</ol>
+<figure data-shot="till-return" class="medium">Ketchup ki ek bottle aur biscuit ke do packet, baghair receipt ke wapis.</figure>
+<p>Receipt ke baghair refund aaj ki price par, cash mein hota hai, aur cheezein foran shop ke stock mein wapis chali jati hain. Return ek refund bill ki tarah save hota hai (misaal RFD-000001). Ye <span class="ui">Sales</span> mein <span class="ui">Returns (no receipt)</span> filter se milta hai. Reports isay refund ginti hain, sale nahi.</p>
+<p>Internet band ho to till par sirf baghair receipt ka cash refund hota hai: chapter 8 mein "Offline refund (manager)" dekhein.</p>
+<div class="note"><strong>Receipt kabhi product nahi samjhi jati</strong>Receipt number INV- se shuru hote hain (offline slip OFF- se), aur koi product barcode INV- ya OFF- se shuru nahi ho sakta. Is liye scan ya to receipt hota hai ya product, dono kabhi nahi. Agar cashier sale wali screen par receipt scan kare, to till batata hai ke ye receipt hai.</div>
+
 <div class="rules">
   <div class="do"><h5>Karein</h5><ul><li>Hamesha asal wajah likhein. Owner inhein audit log mein parhta hai.</li><li>Refund se pehle cheez aur receipt check karein.</li></ul></div>
   <div class="dont"><h5>Na karein</h5><ul><li>Customer ke jaane ke baad ghalat cheez "theek" karne ke liye sale void na karein. Return ya adjustment karein, aur note likhein.</li><li>Kharab cheezein wapis stock mein na daalein.</li></ul></div>
 </div>
 
 <!-- ===================================================================== -->
-<h2 class="chapter" id="reports"><span class="num">13</span>Reports</h2>
+<h2 class="chapter" id="reports"><span class="num">14</span>Reports</h2>
 
 <p><span class="ui">Reports</span> kholein aur <span class="ui">From</span> aur <span class="ui">To</span> se din chunein. Sales ke numbers un dino ki mukammal sales ke hain, dukaan ke time zone ke mutabiq. Stock aur supplier ke numbers is waqt ke hain. Ye page dekhne ke liye reports permission chahiye.</p>
 <div class="note"><strong>Cost sirf reports permission walon ko nazar aati hai</strong>Jis manager ka <span class="ui">Reports</span> switch off ho, use dukaan ki cost prices kahin nazar nahi aatin: average aur last cost, margins, profit, stock value, stock movements ki cost, stock count ki values, conversion ki cost aur value, aur sale lines ki cost. Purchase orders, receiving, supplier statements aur debit notes par supplier bill ki prices phir bhi nazar aati hain, kyun ke order banane aur receive karne ke liye woh zaroori hain. Owner ko hamesha sab nazar aata hai.</div>
@@ -861,7 +1074,7 @@ Zeera Biscuits Rs 50 ka packet: "Packet" (company ka barcode) aur "Box of 8" (fi
   <tr><td><span class="ui">Kaat</span></td><td>Delivery par zaya hua stock jis ka supplier ne bill diya, product aur supplier ke hisaab se, cost par (tax se pehle).</td></tr>
   <tr><td><span class="ui">Dead stock</span></td><td>Stock mein pare woh products jo aap ke chune hue pichle <span class="ui">Days</span> mein bilkul nahi bike, aur un mein phansa hua paisa.</td></tr>
   <tr><td><span class="ui">Product margins</span></td><td>Har product aur fixed price unit ke liye: aakhri cost, average cost, sale price aur margin. Nishaan: <span class="ui">No cost</span>, <span class="ui">Loss</span> (cost se kam par bika) aur <span class="ui">Low margin</span> (5% se kam). Sirf nishaan wali lines dekhne ke liye <span class="ui">Show only problems</span> tick karein.</td></tr>
-  <tr><td><span class="ui">Stock value</span></td><td>Godaam aur shop ke stock ki average cost par value, aur kitni cheezein low hain.</td></tr>
+  <tr><td><span class="ui">Stock value</span></td><td>Godaam aur shop ke stock ki average cost par value, aur kitni cheezein low hain. Har product ki alag value aur sales ke liye <span class="ui">Stock overview</span> dekhein (chapter 11).</td></tr>
   <tr><td><span class="ui">Payments</span></td><td>Har payment method (Cash, JazzCash, Easypaisa, Bank transfer, Card) ke liye: bills, kitni raqam aayi, us tareeqe se wapis kiye refunds aur net. Khata wale hisse shamil nahi. <span class="ui">CSV</span> button bhi hai.</td></tr>
   <tr><td><span class="ui">Supplier payables</span></td><td>Aap ne suppliers ko kul kitna dena hai, aur sab se bare balance.</td></tr>
 </table>
@@ -882,7 +1095,7 @@ Zeera Biscuits Rs 50 ka packet: "Packet" (company ka barcode) aur "Box of 8" (fi
 <h2 class="part" id="part-c">Hissa C. Owner (super admin)</h2>
 <p class="part-intro">Owner Hissa B ka sab kuch kar sakta hai, aur saath mein staff accounts, manager permissions, dukaan ki settings, audit log aur backups.</p>
 
-<h2 class="chapter" id="staff"><span class="num">14</span>Staff aur permissions</h2>
+<h2 class="chapter" id="staff"><span class="num">15</span>Staff aur permissions</h2>
 
 <h3>Staff member add karein</h3>
 <ol class="steps">
@@ -920,10 +1133,10 @@ Zeera Biscuits Rs 50 ka packet: "Packet" (company ka barcode) aur "Box of 8" (fi
   <tr><td><span class="ui">Supplier payments</span></td><td>Suppliers ki payments record aur void karna (receive par payment aur supplier returns ke liye bhi zaroori).</td></tr>
   <tr><td><span class="ui">Purchase orders</span></td><td>Purchase orders banana, edit, order aur cancel karna. Supplier returns bhi.</td></tr>
   <tr><td><span class="ui">Receive stock</span></td><td>Purchase orders ko stock mein receive karna.</td></tr>
-  <tr><td><span class="ui">Voids and returns</span></td><td>Sales void karna aur returns lena.</td></tr>
+  <tr><td><span class="ui">Voids and returns</span></td><td>Sales void karna aur returns lena, internet band hone par till ka cash refund bhi.</td></tr>
   <tr><td><span class="ui">Sell</span></td><td>Till istemal karna.</td></tr>
   <tr><td><span class="ui">Customers and khata</span></td><td>Customers aur credit limits edit karna, khata payments void karna.</td></tr>
-  <tr><td><span class="ui">Reports</span></td><td>Poori dukaan ki sales, profit, stock value, supplier balances aur reorder dekhna, aur dukaan ki cost prices (average aur last cost, margins, profit, stock value, stock movement ki cost, count aur conversion ki values, sale line ki cost). Off ho to ye values chhupi rehti hain. Purchase orders, receiving, supplier statements aur debit notes par supplier bill ki prices nazar aati rehti hain.</td></tr>
+  <tr><td><span class="ui">Reports</span></td><td>Poori dukaan ki sales, profit, stock value, supplier balances, reorder, <span class="ui">Stock overview</span> aur <span class="ui">Product report</span> dekhna, aur dukaan ki cost prices (average aur last cost, margins, profit, stock value, stock movement ki cost, count aur conversion ki values, sale line ki cost). Off ho to ye values chhupi rehti hain. Purchase orders, receiving, supplier statements aur debit notes par supplier bill ki prices nazar aati rehti hain.</td></tr>
 </table>
 <p>Naye manager ke liye har switch on hota hai. Tabdeeli manager ke agle click par hi lagoo ho jati hai, dobara sign in ki zaroorat nahi. Kisi ka role badalne se tamam switches wapis on ho jate hain.</p>
 <div class="rules">
@@ -932,7 +1145,7 @@ Zeera Biscuits Rs 50 ka packet: "Packet" (company ka barcode) aur "Box of 8" (fi
 </div>
 
 <!-- ===================================================================== -->
-<h2 class="chapter" id="settings"><span class="num">15</span>Settings</h2>
+<h2 class="chapter" id="settings"><span class="num">16</span>Settings</h2>
 <p><span class="ui">Settings</span> kholein, jo badalna hai badlein aur <span class="ui">Save settings</span> dabayein.</p>
 <figure data-shot="settings" class="tall">Settings page.</figure>
 <table>
@@ -945,13 +1158,13 @@ Zeera Biscuits Rs 50 ka packet: "Packet" (company ka barcode) aur "Box of 8" (fi
   <tr><td><span class="ui">Scale barcodes</span></td><td>Label scale istemal karte hain to <span class="ui">Sell weighed items from scale labels</span> tick karein. Phir <span class="ui">Scale prefix</span> (21 se 29, default 27, scale se match hona chahiye) aur <span class="ui">Scale code digits</span> (4, 5 ya 6, default 5) lagayein. Har tule jane wale product ke form mein <span class="ui">Scale code</span> dein, aur scale par bhi wohi number lagayein.</td></tr>
 </table>
 <div class="example"><strong>Scale label ki misaal</strong>Chicken ka scale code 101 hai, Rs 650 per kg. Scale 1.235 kg ka label print karta hai. Till par scan karne se Chicken 1.235 kg Rs 803 mein add hota hai.</div>
-<p>Settings mein purchase taxes nahi hain. Supplier bill ke taxes har purchase order par aur Receive window mein likhe jate hain (chapter 9 dekhein).</p>
+<p>Settings mein purchase taxes nahi hain. Supplier bill ke taxes har purchase order par aur Receive window mein likhe jate hain (chapter 10 dekhein).</p>
 
 <!-- ===================================================================== -->
-<h2 class="chapter" id="audit"><span class="num">16</span>Audit log, backups aur dukaan chalu karna</h2>
+<h2 class="chapter" id="audit"><span class="num">17</span>Audit log, backups aur dukaan chalu karna</h2>
 
 <h3>Audit log</h3>
-<p><span class="ui">Audit log</span> har ahem tabdeeli dikhata hai: kis ne ki, kya badla aur kab. Misaal: price changes, stock adjustments, transfers, counts, conversions, receive hue orders, supplier payments aur returns, voids, sale returns, khata payments, staff aur settings ki tabdeeliyan. Staff, item type ya action se filter karein, ya item ke naam ya number se dhoondein.</p>
+<p><span class="ui">Audit log</span> har ahem tabdeeli dikhata hai: kis ne ki, kya badla aur kab. Misaal: price changes, stock adjustments, transfers, counts, conversions, receive hue orders, supplier payments aur returns, voids, sale returns, khata payments, staff aur settings ki tabdeeliyan. Offline till ki jo sale aaj ki price se mukhtalif price par sync hui, woh "Offline sale at an older price" ke naam se aati hai. Staff, item type ya action se filter karein, ya item ke naam ya number se dhoondein.</p>
 <figure data-shot="audit-log">Audit log.</figure>
 <p>Har hafte parhein. Dekhein: ek hi shakhs ke bohat zyada voids ya returns, aisi price changes jo aap ne nahi kahin, aur bari stock adjustments.</p>
 
@@ -976,12 +1189,13 @@ Zeera Biscuits Rs 50 ka packet: "Packet" (company ka barcode) aur "Box of 8" (fi
   <li>PC aur router UPS par hain. PC on hote hi POS khud chal parta hai.</li>
   <li>Dukaan ke database mein koi sample data nahi.</li>
 </ul>
+<div class="note"><strong>Offline till</strong>Internet band hone par till chalane ke liye browser ek service worker istemal karta hai, jo sirf HTTPS par chalta hai. Is liye hosted server (Linode) par POS hamesha <code>https://</code> address se kholein; HTTPS aap ka developer lagata hai. Har till ke liye ek PC aur us par ek hi browser rakhein, kyun ke offline bills usi browser mein save hote hain. Till ke browser ka site data kabhi clear na karein: jo bills sync nahi hue woh hamesha ke liye mit jayenge. Har cashier apne account se sign in kare, kyun ke har shakhs ke bills sirf us ke sign in hone par sync hote hain. Chalu karne se pehle ek dafa test karein: internet band kar ke ek cash sale karein, phir internet chala kar dekhein ke woh INV- invoice ban gayi (chapter 8).</div>
 
 <!-- ===================================================================== -->
 <h2 class="part" id="part-d">Hissa D. Rozana kaam aur madad</h2>
 <p class="part-intro">Har din, hafte aur mahine ki checklists, aam maslon ke jawab, aur is manual mein istemal hone wale alfaaz.</p>
 
-<h2 class="chapter" id="routines"><span class="num">17</span>Rozana, haftawar aur mahana kaam</h2>
+<h2 class="chapter" id="routines"><span class="num">18</span>Rozana, haftawar aur mahana kaam</h2>
 
 <h3>Har din</h3>
 <h4>Dukaan kholte waqt (cashier)</h4>
@@ -1026,7 +1240,7 @@ Zeera Biscuits Rs 50 ka packet: "Packet" (company ka barcode) aur "Box of 8" (fi
 </ul>
 
 <!-- ===================================================================== -->
-<h2 class="chapter" id="quick-reference"><span class="num">18</span>Till ka quick reference card</h2>
+<h2 class="chapter" id="quick-reference"><span class="num">19</span>Till ka quick reference card</h2>
 <table>
   <tr><th style="width:25%">Key ya button</th><th>Kya karta hai</th></tr>
   <tr><td><kbd>F2</kbd></td><td>Search box (yahan scan karein)</td></tr>
@@ -1035,6 +1249,9 @@ Zeera Biscuits Rs 50 ka packet: "Packet" (company ka barcode) aur "Box of 8" (fi
   <tr><td><kbd>F8</kbd></td><td>Complete &amp; print</td></tr>
   <tr><td><kbd>F9</kbd></td><td>Complete sale</td></tr>
   <tr><td><kbd>Esc</kbd></td><td>Cart khaali karein (pehle poochta hai) ya window band karein</td></tr>
+  <tr><td><kbd>Alt+H</kbd></td><td>Bill hold karein</td></tr>
+  <tr><td><kbd>Alt+R</kbd></td><td>Held bills (rukka hua bill wapas layein)</td></tr>
+  <tr><td><kbd>Alt+T</kbd></td><td>Return, receipt ke saath ya baghair (owner aur managers)</td></tr>
   <tr><td><kbd>Alt+C</kbd></td><td>Customer chunein</td></tr>
   <tr><td><kbd>Alt+I</kbd></td><td>Discount</td></tr>
   <tr><td><kbd>Alt+K</kbd></td><td>On khata (customer chunne ke baad)</td></tr>
@@ -1054,7 +1271,7 @@ Zeera Biscuits Rs 50 ka packet: "Packet" (company ka barcode) aur "Box of 8" (fi
 </div>
 
 <!-- ===================================================================== -->
-<h2 class="chapter" id="troubleshooting"><span class="num">19</span>Maslon ka hal</h2>
+<h2 class="chapter" id="troubleshooting"><span class="num">20</span>Maslon ka hal</h2>
 <div class="faq">
 <h4>Scanner kuch add nahi karta</h4>
 <ol>
@@ -1065,8 +1282,8 @@ Zeera Biscuits Rs 50 ka packet: "Packet" (company ka barcode) aur "Box of 8" (fi
   <li>Scanner ko Notepad mein test karein. Usay code type kar ke Enter dabana chahiye. Agar Enter nahi dabata, to scanner ka "Enter suffix" set karein (scanner ka manual dekhein).</li>
 </ol>
 
-<h4>"Not enough stock in the shop", lekin cheez shelf par hai</h4>
-<p>Stock bina transfer ke shelf par le jaya gaya, ya delivery receive nahi hui. Manager godaam se stock transfer kare, ya purchase order receive kare. Agar godaam bhi khaali hai, to shelf gin kar theek karein (<span class="ui">Adjust stock</span> &gt; <span class="ui">Count correction</span>).</p>
+<h4>Till godaam se kaatne ka poochta hai, lekin cheez shelf par hai</h4>
+<p>Stock bina transfer ke shelf par le jaya gaya, ya delivery receive nahi hui. Agar cheez godaam se aayi thi, to <span class="ui">Take from warehouse</span> theek hai. Warna manager purchase order receive kare. Agar stock minus mein chala gaya, to shelf gin kar theek karein (<span class="ui">Adjust stock</span> &gt; <span class="ui">Count correction</span>).</p>
 
 <h4>Receipt ghalat print hoti hai</h4>
 <p>Browser ki print window mein: receipt printer chunein, paper size 80 mm (ya printer ke roll ka size), margins None, scale 100%. Agar dukaan ka naam ya footer ghalat hai, to owner usay <span class="ui">Settings</span> mein badle. Yehi print settings barcode labels (50 mm), khata statements aur debit notes par bhi lagti hain.</p>
@@ -1096,11 +1313,11 @@ Zeera Biscuits Rs 50 ka packet: "Packet" (company ka barcode) aur "Box of 8" (fi
 <p>Browser mein naya version hai lekin server abhi purana chala raha hai. POS server restart karein (ya agar server khud chalta hai to dukaan ka PC restart karein), phir page reload karein.</p>
 
 <h4>"Could not reach the server"</h4>
-<p>Check karein ke dukaan ka PC on hai aur POS server chal raha hai. Till ki network cable ya Wi-Fi check karein. Phir dobara koshish karein. Cart mehfooz rehta hai.</p>
+<p>Till par cash sale is message ke baghair offline save ho jati hai (chapter 8). Ye message khata ya JazzCash, Easypaisa, bank ya card wali sale par aata hai. Check karein ke dukaan ka PC on hai aur POS server chal raha hai. Till ki network cable, Wi-Fi ya internet check karein. Phir dobara koshish karein, ya customer se cash lein. Cart mehfooz rehta hai.</p>
 </div>
 
 <!-- ===================================================================== -->
-<h2 class="chapter" id="glossary"><span class="num">20</span>Alfaaz ki fehrist (Glossary)</h2>
+<h2 class="chapter" id="glossary"><span class="num">21</span>Alfaaz ki fehrist (Glossary)</h2>
 <dl class="glossary two-col">
   <dt>Audit log</dt><dd>Har ahem tabdeeli ki list, kis ne ki aur kab. Sirf owner ke liye.</dd>
   <dt>Average cost</dt><dd>Jo kuch khareeda us ka ausat cost per kg, L ya piece, taxes aur kaat samet. Profit aur stock value isi se nikalte hain.</dd>
@@ -1114,6 +1331,7 @@ Zeera Biscuits Rs 50 ka packet: "Packet" (company ka barcode) aur "Box of 8" (fi
   <dt>Khata</dt><dd>Customer ka dukaan ke saath chalta hua udhaar ka hisaab.</dd>
   <dt>Landed cost</dt><dd>Maal ki asal cost: supplier ki price plus purchase taxes ka hissa, kaat ke baad aane wale stock par baanta hua.</dd>
   <dt>Margin</dt><dd>Sale price ka percent mein profit.</dd>
+  <dt>Offer</dt><dd>Woh unit jis ki fixed price us ki auto price se kam ho (misaal Surf Excel "Offer" Rs 470, aam Rs 500). Receipt par bachat likhi aati hai.</dd>
   <dt>PO (purchase order)</dt><dd>Supplier ko order: Draft, Ordered, phir Received (ya Cancelled).</dd>
   <dt>Purchase tax</dt><dd>Supplier ke bill par tax ya charge, jaise GST (percent) ya freight (fixed raqam). Har purchase order par likha jata hai aur maal receive karte waqt dobara check hota hai.</dd>
   <dt>Round off</dt><dd>Bill ko poore rupee ka banane ke liye jo thori raqam judti ya kam hoti hai.</dd>
@@ -1121,6 +1339,8 @@ Zeera Biscuits Rs 50 ka packet: "Packet" (company ka barcode) aur "Box of 8" (fi
   <dt>Shop only</dt><dd>Woh product (gosht, chicken) jo kabhi godaam mein nahi rakha jata. Seedha shop mein receive hota hai.</dd>
   <dt>SKU</dt><dd>Stock keeping unit: product ke liye dukaan ka apna chhota code.</dd>
   <dt>Stock count</dt><dd>Shelves gin kar system ko un ke mutabiq theek karna.</dd>
+  <dt>Sync</dt><dd>Offline till par save hue bills ka internet wapis aane par server par jana.</dd>
+  <dt>Temporary slip</dt><dd>Internet band hone par di gayi receipt, OFF- number ke saath. Sync par sale ko INV- invoice number milta hai.</dd>
   <dt>Transfer</dt><dd>Godaam aur shop ke darmiyan stock shift karna.</dd>
   <dt>Unit</dt><dd>Jo size ya pack aap bechte hain (250 g, 1 kg, Box of 8). Ek product ke sab units ka stock ek hi hota hai.</dd>
   <dt>Void</dt><dd>Poori sale cancel karna. Sab cheezein wapis shop ke stock mein jati hain.</dd>

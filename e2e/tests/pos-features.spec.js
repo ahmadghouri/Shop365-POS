@@ -426,3 +426,112 @@ test('a cashier takes a bill by JazzCash from the Other menu', async ({ page, re
   expect(sales.map((sale) => sale.invoiceNo)).toEqual([invoiceNo]);
   expect(await stockOf(api, product.id)).toEqual({ warehouse: 0, shop: 8 });
 });
+
+test('a manager takes items back at the till, without and with the receipt', async ({
+  page,
+  request,
+}) => {
+  const id = uniqueId();
+  const manager = await createStaffViaApi(request, { role: 'manager' });
+  const api = await apiClientAs(request, manager);
+  const { categoryId } = await createCategoryAndSupplier(api, id);
+  const barcode = `RT${id}`;
+  const name = `E2E Ketchup ${id}`;
+  const product = await createProduct(api, {
+    name,
+    categoryId,
+    unitType: 'piece',
+    salePrice: 12_000,
+    units: [{ label: 'Bottle', quantity: 1, barcode }],
+  });
+  await stockIn(api, product.id, 'shop', 10, 9_000);
+  const { sale } = await api.post('/api/sales', {
+    clientRequestId: randomUUID(),
+    items: [{ productId: product.id, quantity: 2 }],
+    cashReceived: 24_000,
+    expectedTotal: 24_000,
+  });
+
+  await loginViaUi(page, manager);
+  await expect(page.getByRole('heading', { name: `Welcome, ${manager.name}` })).toBeVisible();
+  await openTill(page);
+
+  // No receipt: the scanned bottle is refunded at today's price and goes back on the shelf.
+  await page.getByRole('button', { name: 'Return (Alt+T)' }).click();
+  let dialog = page.getByRole('dialog', { name: 'Return items' });
+  await scan(dialog, barcode);
+  await expect(dialog.getByRole('status', { name: 'Refund in cash' })).toHaveText('Rs 120');
+  await dialog.getByRole('button', { name: 'Refund Rs 120' }).click();
+  await expect(page.getByText(/RFD-\d{6}: give Rs 120 back in cash/)).toBeVisible();
+  await expect(dialog).toBeHidden();
+  expect((await stockOf(api, product.id)).shop).toBe(9);
+
+  // The receipt: scanning its number opens that sale's return.
+  await page.keyboard.press('Alt+T');
+  dialog = page.getByRole('dialog', { name: 'Return items' });
+  await scan(dialog, sale.invoiceNo);
+  const saleReturn = page.getByRole('dialog', { name: `Return items from ${sale.invoiceNo}` });
+  await saleReturn.getByLabel(`Quantity of ${name} returned`).fill('1');
+  await saleReturn.getByLabel('Reason').fill('Leaking');
+  await saleReturn.getByRole('button', { name: 'Record return' }).click();
+  await expect(page.getByText(`Return recorded for ${sale.invoiceNo}.`)).toBeVisible();
+  expect((await stockOf(api, product.id)).shop).toBe(10);
+});
+
+test('a cashier sells offline on a temporary slip that syncs to an invoice', async ({
+  page,
+  context,
+  request,
+}) => {
+  const id = uniqueId();
+  const manager = await createStaffViaApi(request, { role: 'manager' });
+  const api = await apiClientAs(request, manager);
+  const { categoryId } = await createCategoryAndSupplier(api, id);
+  const barcode = `OF${id}`;
+  // Rs 300 a pack, sold by its barcode.
+  const product = await createProduct(api, {
+    name: `E2E Tea ${id}`,
+    categoryId,
+    unitType: 'piece',
+    salePrice: 30_000,
+    units: [{ label: 'Pack', quantity: 1, barcode }],
+  });
+  await stockIn(api, product.id, 'shop', 10, 25_000);
+  const cashier = await createStaffViaApi(request, { role: 'cashier' });
+
+  await loginViaUi(page, cashier);
+  await expect(page.getByRole('heading', { name: `Welcome, ${cashier.name}` })).toBeVisible();
+  await openTill(page);
+
+  // The internet drops: the till keeps selling for cash on the catalog it already has.
+  await context.setOffline(true);
+  await expect(page.getByRole('banner').getByText(/^Offline/)).toBeVisible();
+  await scan(page, barcode);
+  await scan(page, barcode);
+  const checkout = page.getByRole('form', { name: 'Checkout' });
+  await expect(checkout.locator('output')).toHaveText('Rs 600');
+  await expect(checkout.getByRole('button', { name: 'Other' })).toBeHidden();
+  await checkout.getByRole('button', { name: /Complete sale/ }).click();
+
+  const receipt = page.getByRole('dialog', { name: 'Sale complete' });
+  await expect(
+    receipt.getByText('Temporary slip. Your invoice number is given when the shop is back online.'),
+  ).toBeVisible();
+  const slipCell = receipt.getByRole('definition').filter({ hasText: /^OFF-[A-Z0-9]{4}-\d{6}$/ });
+  const offlineNo = (await slipCell.textContent()).trim();
+  await receipt.getByRole('button', { name: 'New sale' }).click();
+  await expect(page.getByRole('button', { name: '1 to sync' })).toBeVisible();
+
+  // Back online, the sale syncs by itself and becomes a normal invoice that keeps its slip number.
+  await context.setOffline(false);
+  await expect
+    .poll(async () => (await api.get(`/api/sales?search=${offlineNo}`)).sales.length, {
+      timeout: 15_000,
+    })
+    .toBe(1);
+  const { sales } = await api.get(`/api/sales?search=${offlineNo}`);
+  expect(sales[0]).toMatchObject({ offlineNo, total: 60_000, status: 'completed' });
+  expect(sales[0].invoiceNo).toMatch(/^INV-\d{6}$/);
+  await expect(page.getByRole('button', { name: /to sync$/ })).toBeHidden();
+  expect(await stockOf(api, product.id)).toEqual({ warehouse: 0, shop: 8 });
+});

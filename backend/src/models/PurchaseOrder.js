@@ -9,6 +9,9 @@ const PURCHASE_TAX_TYPES = Object.freeze(['percent', 'fixed']);
 const purchaseOrderItemSchema = new Schema({
   product: { type: Schema.Types.ObjectId, ref: 'Product', required: true },
   productName: { type: String, required: true },
+  // Set only for a pack line (a unit such as an offer pack), so purchases count per pack.
+  unitId: { type: Schema.Types.ObjectId, default: null },
+  unitLabel: { type: String, default: null },
   unitType: { type: String, enum: UNIT_TYPES, required: true },
   quantity: { type: Number, required: true, min: 1 },
   unitCost: { type: Number, required: true, min: 0 },
@@ -67,6 +70,12 @@ purchaseOrderSchema.index(
   { partialFilterExpression: { status: 'received' } },
 );
 
+// Purchase history of a product, newest first.
+purchaseOrderSchema.index(
+  { 'items.product': 1, receivedAt: -1 },
+  { partialFilterExpression: { status: 'received' } },
+);
+
 const toUserRef = (user) => (user ? { id: String(user._id), name: user.name } : null);
 
 function toPublicPurchaseOrderItem(item) {
@@ -74,6 +83,8 @@ function toPublicPurchaseOrderItem(item) {
     id: String(item._id),
     productId: String(item.product),
     productName: item.productName,
+    unitId: item.unitId ? String(item.unitId) : null,
+    unitLabel: item.unitLabel ?? null,
     unitType: item.unitType,
     quantity: item.quantity,
     unitCost: item.unitCost,

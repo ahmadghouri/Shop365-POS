@@ -4,7 +4,8 @@
 //   node docs/manual/take-screenshots.mjs            starts its own servers (API 5491, web 5490)
 //   node docs/manual/take-screenshots.mjs --reuse    uses servers already running on those ports
 //   node docs/manual/take-screenshots.mjs --only=dashboard,settings   retakes some shots only
-//     The till shots build on each other: retake pos-units,till-cart,price-check,sale-complete,receipt-print together.
+//     The till shots build on each other: retake till-cart,price-check,sale-complete together.
+//     receipt-print and the offline shots (offline-slip, offline-till, offline-bills) use their own tills.
 //
 // Purchase taxes are typed on each order (there is no tax list in Settings): the demo orders carry
 // their own taxes, and the Receive shot adds a freight row as on a final bill.
@@ -168,7 +169,7 @@ async function seed() {
 
   const mgr = await login(MANAGER);
   const cat = {};
-  for (const name of ['Daal & Chawal', 'Atta & Flour', 'Ghee & Oil', 'Tea & Beverages', 'Biscuits & Snacks', 'Meat & Poultry']) {
+  for (const name of ['Daal & Chawal', 'Atta & Flour', 'Ghee & Oil', 'Tea & Beverages', 'Biscuits & Snacks', 'Meat & Poultry', 'Household']) {
     cat[name] = (await mgr.post('/api/categories', { name })).category.id;
   }
 
@@ -256,6 +257,16 @@ async function seed() {
     units: [{ label: 'Bag', quantity: 1 }],
   });
   await mgr.patch(`/api/products/${p.attaBag.id}`, { conversion: { toProductId: p.atta.id, quantity: 50_000 } });
+  // A company offer pack: two company barcodes, one product and one stock. The Offer has its own lower price.
+  p.surf = await product({
+    name: 'Surf Excel', sku: 'HH-01', categoryId: cat.Household, unitType: 'piece', salePrice: rs(480),
+    lowStockThreshold: { warehouse: 12, shop: 6 },
+    units: [
+      { label: 'Regular', quantity: 1, barcode: ean13('896110070001') },
+      { label: 'Offer', quantity: 1, barcode: ean13('896110070002'), priceOverride: rs(470) },
+    ],
+  });
+  const unit = (prod, label) => prod.units.find((u) => u.label === label).id;
 
   const { supplier: rehman } = await mgr.post('/api/suppliers', {
     name: 'Al-Rehman Traders', phone: '0321-7654321', address: 'Akbari Mandi, Lahore', openingBalance: rs(15_000),
@@ -329,13 +340,13 @@ async function seed() {
     items: chickenPo.items.map((line) => ({ lineId: line.id, quantity: line.quantity, unitCost: line.unitCost })),
   });
 
-  // An order waiting to be received (used for the Receive screenshot), and a draft.
+  // An order waiting to be received (used for the Receive screenshot), and a draft. Both have pack lines.
   const { purchaseOrder: po3 } = await mgr.post('/api/purchase-orders', {
     supplierId: rehman.id,
     expectedDate: today(1),
     items: [
       { productId: p.chawal.id, quantity: 50_000, unitCost: rs(305) },
-      { productId: p.atta.id, quantity: 50_000, unitCost: rs(89) },
+      { productId: p.atta.id, unitId: unit(p.atta, '10 kg bag'), quantity: 50_000, unitCost: rs(89) },
       { productId: p.daalMash.id, quantity: 10_000, unitCost: rs(365) },
     ],
     taxes: [gst],
@@ -344,11 +355,30 @@ async function seed() {
   await mgr.post('/api/purchase-orders', {
     supplierId: rehman.id,
     items: [
-      { productId: p.ghee.id, quantity: 24, unitCost: rs(425) },
-      { productId: p.oil.id, quantity: 10_000, unitCost: rs(405) },
+      { productId: p.ghee.id, unitId: unit(p.ghee, 'Carton of 12'), quantity: 24, unitCost: rs(425) },
+      { productId: p.oil.id, unitId: unit(p.oil, '1 L'), quantity: 6_000, unitCost: rs(410) },
+      { productId: p.oil.id, unitId: unit(p.oil, '5 L tin'), quantity: 10_000, unitCost: rs(400) },
     ],
     taxes: [gst, { name: 'Freight', type: 'fixed', value: rs(300) }],
   });
+
+  // Surf Excel bought per pack (Regular and Offer lines), so Packs can count each pack.
+  const { purchaseOrder: surfPo } = await mgr.post('/api/purchase-orders', {
+    supplierId: biscuitCo.id,
+    items: [
+      { productId: p.surf.id, unitId: unit(p.surf, 'Regular'), quantity: 48, unitCost: rs(360) },
+      { productId: p.surf.id, unitId: unit(p.surf, 'Offer'), quantity: 24, unitCost: rs(360) },
+    ],
+    taxes: [gst],
+  });
+  await mgr.post(`/api/purchase-orders/${surfPo.id}/order`);
+  await mgr.post(`/api/purchase-orders/${surfPo.id}/receive`, {
+    supplierInvoiceNo: 'HD-5521',
+    paidAmount: 0,
+    items: surfPo.items.map((line) => ({ lineId: line.id, quantity: line.quantity, unitCost: line.unitCost })),
+  });
+  // The company raised the price, so the product report has a price change.
+  p.surf = (await mgr.patch(`/api/products/${p.surf.id}`, { salePrice: rs(500) })).product;
 
   // Move stock to the shop.
   await mgr.post('/api/inventory/transfers', {
@@ -364,6 +394,7 @@ async function seed() {
       { productId: p.oil.id, quantity: 8_000 },
       { productId: p.chai.id, quantity: 2_000 },
       { productId: p.biscuits.id, quantity: 96 },
+      { productId: p.surf.id, quantity: 30 },
     ],
   });
 
@@ -393,7 +424,6 @@ async function seed() {
   await mgr.post('/api/customers', { name: 'Imran Butt', phone: '0322-1112223' });
 
   // Sales by the manager.
-  const unit = (prod, label) => prod.units.find((u) => u.label === label).id;
   const s1 = await sell(mgr, [
     { productId: p.daalMash.id, unitId: unit(p.daalMash, '1 kg'), count: 1 },
     { productId: p.atta.id, unitId: unit(p.atta, '10 kg bag'), count: 1 },
@@ -427,6 +457,20 @@ async function seed() {
     { productId: p.chicken.id, quantity: 1_000 },
   ]);
   await sell(cashier, [{ productId: p.chawal.id, unitId: unit(p.chawal, '1 kg'), count: 3 }]);
+  // Surf Excel sold as Regular and Offer packs, and one Offer pack brought back to the shelf.
+  const surfSale = await sell(cashier, [
+    { productId: p.surf.id, unitId: unit(p.surf, 'Offer'), count: 2 },
+    { productId: p.surf.id, unitId: unit(p.surf, 'Regular'), count: 1 },
+  ]);
+  await sell(cashier, [
+    { productId: p.surf.id, unitId: unit(p.surf, 'Offer'), count: 1 },
+    { productId: p.daalChana.id, unitId: unit(p.daalChana, '500 g'), count: 1 },
+  ]);
+  await sell(mgr, [{ productId: p.surf.id, unitId: unit(p.surf, 'Regular'), count: 2 }]);
+  await mgr.post(`/api/sales/${surfSale.id}/returns`, {
+    reason: 'Customer bought one too many',
+    items: [{ lineId: surfSale.items.find((line) => line.unitLabel === 'Offer').id, quantity: 1, restock: true }],
+  });
   // Non-cash bills, for the payment columns, Payments today and the Payments report.
   await sell(cashier, [{ productId: p.ghee.id, unitId: unit(p.ghee, 'Pouch'), count: 2 }], { paymentMethod: 'jazzcash', paymentReference: '4471902385' });
   await sell(cashier, [{ productId: p.oil.id, unitId: unit(p.oil, '5 L tin'), count: 1 }], { paymentMethod: 'easypaisa' });
@@ -620,6 +664,25 @@ async function takeScreenshots(data) {
       return dialog(page);
     });
     await page.keyboard.press('Escape');
+    await shot('packs', page, async () => {
+      await page.goto('/products');
+      await settle(page);
+      await openRowMenu(page, 'Actions for Surf Excel', 'Packs');
+      return dialog(page, 'Packs: Surf Excel');
+    });
+    await page.keyboard.press('Escape');
+    // Filtered to the shop and a little wider, so the cost, value and sales columns fit next to the stock.
+    await shot('stock-overview', page, async () => {
+      await page.setViewportSize({ width: 1600, height: 860 });
+      await page.goto('/inventory/stock?location=shop');
+    }, { fullPage: true });
+    await page.setViewportSize({ width: 1360, height: 860 });
+    // The top of the report: the stock and value cards, and the sales and purchases of this month.
+    await shot('product-report', page, async () => {
+      await page.setViewportSize({ width: 1360, height: 1000 });
+      await page.goto(`/inventory/stock/${p.surf.id}`);
+    });
+    await page.setViewportSize({ width: 1360, height: 860 });
     await shot('categories', page, () => page.goto('/categories'));
     await shot('purchase-orders', page, () => page.goto('/purchase-orders'));
     await shot('po-form', page, () => page.goto(`/purchase-orders/${draft.id}/edit`), { fullPage: true });
@@ -678,6 +741,21 @@ async function takeScreenshots(data) {
       return dialog(page);
     });
     await page.keyboard.press('Escape');
+    // Items brought back without the receipt, scanned into Return on the till (not refunded).
+    await shot('till-return', page, async () => {
+      await page.goto('/pos');
+      await settle(page);
+      await page.keyboard.press('Alt+T');
+      const d = dialog(page, 'Return items');
+      const box = d.getByRole('combobox', { name: 'Search products' });
+      for (const code of ['8961000200019', '8964000100015', '8964000100015']) {
+        await box.fill(code);
+        await box.press('Enter');
+      }
+      await d.getByLabel('Reason (optional)').fill('Customer changed their mind');
+      return d;
+    });
+    await page.keyboard.press('Escape');
     await shot('reports', page, () => page.goto('/reports'));
     // The sales charts are new: each card is saved only when it exists on that page.
     const reportCard = async (url, title) => {
@@ -721,13 +799,19 @@ async function takeScreenshots(data) {
       await page.waitForTimeout(250);
     };
     const unitBarcode = (prod, label) => prod.units.find((u) => u.label === label).barcode;
+    // Cooking Oil has 1 L left in the shop: "Enough for 1" on the 1 L, "Not enough in shop" on the 5 L tin.
     await shot('pos-units', page, async () => {
-      await search.fill('Chicken');
-      await page.getByRole('option', { name: /Chicken/ }).first().click();
-      const d = dialog(page);
-      await d.getByLabel('Custom quantity', { exact: true }).fill('1.25');
+      await search.fill('Cooking Oil');
+      await page.getByRole('option', { name: /Cooking Oil/ }).first().click();
+      const d = dialog(page, 'Cooking Oil');
+      await d.getByLabel('Custom quantity', { exact: true }).fill('0.5');
       return d;
     });
+    // On the till, Esc with no window open would ask to clear the cart.
+    if (await dialog(page).isVisible()) await page.keyboard.press('Escape');
+    await search.fill('Chicken');
+    await page.getByRole('option', { name: /Chicken/ }).first().click();
+    await dialog(page).getByLabel('Custom quantity', { exact: true }).fill('1.25');
     await dialog(page).getByRole('button', { name: 'Add to cart' }).click().catch(() => {});
     await scan(unitBarcode(p.daalMash, '1 kg'));
     await scan(unitBarcode(p.biscuits, 'Box of 8'));
@@ -751,11 +835,6 @@ async function takeScreenshots(data) {
       await page.getByRole('button', { name: /Complete sale/ }).click();
       return dialog(page, 'Sale complete');
     });
-    await shot('receipt-print', page, () =>
-      printPreview(page, () => dialog(page, 'Sale complete').getByRole('button', { name: 'Print receipt' }).click()),
-    );
-    await page.emulateMedia({ media: 'screen' });
-    await page.setViewportSize({ width: 1360, height: 860 });
     await dialog(page).getByRole('button', { name: 'New sale' }).click().catch(() => {});
     const checkout = page.getByRole('form', { name: 'Checkout' });
     await shot('pos-other-menu', page, async () => {
@@ -799,6 +878,103 @@ async function takeScreenshots(data) {
     await page.keyboard.press('Escape');
     await page.setViewportSize({ width: 1360, height: 860 });
     await page.context().close();
+  }
+
+  const unitBarcode = (prod, label) => prod.units.find((u) => u.label === label).barcode;
+  const scanner = (page, scope = page) => async (code) => {
+    const box = scope.getByRole('combobox', { name: 'Search products' });
+    await box.fill(code);
+    await box.press('Enter');
+    await page.waitForTimeout(250);
+  };
+
+  console.log('Cashier: a receipt with an offer');
+  {
+    const page = await newPage(browser, CASHIER);
+    await shot('receipt-print', page, async () => {
+      await page.goto('/pos');
+      await settle(page);
+      const scan = scanner(page);
+      await scan(unitBarcode(p.surf, 'Offer'));
+      await scan(unitBarcode(p.daalMash, '1 kg'));
+      await scan(unitBarcode(p.atta, '5 kg'));
+      await page.getByLabel('Discount').fill('20');
+      await page.getByLabel('Cash received (F4)').fill('2000');
+      await page.getByRole('button', { name: /Complete sale/ }).click();
+      await dialog(page, 'Sale complete').waitFor();
+      return printPreview(page, () => dialog(page, 'Sale complete').getByRole('button', { name: 'Print receipt' }).click());
+    });
+    await page.context().close();
+  }
+
+  // One till used by two people: their offline bills share this browser's storage.
+  console.log('Offline till');
+  {
+    const page = await newPage(browser, MANAGER);
+    const context = page.context();
+    const offline = async (target) => {
+      await context.setOffline(true);
+      await target.getByRole('banner').getByText(/^Offline/).waitFor();
+    };
+    // The manager refunds a ketchup bottle without a receipt while offline, then signs out.
+    await page.goto('/pos');
+    await settle(page);
+    await offline(page);
+    await page.keyboard.press('Alt+T');
+    const refund = dialog(page, 'Return items');
+    await scanner(page, refund)(p.ketchup.units[0].barcode);
+    await refund.getByLabel('Reason (optional)').fill('Cap was broken');
+    await refund.getByRole('button', { name: /^Refund Rs/ }).click();
+    await page.getByText(/^Refund saved on this till/).waitFor();
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Sign out' }).click();
+    await page.waitForURL((url) => url.pathname.startsWith('/login'));
+    await page.close();
+
+    // The cashier signs in on the same till when the internet is back, then it drops again.
+    // Signing out offline never reached the server, so the manager's refresh cookie is still here and a
+    // new page would sign him back in (his refund would sync at once). The cashier signs in on top of it.
+    await context.setOffline(false);
+    await context.clearCookies();
+    const till = await context.newPage();
+    await till.goto('/login');
+    await till.getByLabel('Email').fill(CASHIER.email);
+    await till.getByLabel('Password', { exact: true }).fill(CASHIER.password);
+    await till.getByRole('button', { name: 'Sign in' }).click();
+    await till.waitForURL((url) => !url.pathname.startsWith('/login'));
+    await till.goto('/pos');
+    await settle(till);
+    await offline(till);
+    const scan = scanner(till);
+    const checkout = till.getByRole('form', { name: 'Checkout' });
+
+    await scan(unitBarcode(p.daalMash, '1 kg'));
+    await scan(unitBarcode(p.ghee, 'Pouch'));
+    await checkout.getByLabel('Cash received (F4)').fill('1500');
+    await checkout.getByRole('button', { name: /Complete sale/ }).click();
+    await dialog(till, 'Sale complete').waitFor();
+    await shot('offline-slip', till, () =>
+      printPreview(till, () => dialog(till, 'Sale complete').getByRole('button', { name: 'Print receipt' }).click()),
+    );
+    await till.emulateMedia({ media: 'screen' });
+    await till.setViewportSize({ width: 1360, height: 860 });
+    await dialog(till, 'Sale complete').getByRole('button', { name: 'New sale' }).click();
+
+    await scan(unitBarcode(p.surf, 'Offer'));
+    await checkout.getByRole('button', { name: 'Exact' }).click();
+    await checkout.getByRole('button', { name: /Complete sale/ }).click();
+    await dialog(till, 'Sale complete').getByRole('button', { name: 'New sale' }).click();
+
+    await scan(unitBarcode(p.atta, '5 kg'));
+    await scan(unitBarcode(p.biscuits, 'Packet'));
+    await scan(unitBarcode(p.biscuits, 'Packet'));
+    await checkout.getByLabel('Cash received (F4)').fill('1000');
+    await shot('offline-till', till, async () => till);
+    await shot('offline-bills', till, async () => {
+      await till.getByRole('button', { name: /to sync$/ }).click();
+      return dialog(till, 'Offline bills');
+    });
+    await context.close();
   }
   await browser.close();
 }

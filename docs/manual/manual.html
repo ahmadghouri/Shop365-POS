@@ -48,7 +48,7 @@
 
 <table>
   <tr><th style="width:28%">If you are</th><th>Read</th></tr>
-  <tr><td>A cashier</td><td>Chapters 2, 3 and Part A (the till). Keep the quick reference card (chapter 18) near the till.</td></tr>
+  <tr><td>A cashier</td><td>Chapters 2, 3 and Part A (the till). Keep the quick reference card (chapter 19) near the till.</td></tr>
   <tr><td>A manager</td><td>Chapters 2, 3, Part A (so you can help at the till) and Part B.</td></tr>
   <tr><td>The owner</td><td>Everything. Part C is only for you.</td></tr>
 </table>
@@ -153,26 +153,27 @@ The manager orders 50 kg of Basmati Chawal from Al-Rehman Traders at Rs 330 per 
   <tr><td>See sales</td><td class="yes">All</td><td class="yes">All</td><td class="part">Own only</td></tr>
   <tr><td>Add customers, take khata payments</td><td class="yes">Yes</td><td class="yes">Yes</td><td class="yes">Yes</td></tr>
   <tr><td>Set a customer credit limit, void a khata payment</td><td class="yes">Yes</td><td class="yes">Yes *</td><td class="no">No</td></tr>
-  <tr><td>Void a sale, take a return</td><td class="yes">Yes</td><td class="yes">Yes *</td><td class="no">No</td></tr>
+  <tr><td>Void a sale, take a return (also the cash refund when the till is offline)</td><td class="yes">Yes</td><td class="yes">Yes *</td><td class="no">No</td></tr>
   <tr><td>Products, categories, barcodes, labels</td><td class="yes">Yes</td><td class="yes">Yes *</td><td class="no">No</td></tr>
+  <tr><td>Packs (how many of each pack came in, sold and are left)</td><td class="yes">Yes</td><td class="yes">Yes</td><td class="no">No</td></tr>
   <tr><td>Stock: adjust, transfer, count, convert, expiry</td><td class="yes">Yes</td><td class="yes">Yes *</td><td class="no">No</td></tr>
   <tr><td>Suppliers, purchase orders, receiving, payments, returns</td><td class="yes">Yes</td><td class="yes">Yes *</td><td class="no">No</td></tr>
-  <tr><td>Reports, reorder, profit, cost prices, margins and stock value</td><td class="yes">Yes</td><td class="yes">Yes *</td><td class="part">Own sales today (Dashboard)</td></tr>
+  <tr><td>Reports, reorder, Stock overview, Product report, profit, cost prices, margins and stock value</td><td class="yes">Yes</td><td class="yes">Yes *</td><td class="part">Own sales today (Dashboard)</td></tr>
   <tr><td>Staff accounts, manager permissions</td><td class="yes">Yes</td><td class="no">No</td><td class="no">No</td></tr>
   <tr><td>Settings (shop details, discount limit, scale)</td><td class="yes">Yes</td><td class="no">No</td><td class="no">No</td></tr>
   <tr><td>Audit log</td><td class="yes">Yes</td><td class="no">No</td><td class="no">No</td></tr>
 </table>
-<p class="muted">* The owner can switch these off for each manager. See "Manager permissions" in chapter 14. A manager whose <span class="ui">Reports</span> switch is off does not see the shop's cost prices, margins, profit or stock value anywhere. Supplier bill prices (purchase orders, receiving, supplier statements, debit notes) stay visible.</p>
+<p class="muted">* The owner can switch these off for each manager. See "Manager permissions" in chapter 15. A manager whose <span class="ui">Reports</span> switch is off does not see the shop's cost prices, margins, profit or stock value anywhere. Supplier bill prices (purchase orders, receiving, supplier statements, debit notes) stay visible.</p>
 
 <h3>The golden rules</h3>
 <p>The system enforces these rules. It will refuse an action that breaks them, and show a message.</p>
 <ol>
-  <li><strong>Stock never goes below zero.</strong> You cannot sell, transfer, return or remove more than the system has at that place. Fix the stock first (receive, transfer or adjust).</li>
-  <li><strong>The till sells only from the shop stock.</strong> Stock in the warehouse must be transferred to the shop before it can be sold.</li>
+  <li><strong>Stock goes below zero only when the cashier agrees at the till, or when a bill made on an offline till syncs.</strong> You cannot transfer, return or remove more than the system has at that place. Fix the stock first (receive, transfer or adjust).</li>
+  <li><strong>The till sells from the shop stock first.</strong> When the shop runs short, the till asks before it takes the rest from the warehouse, or into minus. Transfer stock to the shop before it runs out.</li>
   <li><strong>Prices come from the system.</strong> If a price changes while a cart is open, the sale is stopped and the cashier sees the new total.</li>
   <li><strong>A cashier's discount is limited</strong> by the owner's setting. Managers and the owner can give more.</li>
   <li><strong>A customer cannot owe more than their credit limit.</strong> A limit of 0 means no khata at all.</li>
-  <li><strong>Nothing is deleted.</strong> Staff, products, categories, suppliers and customers are deactivated, not deleted. Sales are voided, not deleted. This keeps the history and the reports correct.</li>
+  <li><strong>Nothing with history is deleted.</strong> Staff, categories, suppliers and customers are deactivated, not deleted. A product can be deleted only if it was never stocked, sold, ordered or counted (one added by mistake); otherwise deactivate it. Sales are voided, not deleted. This keeps the history and the reports correct.</li>
   <li><strong>Every important change is recorded</strong> in the audit log with the name of the person who made it.</li>
 </ol>
 
@@ -206,7 +207,7 @@ The manager orders 50 kg of Basmati Chawal from Al-Rehman Traders at Rs 330 per 
   <tr><td><span class="ui">Customers</span></td><td>Everyone who is allowed to sell</td></tr>
   <tr><td><span class="ui">Reports</span></td><td>Manager and owner (if reports are switched on)</td></tr>
   <tr><td>Catalog: <span class="ui">Products</span>, <span class="ui">Categories</span></td><td>Manager and owner</td></tr>
-  <tr><td>Inventory: <span class="ui">Transfers</span>, <span class="ui">Stock movements</span>, <span class="ui">Expiry</span>, <span class="ui">Stock counts</span>, <span class="ui">Conversions</span></td><td>Manager and owner</td></tr>
+  <tr><td>Inventory: <span class="ui">Stock overview</span>, <span class="ui">Transfers</span>, <span class="ui">Stock movements</span>, <span class="ui">Expiry</span>, <span class="ui">Stock counts</span>, <span class="ui">Conversions</span></td><td>Manager and owner (<span class="ui">Stock overview</span> needs reports switched on)</td></tr>
   <tr><td>Purchasing: <span class="ui">Purchase orders</span>, <span class="ui">Suppliers</span>, <span class="ui">Reorder</span></td><td>Manager and owner (<span class="ui">Reorder</span> needs reports switched on)</td></tr>
   <tr><td>Admin: <span class="ui">Staff</span>, <span class="ui">Settings</span>, <span class="ui">Audit log</span></td><td>Owner only</td></tr>
   <tr><td><span class="ui">My profile</span></td><td>Everyone</td></tr>
@@ -219,7 +220,7 @@ The manager orders 50 kg of Basmati Chawal from Al-Rehman Traders at Rs 330 per 
   <li><span class="ui">Payments today</span> shows what came in by each payment method (Cash, JazzCash, Easypaisa, Bank transfer, Card), less refunds given back that way. Khata is left out. <span class="ui">Cash in drawer today</span> is the cash that should be in the drawer from today's sales, after cash refunds.</li>
   <li><span class="ui">Open the till</span> takes you to the <span class="ui">Point of sale</span> page.</li>
   <li>Managers and the owner also see <span class="ui">Needs attention</span>: <span class="ui">Low in the shop</span>, <span class="ui">Low in the warehouse</span> and <span class="ui">Expired batches</span>. Click a line to open the list.</li>
-  <li>Managers and the owner with reports switched on also see <span class="ui">This month at a glance</span>: this month's sales, last month, the change against last month, profit this month, and four charts (<span class="ui">Daily sales</span>, <span class="ui">Monthly sales</span>, <span class="ui">Top products</span>, <span class="ui">Sales by category</span>). <span class="ui">All reports</span> opens the Reports page. See chapter 13.</li>
+  <li>Managers and the owner with reports switched on also see <span class="ui">This month at a glance</span>: this month's sales, last month, the change against last month, profit this month, and four charts (<span class="ui">Daily sales</span>, <span class="ui">Monthly sales</span>, <span class="ui">Top products</span>, <span class="ui">Sales by category</span>). <span class="ui">All reports</span> opens the Reports page. See chapter 14.</li>
   <li><span class="ui">Active sessions</span> lists the devices where you are signed in. <span class="ui">Sign out everywhere</span> signs you out on all of them, including this one.</li>
 </ul>
 <figure data-shot="dashboard">The Dashboard of the owner: today's sales, "Needs attention" and the start of "This month at a glance".</figure>
@@ -253,7 +254,7 @@ The manager orders 50 kg of Basmati Chawal from Al-Rehman Traders at Rs 330 per 
 
 <!-- ===================================================================== -->
 <h2 class="part" id="part-a">Part A. Cashier</h2>
-<p class="part-intro">Everything a cashier does at the till: scanning and weighing, discounts, khata sales, completing and printing, reprinting receipts and finding old sales. Managers and the owner use the same till.</p>
+<p class="part-intro">Everything a cashier does at the till: scanning and weighing, discounts, khata sales, completing and printing, reprinting receipts, finding old sales, and selling when the internet is down. Managers and the owner use the same till.</p>
 
 <h2 class="chapter" id="till"><span class="num">4</span>Open the till</h2>
 
@@ -269,7 +270,7 @@ The manager orders 50 kg of Basmati Chawal from Al-Rehman Traders at Rs 330 per 
 </div>
 
 <h3>The till screen</h3>
-<p>The till fills the whole screen. The top bar shows the shop name, <span class="ui">Cashier:</span> with your name, <span class="ui">Sales</span>, the <span class="ui">Keyboard shortcuts</span> button (keyboard icon), the light or dark button and <span class="ui">Sign out</span>. Managers also see <span class="ui">Back to app</span>, which returns to the menu.</p>
+<p>The till fills the whole screen. The top bar shows the shop name, <span class="ui">Cashier:</span> with your name, <span class="ui">Sales</span>, the <span class="ui">Keyboard shortcuts</span> button (keyboard icon), the light or dark button and <span class="ui">Sign out</span>. Managers also see <span class="ui">Back to app</span>, which returns to the menu. When the internet is down, the bar shows a red <span class="ui">Offline</span> badge, and while offline bills wait to sync, a button such as <span class="ui">2 to sync</span> (see chapter 8).</p>
 <ul>
   <li><strong>Left:</strong> the search box (scan or type here) and the <strong>cart</strong> with each line, its count and its price.</li>
   <li><strong>Right:</strong> <span class="ui">Customer</span>, <span class="ui">Subtotal</span>, <span class="ui">Discount</span>, <span class="ui">Total</span>, <span class="ui">Cash received (F4)</span>, the note buttons, <span class="ui">Other</span> (other payment methods), <span class="ui">Change</span> and the two complete buttons.</li>
@@ -286,6 +287,9 @@ The manager orders 50 kg of Basmati Chawal from Al-Rehman Traders at Rs 330 per 
   <tr><td><kbd>F8</kbd></td><td><span class="ui">Complete &amp; print</span> (complete the sale and print the receipt)</td></tr>
   <tr><td><kbd>F9</kbd></td><td><span class="ui">Complete sale</span> (no printing)</td></tr>
   <tr><td><kbd>Esc</kbd></td><td>Clear the cart (asks first)</td></tr>
+  <tr><td><kbd>Alt+H</kbd></td><td><span class="ui">Hold</span> this bill</td></tr>
+  <tr><td><kbd>Alt+R</kbd></td><td>Open <span class="ui">Held bills</span></td></tr>
+  <tr><td><kbd>Alt+T</kbd></td><td>Open <span class="ui">Return</span> (owner and managers)</td></tr>
   <tr><td><kbd>Alt+C</kbd></td><td>Choose the customer</td></tr>
   <tr><td><kbd>Alt+I</kbd></td><td>Go to the <span class="ui">Discount</span> box</td></tr>
   <tr><td><kbd>Alt+K</kbd></td><td>Go to the <span class="ui">On khata</span> box (after choosing a customer)</td></tr>
@@ -317,12 +321,14 @@ The manager orders 50 kg of Basmati Chawal from Al-Rehman Traders at Rs 330 per 
 <p>A red warning sign next to a name means that product has <strong>expired stock</strong> in the shop. Check the date on the item you are selling and tell the manager.</p>
 
 <h3>Choose a size or type a custom weight</h3>
-<p>When a product has sizes (units), or is sold by weight or volume, a window opens when you pick it:</p>
+<p>When a product has sizes (units), or is sold by weight or volume, a window opens when you pick it. The top shows the rate and the shop stock, for example "Rs 120/kg · 15 kg in shop".</p>
 <ul>
   <li>Click a unit button (for example <span class="ui">250 g</span>, <span class="ui">1 kg</span>, <span class="ui">Box of 8</span>). It shows its price.</li>
+  <li>Each unit button also shows how many of that unit the shop stock makes up. For example, with 15 kg of atta in the shop, the <span class="ui">5 kg</span> button shows <span class="ui">Enough for 3</span> and the <span class="ui">10 kg bag</span> button shows <span class="ui">Enough for 1</span>.</li>
+  <li>When the shop has less than one of a unit, its button shows <span class="ui">Not enough in shop</span> in red. The button still works: when you complete the sale, the till asks before it takes the rest from the warehouse (see "When the shop runs short" below). Tell the manager, so stock is transferred from the warehouse.</li>
   <li>Or type an amount in <span class="ui">Custom quantity</span> (for example 1.25 for 1.25 kg of chicken). <span class="ui">Price</span> shows what it costs. Press <span class="ui">Add to cart</span>.</li>
 </ul>
-<figure data-shot="pos-units" class="medium">Picking Chicken: choose a unit, or type a custom weight. The price is worked out from the rate per kg.</figure>
+<figure data-shot="pos-units" class="medium">Picking Cooking Oil with 1 L in the shop: the 1 L button shows "Enough for 1" and the 5 L tin shows "Not enough in shop". A custom 0.5 L is priced from the rate per L.</figure>
 <p>A product sold by the piece without units goes straight into the cart.</p>
 
 <h3>Weighed items with scale labels</h3>
@@ -336,6 +342,22 @@ The manager orders 50 kg of Basmati Chawal from Al-Rehman Traders at Rs 330 per 
   <li><span class="ui">Clear (Esc)</span> removes everything after you confirm with <span class="ui">Clear cart</span>.</li>
 </ul>
 <p>A sale can have at most 200 lines. If the till says so, complete this sale and start a new one.</p>
+
+<h3>Hold a bill (Alt+H)</h3>
+<p>A customer with a big basket is at the till and the next customer has only one or two items. Put the big bill on hold, serve the quick customer, then bring the big bill back.</p>
+<ol class="steps">
+  <li>Press <span class="ui">Hold (Alt+H)</span>.</li>
+  <li>Type a name or note if you like (for example "Uncle in a blue shirt") and press <span class="ui">Hold bill</span>. The cart is now empty.</li>
+  <li>Sell to the next customer as usual.</li>
+  <li>Press <span class="ui">Held bills (Alt+R)</span>. The number next to it shows how many bills are waiting. Each bill shows its note, items, total, the time and who held it.</li>
+  <li>Press <span class="ui">Resume</span> on the bill. Its items come back in the cart. Finish the sale as usual.</li>
+</ol>
+<ul>
+  <li>If the cart has items when you resume, that bill goes on hold in its place, so nothing is lost.</li>
+  <li>Held bills stay on this till even if the page reloads. They do not keep stock aside, and the total uses today's prices.</li>
+  <li>Discount, customer and cash are not kept. Enter them again after resuming.</li>
+  <li>Up to 20 bills can be on hold. Delete one you no longer need with the bin button in <span class="ui">Held bills</span>.</li>
+</ul>
 
 <h3>Price check (F6)</h3>
 <p>Use it when a customer asks "how much is this?". Nothing is added to the cart.</p>
@@ -392,21 +414,37 @@ The manager orders 50 kg of Basmati Chawal from Al-Rehman Traders at Rs 330 per 
 
 <h3>The receipt</h3>
 <p>The receipt prints on 80 mm receipt paper. It shows the shop name, address and phone, the invoice number (for example INV-000008), the date, the cashier, every item with its size, the subtotal, discount, round off, total, cash and change (or "Paid by: JazzCash (Ref ...)" for a non-cash bill), and the footer text from Settings. A khata sale also shows the amount <span class="ui">On khata</span> and the customer's new <span class="ui">Khata balance</span>. The receipt ends with a barcode of the invoice number, so the sale can be found again by scanning it.</p>
-<figure data-shot="receipt-print" class="receipt">A printed receipt (80 mm). The barcode at the bottom opens this sale on the Sales page.</figure>
+<p><strong>Offer savings:</strong> a unit with its own price below its automatic price is an <strong>offer</strong> (for example Surf Excel "Offer" at Rs 470 when "Regular" is Rs 500, see chapter 9).</p>
+<ul>
+  <li>In the <strong>cart</strong>, the line shows the saving for each pack, for example <span class="ui">Offer · Rs 470 (Rs 30 off)</span>.</li>
+  <li>On the <strong>receipt</strong>, the line has the saving for the whole line under it, for example "Offer: Rs 60 off" for two Offer packs.</li>
+  <li>After the totals the receipt says "You saved Rs ...": all the offer savings plus the bill discount. A bill with no saving has no such line.</li>
+</ul>
+<p>When the internet is down, the customer gets a temporary slip instead, with <span class="ui">Slip</span> in place of <span class="ui">Invoice</span> (see chapter 8).</p>
+<figure data-shot="receipt-print" class="receipt">A printed receipt (80 mm) with an offer: "Offer: Rs 30 off" under the Surf Excel (Offer) line, and "You saved Rs 50" (the offer plus a Rs 20 discount) after the totals. The barcode at the bottom opens this sale on the Sales page.</figure>
 
 <div class="rules">
   <div class="do"><h5>Do</h5><ul><li>Check the screen total before you take the money.</li><li>Count the change on the counter in front of the customer.</li><li>Use <kbd>F8</kbd> when the customer wants a receipt.</li></ul></div>
   <div class="dont"><h5>Don't</h5><ul><li>Don't press complete twice "to be sure". A sale is never charged twice, but wait for the window.</li><li>Don't sell an item that does not scan by typing a different product. Call the manager.</li></ul></div>
 </div>
 
+<h3>When the shop runs short</h3>
+<p>If the shop (in the system) has less than the cart, the till does not simply stop. A window lists each short product:</p>
+<ul>
+  <li><span class="ui">Take from the warehouse?</span>: the warehouse has enough. Press <span class="ui">Take from warehouse</span>. The shop stock is used first and the rest comes off the warehouse stock.</li>
+  <li><span class="ui">Not enough stock, even in the warehouse</span>: the red line says which stock goes into minus, for example "The warehouse stock goes to -600 g". Press <span class="ui">Sell anyway</span> to complete the sale. A shop only product (like meat) goes into minus in the shop.</li>
+  <li><span class="ui">Cancel</span> keeps the cart. The short lines show "Only ... in the shop", so you can lower the quantity or remove the line.</li>
+</ul>
+<p>A product in minus shows <span class="ui">Minus stock</span> on the Products page. The next stock that comes in (purchase order, transfer or adjustment) fills the minus first, and <span class="ui">Reorder</span> adds it to the suggested quantity. If the sale is voided, the stock goes back to where it came from.</p>
+
 <h3>When the till refuses the sale</h3>
 <p>The cart is always kept, so you can fix the problem and press complete again. A sale is never charged twice.</p>
 <table>
   <tr><th style="width:30%">Message</th><th style="width:33%">What it means</th><th>What to do</th></tr>
-  <tr><td>"Not enough stock in the shop for the highlighted items"</td><td>The shop (in the system) has less than you are selling. The line shows "Only ... in stock".</td><td>Lower the quantity or remove the line. Tell the manager, who may need to transfer stock from the warehouse.</td></tr>
+  <tr><td>"Not enough stock in the shop for the highlighted items"</td><td>You pressed <span class="ui">Cancel</span> when the shop ran short. The line shows "Only ... in the shop".</td><td>Lower the quantity or remove the line, or complete again and allow it. Tell the manager, who may need to transfer stock from the warehouse.</td></tr>
   <tr><td>"Prices changed (the new total is ...)"</td><td>A manager changed a price after the till loaded.</td><td>The cart now shows the new prices. Tell the customer the new total and complete again.</td></tr>
   <tr><td>"Some items are no longer for sale"</td><td>A product was switched off.</td><td>Remove the highlighted lines.</td></tr>
-  <tr><td>"Could not reach the server"</td><td>The network or the server is down.</td><td>Wait a moment and complete again. Call the manager if it continues.</td></tr>
+  <tr><td>"Could not reach the server, and khata and other payment methods need it"</td><td>The internet or the server is down, and this is a khata, JazzCash, Easypaisa, bank or card bill. (A cash sale is saved on the till by itself, see chapter 8.)</td><td>The cart is kept. Take the bill in cash and complete it, or hold the bill and complete it when the internet is back.</td></tr>
   <tr><td>"The discount cannot be more than the subtotal" or "Ask a manager for more"</td><td>The discount is too big.</td><td>Lower the discount, or call a manager.</td></tr>
   <tr><td>"No product found for ..."</td><td>The scanned barcode is not on any product.</td><td>Search the product by name. Tell the manager to add the barcode.</td></tr>
 </table>
@@ -461,11 +499,93 @@ The manager orders 50 kg of Basmati Chawal from Al-Rehman Traders at Rs 330 per 
 <h3>Find a sale by scanning its receipt</h3>
 <ol class="steps">
   <li>Open <span class="ui">Sales</span>.</li>
-  <li>Click in the box "Scan a receipt or type its invoice number".</li>
-  <li>Scan the receipt barcode, or type the number (for example <code>12</code> or <code>INV-000012</code>) and press <kbd>Enter</kbd>.</li>
+  <li>Click in the box "Scan a receipt or type its invoice or slip number".</li>
+  <li>Scan the receipt barcode, or type the number (for example <code>12</code> or <code>INV-000012</code>) and press <kbd>Enter</kbd>. The number of a temporary slip from an offline till (for example <code>OFF-K7Q2-000001</code>) works too, once it has synced.</li>
 </ol>
 <p>The sale opens with what was bought, when, by which cashier and how it was paid. This searches all dates. A cashier can open only their own sales. The <span class="ui">Sales</span> list has a <span class="ui">Payment</span> column, and a payment filter to show one payment method only.</p>
 <figure data-shot="sales">The Sales page. Scan a receipt barcode in the box at the top to open that sale.</figure>
+
+<!-- ===================================================================== -->
+<h2 class="chapter" id="offline"><span class="num">8</span>When the internet goes down</h2>
+
+<p>The till keeps working when the internet or the server is down. You keep selling for <strong>cash</strong>, with the products and prices the till last downloaded. Each bill is saved on this till and goes to the server by itself when the internet is back (this is called <strong>sync</strong>). The customer gets a temporary slip, which becomes a normal INV- invoice when it syncs.</p>
+
+<h3>How you know the till is offline</h3>
+<ul>
+  <li>The till bar shows a red <span class="ui">Offline</span> badge. On a wide screen it also says <span class="ui">· prices from</span> with a date and time: the till's prices are from then.</li>
+  <li>The checkout has no <span class="ui">Customer</span> box and no <span class="ui">Other</span> button. In their place it says "Cash sales only while offline. Khata and other payment methods need the internet."</li>
+  <li>While bills wait to sync, the till bar has a button such as <span class="ui">3 to sync</span>.</li>
+</ul>
+<p>The till also counts as offline when the PC's network works but the server does not answer. When the internet is back, the badge goes away by itself.</p>
+<figure data-shot="offline-till">The till offline: the "Offline · prices from ..." badge and "3 to sync" in the top bar, and the cash-only note in the checkout.</figure>
+
+<h3>Sell while offline (cash only)</h3>
+<ol class="steps">
+  <li>Scan or search the items as usual. The size window, <span class="ui">Price check (F6)</span> and <span class="ui">Hold (Alt+H)</span> work too.</li>
+  <li>You can give a discount, within your limit.</li>
+  <li>Take the cash (<span class="ui">Cash received (F4)</span>, <span class="ui">Exact</span> or a note button) and press <span class="ui">Complete sale (F9)</span> or <span class="ui">Complete &amp; print (F8)</span>.</li>
+  <li>The <span class="ui">Sale complete</span> window shows a temporary slip. Give the customer their change and the slip, then press <span class="ui">New sale</span>.</li>
+</ol>
+<ul>
+  <li>Khata, JazzCash, Easypaisa, bank transfer and card need the internet. Take cash from such a customer, or hold the bill and complete it when the internet is back.</li>
+  <li>If the internet drops in the middle of a sale, before the till shows <span class="ui">Offline</span>, a cash sale to a walk-in customer is still saved on this till when you complete it. It is never sold twice.</li>
+  <li>An offline till does not stop a sale for short stock, because it does not have the server's latest stock. Each offline bill lowers the shop stock shown on the till at once. When the bill syncs, the stock comes off the shop first, then the warehouse, and goes into minus if needed.</li>
+</ul>
+
+<h3>The temporary slip</h3>
+<p>An offline sale has no invoice number yet, so its receipt is a <strong>temporary slip</strong>:</p>
+<ul>
+  <li>It shows <span class="ui">Slip</span> instead of <span class="ui">Invoice</span>, with a number such as <code>OFF-K7Q2-000001</code>. The four letters and digits in the middle are this till's own code, and the last number goes up by one with each offline sale.</li>
+  <li>It says "Temporary slip. Your invoice number is given when the shop is back online."</li>
+  <li>Everything else is as on a normal receipt: the items, offer savings, total, cash, change, and the slip number as a barcode at the bottom.</li>
+</ul>
+<p>When it syncs, the sale gets the next INV- invoice number and keeps the date and time it was sold. It also keeps its slip number:</p>
+<ul>
+  <li>On <span class="ui">Sales</span>, scan the slip's barcode or type its number to open the sale. The list shows the slip number under the invoice number.</li>
+  <li>The sale page shows it in the <span class="ui">Offline slip</span> row.</li>
+  <li>Once synced, the slip can also be scanned in <span class="ui">Return (Alt+T)</span> on the till, like a receipt.</li>
+</ul>
+<figure data-shot="offline-slip" class="receipt">A temporary slip printed offline: "Slip" with the OFF- number, the note that the invoice number is given when the shop is back online, and the slip number as a barcode.</figure>
+
+<h3>Refunds while offline (manager)</h3>
+<p>Without the internet, only a <strong>cash refund without a receipt</strong> is possible. Only the owner, or a manager whose <span class="ui">Voids and returns</span> switch is on, can do it.</p>
+<ol class="steps">
+  <li>Press <span class="ui">Return (Alt+T)</span>.</li>
+  <li>Scan each item that came back, or type its name and pick it. The refund uses the prices the till last downloaded.</li>
+  <li>Type a <span class="ui">Reason (optional)</span> and press <span class="ui">Refund Rs ...</span>.</li>
+  <li>The till says "Refund saved on this till: give Rs ... back in cash. It syncs when the internet is back." Give the customer that cash.</li>
+</ol>
+<p>The items go back on the till's shop stock at once. If you scan a receipt while offline, the till says "Returns from a receipt need the internet. Without it, scan or search the items to refund them." Do returns from a receipt, and voids, when the internet is back.</p>
+
+<h3>Bills waiting to sync</h3>
+<p>Each offline bill (sale or refund) is saved in this till's browser, under the name of the person who made it. When the internet is back the bills go to the server by themselves, oldest first. While any bill waits, the till tries again every 30 seconds.</p>
+<ol class="steps">
+  <li>Press <span class="ui">... to sync</span> in the till bar. The <span class="ui">Offline bills</span> window opens.</li>
+  <li>Each bill shows its slip number (or <span class="ui">Refund</span>), the time, who made it, the amount and its status: <span class="ui">Waiting</span>, or <span class="ui">Failed</span> (the server refused it; the reason is shown in red).</li>
+  <li>Press <span class="ui">Sync now</span> to send your bills at once.</li>
+  <li>For a <span class="ui">Failed</span> bill, fix the reason and press <span class="ui">Retry</span>. Only the person who made the bill can retry it.</li>
+</ol>
+<ul>
+  <li>A bill syncs only while the person who made it is signed in on this till. Another person's bill says "Syncs when ... signs in."</li>
+  <li>Bills sync from every page of the app, not only from the till, as long as their person is signed in.</li>
+  <li>The owner and managers see a bin button on a <span class="ui">Failed</span> bill, and confirm with <span class="ui">Remove bill</span>. This deletes the bill for good: its money and stock change never reach the shop's records. Do it only when you are sure the bill was wrong.</li>
+  <li>When everything has synced, the button goes away, and the bills show on the <span class="ui">Sales</span> page and in the reports.</li>
+</ul>
+<figure data-shot="offline-bills" class="medium">The Offline bills window: two cash sales of Ayesha Khan waiting, and a manager's refund that syncs when that manager signs in. Sync now sends the waiting bills.</figure>
+
+<h3>Rules to remember</h3>
+<ul>
+  <li>Offline, only <strong>cash sales</strong> and <strong>cash refunds</strong> work.</li>
+  <li>The customer gets a temporary slip (<code>OFF-XXXX-000000</code>), which becomes an INV- invoice when it syncs.</li>
+  <li>The till can stay offline all day. If the page reloads or the PC restarts while offline, the till opens again only for a person who signed in on this PC, with the internet, in the last 24 hours.</li>
+  <li>Prices are the ones the till last downloaded. A line that syncs at a different price from today's shows in the owner's <span class="ui">Audit log</span> as "Offline sale at an older price".</li>
+  <li>Bills are kept per person, and sync when that person is signed in.</li>
+  <li>Refunds need a manager (or the owner) with the returns permission.</li>
+</ul>
+<div class="rules">
+  <div class="do"><h5>Do</h5><ul><li>Open the till every morning with the internet on, so it has the latest products and prices.</li><li>When the internet is back, check that the <span class="ui">... to sync</span> button goes away. Tell the manager about a <span class="ui">Failed</span> bill.</li><li>When the internet is back, everyone with bills waiting signs in once on this till, so their bills sync.</li></ul></div>
+  <div class="dont"><h5>Don't</h5><ul><li>Don't sign out while offline. Signing in needs the internet. (The bills stay safe on the till.)</li><li>Don't clear the till browser's site data or history, and don't switch the till to another browser. Bills that have not synced are lost for good.</li></ul></div>
+</div>
 
 <!-- ===================================================================== -->
 <h2 class="part" id="part-b">Part B. Manager</h2>
@@ -473,7 +593,7 @@ The manager orders 50 kg of Basmati Chawal from Al-Rehman Traders at Rs 330 per 
 
 <p>The owner may have switched off some actions for your account. If a button is missing, or the screen says "The owner has turned this off for your account", ask the owner.</p>
 
-<h2 class="chapter" id="catalog"><span class="num">8</span>Products and categories</h2>
+<h2 class="chapter" id="catalog"><span class="num">9</span>Products and categories</h2>
 
 <h3>Categories</h3>
 <p>Categories group your products (for example Daal &amp; Chawal, Atta &amp; Flour, Ghee &amp; Oil). They are used in the product list, stock counts and the profit reports.</p>
@@ -486,6 +606,7 @@ The manager orders 50 kg of Basmati Chawal from Al-Rehman Traders at Rs 330 per 
 
 <h3>The product list</h3>
 <p>Open <span class="ui">Products</span>. The list shows each product's category, price and stock in the <span class="ui">Warehouse</span> and the <span class="ui">Shop</span>. Stock is shown in the largest pack too, for example "10 × Box of 8 + 3 pcs (83 pcs)". A <span class="ui">Low stock</span> badge means the stock is at or below its alert level. Use the filters to see one category, inactive products, or <span class="ui">Low in warehouse</span> / <span class="ui">Low in shop</span>.</p>
+<p><strong>Delete a product:</strong> row menu &gt; <span class="ui">Delete</span>. Only a product that was never stocked, sold, ordered or counted can be deleted, for example one added by mistake. For any other product the window says so and offers <span class="ui">Deactivate instead</span>: the records keep it, but the till and the product list no longer show it.</p>
 <figure data-shot="products">The Products page with stock in the warehouse and the shop.</figure>
 
 <h3>Add a product</h3>
@@ -514,8 +635,9 @@ The manager orders 50 kg of Basmati Chawal from Al-Rehman Traders at Rs 330 per 
   <li>Press a ready-made size button (for example <span class="ui">250 g</span>, <span class="ui">500 g</span>, <span class="ui">1 kg</span>), or <span class="ui">Add unit</span>.</li>
   <li><span class="ui">Label</span>: the name shown at the till and on the receipt.</li>
   <li><span class="ui">Contains</span>: how much of the product is in this unit (for example 8 pieces, or 5 kg).</li>
-  <li><span class="ui">Barcode</span>: scan the maker's barcode, or press <span class="ui">Generate</span> to make a new shop barcode (a 13-digit EAN-13 code starting with 20).</li>
-  <li><span class="ui">Price</span>: leave it empty to follow the sale price (shown as <span class="ui">Auto</span>). Type a price for a fixed price, such as a promo pack or a bag with a discount. <span class="ui">Use auto price</span> removes a fixed price.</li>
+  <li><span class="ui">Barcode</span>: scan the maker's barcode, or press <span class="ui">Generate</span> to make a new shop barcode (a 13-digit EAN-13 code starting with 20). A barcode cannot start with INV- or OFF-, because receipt and offline slip numbers start that way.</li>
+  <li><span class="ui">Price</span>: leave it empty to follow the sale price (shown as <span class="ui">Auto</span>). Type a price for a fixed price, such as a promo pack or a bag with a discount. Under a fixed price the form says "Fixed price. Auto would be Rs ...". <span class="ui">Use auto price</span> removes a fixed price.</li>
+  <li><strong>Offer:</strong> a unit whose fixed price is below its auto price is an offer. The till shows the saving in the cart, and on the receipt as "Offer: Rs ... off" and "You saved Rs ..." (see "The receipt" in chapter 5).</li>
   <li><span class="ui">Remove unit</span> deletes the unit.</li>
 </ul>
 <figure data-shot="product-form" class="tall">Editing Daal Mash: rate Rs 480 per kg, scale code 102, and three units with their own barcodes.</figure>
@@ -523,15 +645,43 @@ The manager orders 50 kg of Basmati Chawal from Al-Rehman Traders at Rs 330 per 
 <div class="example"><strong>Examples</strong>
 Daal Mash at Rs 480/kg with units 250 g, 500 g and 1 kg sells at Rs 120, Rs 240 and Rs 480. If you change the rate, the units follow.<br>
 Chakki Atta at Rs 120/kg: a "5 kg" unit costs Rs 600 (auto), and a "10 kg bag" with a fixed price of Rs 1,150 stays at Rs 1,150 when the rate changes.<br>
-Zeera Biscuits at Rs 50 a packet: "Packet" (the maker's barcode) and "Box of 8" (fixed Rs 380, takes 8 packets from stock).</div>
+Zeera Biscuits at Rs 50 a packet: "Packet" (the maker's barcode) and "Box of 8" (fixed Rs 380, takes 8 packets from stock).<br>
+The 10 kg bag (auto Rs 1,200) and the Box of 8 (auto Rs 400) have fixed prices below their auto prices, so the till shows them as offers too: Rs 50 off and Rs 20 off.</div>
+
+<div class="example"><strong>A company offer pack: Surf Excel Regular and Offer</strong>
+The company sends two Surf Excel packs, each with its own barcode: the normal pack at Rs 500, and an offer pack at Rs 470. Make them <strong>one product</strong>: Surf Excel, <span class="ui">By piece</span>, sale price Rs 500, with two units:<br>
+"Regular": <span class="ui">Contains</span> 1, the normal pack's barcode, price empty (auto Rs 500).<br>
+"Offer": <span class="ui">Contains</span> 1, the offer pack's barcode, fixed price Rs 470.<br>
+Both barcodes sell from one stock. Scanning the Offer barcode charges Rs 470, and the cart shows "Offer · Rs 470 (Rs 30 off)". <span class="ui">Packs</span> tells you how many Regular and Offer packs came in and were sold (see below).</div>
 
 <div class="rules">
   <div class="do"><h5>Do</h5><ul><li>Choose <span class="ui">Sold</span> carefully. Loose daal, rice and chicken are by weight; packets are by piece.</li><li>Give every unit a barcode you can scan.</li><li>Tick <span class="ui">Shop only</span> for meat, chicken and other fresh items.</li><li>Set low stock alerts so the Dashboard warns you.</li></ul></div>
-  <div class="dont"><h5>Don't</h5><ul><li>Don't make a second product for a pack size. Add a unit instead, so stock stays in one place.</li><li>Don't use the same barcode on two units.</li><li>Don't delete and re-add a product to fix a mistake. Edit it, or deactivate it.</li></ul></div>
+  <div class="dont"><h5>Don't</h5><ul><li>Don't make a second product for a pack size or a company offer pack. Add a unit instead, so stock stays in one place.</li><li>Don't use the same barcode on two units.</li><li>Don't delete and re-add a product to fix a mistake. Edit it, or deactivate it.</li></ul></div>
 </div>
 
 <h3>Product row menu</h3>
-<p>Each row in <span class="ui">Products</span> has a menu with <span class="ui">Edit</span>, <span class="ui">Adjust stock</span>, <span class="ui">Convert stock</span>, <span class="ui">Print labels</span> and <span class="ui">Stock history</span>.</p>
+<p>Each row in <span class="ui">Products</span> has a menu with <span class="ui">Edit</span>, <span class="ui">Adjust stock</span>, <span class="ui">Convert stock</span>, <span class="ui">Print labels</span> and <span class="ui">Stock history</span>. Also:</p>
+<ul>
+  <li><span class="ui">Product report</span>: the full report of this product (stock, value, sales, purchases and history). Only the owner and managers with the reports permission see it. See "Product report" in chapter 11.</li>
+  <li><span class="ui">Packs</span>: how many of each pack came in, were sold and are left. Only on products with units. See below.</li>
+</ul>
+
+<h3>How many of each pack (Packs)</h3>
+<p>When a product has several packs (for example Surf Excel Regular and Offer, or a biscuit Packet and Box of 8), they all share one stock. <span class="ui">Packs</span> still shows, pack by pack, how many came in, were sold and are left.</p>
+<ol class="steps">
+  <li><span class="ui">Products</span> &gt; row menu &gt; <span class="ui">Packs</span>. The <span class="ui">Packs: ...</span> window opens with the product's name.</li>
+  <li>Choose the days with <span class="ui">From</span> and <span class="ui">To</span>. It starts from the first day of this month to today.</li>
+</ol>
+<ul>
+  <li><span class="ui">Bought</span>: the lines of this pack on purchase orders received in those days (after kaat), in packs. A part pack shows as a fraction, for example 12.5. For this, make pack lines on purchase orders (see "Create a purchase order" in chapter 10).</li>
+  <li><span class="ui">Sold</span>: packs sold on completed sales.</li>
+  <li><span class="ui">Returned</span>: packs returned and put back in stock.</li>
+  <li><span class="ui">Left (estimate)</span>: Bought - Sold + Returned, for the chosen days only. It is an estimate.</li>
+  <li>The <span class="ui">No pack</span> row: purchases and sales without a pack (loose weight, or a plain purchase order line), in kg, L or pieces. A pack that was removed from the product counts here too.</li>
+  <li>Under the table, <span class="ui">Total stock now</span>: shop + warehouse = the whole stock right now.</li>
+</ul>
+<p>All packs share one stock and one cost, so damage, stock counts and adjustments show only in the total stock, not in the pack lines. The note under the table says so too.</p>
+<figure data-shot="packs" class="medium">Packs of Surf Excel this month: 48 Regular and 24 Offer packs bought, sales and one Offer pack returned, Left (estimate), the No pack row, and Total stock now.</figure>
 
 <h3>Print barcode labels</h3>
 <p>Use labels for items without a maker's barcode (loose daal packed in the shop, home-made packs, shelf labels).</p>
@@ -553,7 +703,7 @@ Zeera Biscuits at Rs 50 a packet: "Packet" (the maker's barcode) and "Box of 8" 
 <p>The till picks up the new price within about two minutes, or when the page is reloaded. A cart that was open with the old price is stopped at complete and shows the new total. Every price change is in the audit log.</p>
 
 <!-- ===================================================================== -->
-<h2 class="chapter" id="buying"><span class="num">9</span>Suppliers and purchase orders</h2>
+<h2 class="chapter" id="buying"><span class="num">10</span>Suppliers and purchase orders</h2>
 
 <h3>Add a supplier</h3>
 <ol class="steps">
@@ -577,13 +727,30 @@ Zeera Biscuits at Rs 50 a packet: "Packet" (the maker's barcode) and "Box of 8" 
 <ol class="steps">
   <li>Open <span class="ui">Purchase orders</span> and press <span class="ui">New purchase order</span>.</li>
   <li>Choose the <span class="ui">Supplier</span> and, if you like, the <span class="ui">Expected date (optional)</span>.</li>
-  <li>Scan or search products and type the quantity and the cost (per kg, per L or per piece). Scanning a pack barcode adds that pack's quantity: scanning a "Box of 8" twice adds 16 packets.</li>
+  <li>Scan or search products and type the quantity and the cost (per kg, per L or per piece). Scanning a pack barcode makes a line for that pack and adds the pack's quantity: scanning a "Box of 8" twice gives the line <span class="ui">Zeera Biscuits · Box of 8</span> with 16 packets (see "Pack lines" below).</li>
   <li><strong>Taxes (optional):</strong> if the supplier adds taxes, press <span class="ui">Add tax</span> under the items, once for each tax. Type the tax name (for example GST), choose the <span class="ui">Type</span> (<span class="ui">Percent of the goods</span>, such as 17.5, or <span class="ui">Fixed amount</span>, such as Rs 500) and type the value. The bin button removes a tax.</li>
   <li>Check the totals: the form shows the <span class="ui">Subtotal</span>, each tax with its amount, the <span class="ui">Total</span>, and each product's cost with tax, for example "Basmati Chawal with tax: Rs 480/kg".</li>
   <li>Press <span class="ui">Save draft</span>.</li>
   <li>When you send the order to the supplier, press <span class="ui">Mark as ordered</span>. After that the order, its taxes included, cannot be edited.</li>
 </ol>
-<figure data-shot="po-form" class="tall">A draft purchase order with two tax rows (GST 18% and a fixed freight charge), the bill total and the cost with tax of each product.</figure>
+<p><strong>Pack lines:</strong> on a product with units, the line has a list under the name with <span class="ui">No pack</span> and the product's packs. Choose a pack and the line becomes that pack's line, named "Product · Pack", for example <span class="ui">Surf Excel · Offer</span>.</p>
+<ul>
+  <li>Scanning a pack barcode makes the pack line by itself. Scanning the same barcode again adds to that line.</li>
+  <li>Picking a product by name makes a plain line (<span class="ui">No pack</span>). Use the list to make it a pack line.</li>
+  <li>Each product and pack can be on the order only once. Choosing a pack that is already on the list shows "... is already on the list." A plain line and a line for each pack of one product can be on the same order, for example <span class="ui">Surf Excel · Regular</span>, <span class="ui">Surf Excel · Offer</span> and <span class="ui">Surf Excel</span>.</li>
+  <li>The quantity and cost stay in kg, L or pieces (2 cartons of 12 are 24 pieces), and all packs go into the product's one stock. A pack line only records which pack came in, so <span class="ui">Packs</span> (chapter 9) can count each pack.</li>
+  <li>The Receive window and the order page show the line name with its pack too. <span class="ui">Direct stock-in</span> uses the same form.</li>
+</ul>
+<figure data-shot="po-form" class="tall">A draft purchase order with pack lines (Carton of 12, 1 L and 5 L tin, each named "Product · Pack" with its pack list), two tax rows (GST and a fixed freight charge), the bill total and the cost with tax of each line.</figure>
+
+<h3>What did we pay last time? (purchase history)</h3>
+<p>The order form has a <span class="ui">Last cost</span> column with the last purchase of each product, for example <span class="ui">Rs 420/kg</span> with the date under it. A product never bought shows <span class="ui">Not bought before</span>. The Receive window has the same column.</p>
+<ol class="steps">
+  <li>Press <span class="ui">History</span> under the last cost.</li>
+  <li>A window lists every earlier purchase of the product, newest first: the date it was received, the supplier and PO number, how much was bought (and any kaat), the cost per kg, L or piece, and the line total with its tax.</li>
+  <li>Use <span class="ui">Next</span> and <span class="ui">Previous</span> for older purchases. Press <kbd>Esc</kbd> to close it. The lines on your order stay as they were.</li>
+</ol>
+<p>The costs are what the supplier billed, before tax. Managers who can open purchase orders see them, like the order prices themselves.</p>
 
 <h3>Purchase taxes on an order</h3>
 <p>Purchase taxes are taxes and charges a supplier adds to the bill, such as GST or freight. There is no fixed list of taxes: you type them on each order, the way they appear on the supplier's bill. They are never added to customer bills.</p>
@@ -608,7 +775,7 @@ Zeera Biscuits at Rs 50 a packet: "Packet" (the maker's barcode) and "Box of 8" 
   <li>Type <span class="ui">Paid now</span> (0 if you paid nothing). The rest is added to what you owe.</li>
   <li>Check the total and press <span class="ui">Receive Rs ...</span>.</li>
 </ol>
-<figure data-shot="po-receive">Receiving PO-000004: 2 kg kaat on the rice, GST filled in from the order, freight added from the final bill, invoice number typed. "With tax" shows the real cost per kg.</figure>
+<figure data-shot="po-receive">Receiving PO-000004: 2 kg kaat on the loose rice, a pack line "Chakki Atta · 10 kg bag", GST filled in from the order, freight added from the final bill, invoice number typed. "With tax" shows the real cost per kg.</figure>
 <p>What happens when you press Receive:</p>
 <ul>
   <li>Stock goes into the <strong>warehouse</strong>. Shop only items (chicken, meat) go straight into the <strong>shop</strong>. The line shows <span class="ui">To warehouse</span> or <span class="ui">To shop</span>.</li>
@@ -668,9 +835,9 @@ Zeera Biscuits at Rs 50 a packet: "Packet" (the maker's barcode) and "Box of 8" 
 <figure data-shot="reorder">The Reorder page with suggested quantities, rounded up to whole packs.</figure>
 
 <!-- ===================================================================== -->
-<h2 class="chapter" id="stock"><span class="num">10</span>Stock: warehouse and shop</h2>
+<h2 class="chapter" id="stock"><span class="num">11</span>Stock: warehouse and shop</h2>
 
-<p>The shop has two places: the <strong>warehouse</strong> and the <strong>shop</strong>. The till sells only from the shop stock. Stock can never go below zero: a change that would make it negative is refused as a whole. Every change is written to <span class="ui">Stock movements</span> with the balance after it.</p>
+<p>The shop has two places: the <strong>warehouse</strong> and the <strong>shop</strong>. The till sells from the shop stock, and from the warehouse or into minus only when the cashier agrees (see <span class="ui">When the shop runs short</span>) or when a bill from an offline till syncs (chapter 8). Any other change that would make stock negative is refused as a whole. Every change is written to <span class="ui">Stock movements</span> with the balance after it.</p>
 
 <h3>Transfer stock to the shop</h3>
 <ol class="steps">
@@ -684,7 +851,7 @@ Zeera Biscuits at Rs 50 a packet: "Packet" (the maker's barcode) and "Box of 8" 
 <figure data-shot="transfers">The Transfers list.</figure>
 <div class="rules">
   <div class="do"><h5>Do</h5><ul><li>Transfer before the shelf runs empty. Check <span class="ui">Low in the shop</span> on the Dashboard every morning.</li><li>Transfer exactly what you carried to the shelf.</li></ul></div>
-  <div class="dont"><h5>Don't</h5><ul><li>Don't carry stock to the shelf without recording a transfer. The till will say "Not enough stock" while the item is on the shelf.</li><li>Don't fix a shop shortage with an adjustment when the stock is really in the warehouse. Transfer it.</li></ul></div>
+  <div class="dont"><h5>Don't</h5><ul><li>Don't carry stock to the shelf without recording a transfer. The till will ask to take it from the warehouse while the item is on the shelf.</li><li>Don't fix a shop shortage with an adjustment when the stock is really in the warehouse. Transfer it.</li></ul></div>
 </div>
 
 <h3>Adjust stock</h3>
@@ -705,6 +872,35 @@ Zeera Biscuits at Rs 50 a packet: "Packet" (the maker's barcode) and "Box of 8" 
 <h3>Stock movements and stock history</h3>
 <p><span class="ui">Stock movements</span> lists every stock change (sales, purchases, transfers, returns, adjustments, counts, conversions) with the balance after it. <span class="ui">Stock history</span> in a product's menu shows the same list for one product. Use it to answer "where did this stock go?". The cost of each movement shows only with the reports permission.</p>
 <figure data-shot="movements">Stock movements: every change with the balance after it.</figure>
+
+<h3>Stock overview</h3>
+<p>Inventory &gt; <span class="ui">Stock overview</span> in the menu shows the whole shop's stock on one page: how much is in the warehouse and the shop, what it cost, what it will sell for, and how much of each product sold in the days you choose. Only the owner and managers with reports switched on see this page.</p>
+<ul>
+  <li>Choose the days with <span class="ui">From</span> and <span class="ui">To</span> at the top. It starts from the first day of this month to today. The days change only the sales columns; stock and value are always for right now.</li>
+  <li>The cards: <span class="ui">Warehouse value</span>, <span class="ui">Shop value</span>, <span class="ui">Total stock value</span> (at average cost), <span class="ui">Retail value</span> (at the sale price) and <span class="ui">Expected profit</span> (retail value less stock value, with the margin under it).</li>
+  <li>Retail value uses the sale price per kg, L or piece; offer and pack prices are not used. Minus stock counts as 0. The cards cover every product, and the table's <span class="ui">Total</span> row only the products in the list.</li>
+  <li>The table has a line for each product: <span class="ui">Warehouse</span>, <span class="ui">Shop</span> and <span class="ui">Total</span> stock, <span class="ui">Avg cost</span>, <span class="ui">Last cost</span>, <span class="ui">Sale price</span>, <span class="ui">Stock value</span>, <span class="ui">Retail value</span>, <span class="ui">Expected profit</span>, <span class="ui">Margin %</span>, and for the chosen days <span class="ui">Sold</span>, <span class="ui">Revenue</span> and <span class="ui">Profit earned</span>. On a narrow screen the table scrolls sideways.</li>
+  <li>Search by name, filter by category or location (<span class="ui">All locations</span>, <span class="ui">Warehouse</span>, <span class="ui">Shop</span>), and sort <span class="ui">By stock value</span>, <span class="ui">By revenue</span> or <span class="ui">By name</span>. <span class="ui">CSV</span> downloads the whole filtered list.</li>
+  <li>Click a product's name to open its <span class="ui">Product report</span> for the same days.</li>
+</ul>
+<figure data-shot="stock-overview">Stock overview filtered to the shop: the five value cards at the top, the filters, and each product's line with its shop stock, costs, value, expected profit and margin. The sales columns for the chosen days follow on the right.</figure>
+
+<h3>Product report</h3>
+<p>The product report tells the whole story of one product on one page. Open it in two ways: click the product's name in <span class="ui">Stock overview</span>, or <span class="ui">Products</span> &gt; row menu &gt; <span class="ui">Product report</span>. Both need the reports permission. The <span class="ui">Stock overview</span> button at the top goes back to the list.</p>
+<ul>
+  <li><strong>The cards at the top:</strong> <span class="ui">Warehouse stock</span>, <span class="ui">Shop stock</span> and <span class="ui">Total stock</span> (with <span class="ui">Minus stock</span> when below zero), <span class="ui">Avg cost</span>, <span class="ui">Last cost</span>, <span class="ui">Sale price</span>, <span class="ui">Stock value</span>, <span class="ui">Retail value</span> and <span class="ui">Expected profit</span>.</li>
+  <li><span class="ui">Sales and purchases</span>: for the days you choose (<span class="ui">From</span>, <span class="ui">To</span>), <span class="ui">Sold</span>, <span class="ui">Revenue</span>, <span class="ui">Cost of goods sold</span>, <span class="ui">Profit</span> (with the margin), <span class="ui">Refunds</span> (and how much came back) and <span class="ui">Bought</span> (with the amount including tax). Revenue is after bill discounts and returns, the same as the profit report.</li>
+  <li><span class="ui">By month</span>: a chart of revenue and profit for the last 12 months, and a table (<span class="ui">Month</span>, <span class="ui">Sold</span>, <span class="ui">Revenue</span>, <span class="ui">Profit</span>, <span class="ui">Bought</span>).</li>
+  <li>Four tabs at the bottom:
+    <ul>
+      <li><span class="ui">Stock history</span>: every stock change, the place, the balance after it and who made it. <span class="ui">Open</span> opens that sale, order or count.</li>
+      <li><span class="ui">Purchases</span>: each purchase: date, supplier, order, quantity (and kaat), cost and total with tax.</li>
+      <li><span class="ui">Sales</span>: each sale line: invoice, quantity, <span class="ui">Sold as</span>, line total, how much was returned and the status.</li>
+      <li><span class="ui">Price changes</span>: changes to the sale price, average cost, last cost and unit prices, with the old and new value and who made them.</li>
+    </ul>
+  </li>
+</ul>
+<figure data-shot="product-report">The top of the product report for Surf Excel: the stock and value cards, and this month's Sales and purchases. By month and the four tabs (Stock history, Purchases, Sales, Price changes) are further down the page.</figure>
 
 <h3>Expiry dates (FEFO)</h3>
 <p>Stock that comes in with an expiry date is kept as a <strong>batch</strong>. The system always uses the batch that expires first (FEFO: first expiry, first out) for sales, transfers and removals.</p>
@@ -750,7 +946,7 @@ Zeera Biscuits at Rs 50 a packet: "Packet" (the maker's barcode) and "Box of 8" 
 <p><span class="ui">Conversions</span> in the menu lists every conversion. The cost of the bag moves to the loose product, so profit stays right.</p>
 
 <!-- ===================================================================== -->
-<h2 class="chapter" id="customers"><span class="num">11</span>Customers and khata</h2>
+<h2 class="chapter" id="customers"><span class="num">12</span>Customers and khata</h2>
 
 <p><span class="ui">Customers</span> lists every customer with what they owe. Tick <span class="ui">Owes money</span> to see only customers with a balance.</p>
 <figure data-shot="customers">The Customers page.</figure>
@@ -777,9 +973,13 @@ Zeera Biscuits at Rs 50 a packet: "Packet" (the maker's barcode) and "Box of 8" 
 </div>
 
 <!-- ===================================================================== -->
-<h2 class="chapter" id="voids"><span class="num">12</span>Sales, voids and returns</h2>
+<h2 class="chapter" id="voids"><span class="num">13</span>Sales, voids and returns</h2>
 
 <p>Open <span class="ui">Sales</span> and click a sale to see it: the items, the time, the cashier, the totals and any returns. The cost of each line shows only to the owner and to managers with the reports permission.</p>
+<ul>
+  <li><span class="ui">Customer saved</span>: what the customer saved in total, the offer savings plus the bill discount. This row shows only when there was a saving.</li>
+  <li><span class="ui">Offline slip</span>: for a sale made on an offline till, the number of its temporary slip (chapter 8).</li>
+</ul>
 <figure data-shot="sale-detail" class="tall">A sale with a return of one ghee pouch.</figure>
 
 <h3>Void a whole sale</h3>
@@ -799,13 +999,26 @@ Zeera Biscuits at Rs 50 a packet: "Packet" (the maker's barcode) and "Box of 8" 
 <figure data-shot="return-items" class="medium">The Return items window.</figure>
 <p>The refund is worked out from the price paid after the bill discount. The khata part comes off the customer's khata first. The rest goes back the way the customer paid: cash for a cash sale, otherwise send it back by JazzCash, Easypaisa, bank transfer or card. The sale page says how, for example "Refund Rs 300 by JazzCash". The same applies when you void a whole sale.</p>
 
+<h3>Return at the till (with or without the receipt)</h3>
+<p>The owner and managers with the returns permission see <span class="ui">Return (Alt+T)</span> on the till.</p>
+<ol class="steps">
+  <li>Press <span class="ui">Return (Alt+T)</span>.</li>
+  <li><strong>With the receipt:</strong> scan the barcode at the bottom of the receipt (or type <code>INV-000012</code> and press Enter). That sale's <span class="ui">Return items</span> window opens. Carry on as above.</li>
+  <li><strong>Without the receipt:</strong> scan each item, or type its name and pick it (a loose item asks how much came back). The window shows <span class="ui">Refund in cash</span>.</li>
+  <li>Type a <span class="ui">Reason (optional)</span> and press <span class="ui">Refund Rs ...</span>. Give the customer that cash.</li>
+</ol>
+<figure data-shot="till-return" class="medium">A ketchup bottle and two biscuit packets brought back without a receipt.</figure>
+<p>Without a receipt the refund is today's price, in cash, and the items go back on the shop stock at once. The return is saved as a refund bill (for example RFD-000001). Find it in <span class="ui">Sales</span> with the <span class="ui">Returns (no receipt)</span> filter. Reports count it as a refund, not a sale.</p>
+<p>When the internet is down, the till can only refund without a receipt, in cash: see "Refunds while offline (manager)" in chapter 8.</p>
+<div class="note"><strong>A receipt is never mistaken for a product</strong>Receipt numbers start with INV- (offline slips with OFF-), and no product barcode can start with INV- or OFF-. So a scan is either a receipt or a product, never both. If a cashier scans a receipt on the sale screen, the till says it is a receipt.</div>
+
 <div class="rules">
   <div class="do"><h5>Do</h5><ul><li>Always type a real reason. The owner reads them in the audit log.</li><li>Check the item and the receipt before you refund.</li></ul></div>
   <div class="dont"><h5>Don't</h5><ul><li>Don't void a sale to "fix" a wrong item after the customer left. Use a return, or an adjustment, and write a note.</li><li>Don't put spoiled items back to stock.</li></ul></div>
 </div>
 
 <!-- ===================================================================== -->
-<h2 class="chapter" id="reports"><span class="num">13</span>Reports</h2>
+<h2 class="chapter" id="reports"><span class="num">14</span>Reports</h2>
 
 <p>Open <span class="ui">Reports</span> and choose the days with <span class="ui">From</span> and <span class="ui">To</span>. Sales numbers cover completed sales in those days, in the shop's time zone. Stock and supplier numbers are for right now. You need the reports permission to see this page.</p>
 <div class="note"><strong>Costs are shown only with the reports permission</strong>A manager whose <span class="ui">Reports</span> switch is off does not see the shop's cost prices anywhere: average and last cost, margins, profit, stock value, the cost of stock movements, stock count values, conversion cost and value, and the cost of sale lines. Supplier bill prices on purchase orders, receiving, supplier statements and debit notes stay visible, because they are needed to order and receive. The owner always sees everything.</div>
@@ -849,7 +1062,7 @@ Zeera Biscuits at Rs 50 a packet: "Packet" (the maker's barcode) and "Box of 8" 
   <tr><td><span class="ui">Kaat</span></td><td>Stock lost on delivery but billed by suppliers, by product and by supplier, at cost (before tax).</td></tr>
   <tr><td><span class="ui">Dead stock</span></td><td>Products in stock that did not sell at all in the last <span class="ui">Days</span> you choose, and the money stuck in them.</td></tr>
   <tr><td><span class="ui">Product margins</span></td><td>For each product and fixed-price unit: last cost, average cost, sale price and margin. Flags: <span class="ui">No cost</span>, <span class="ui">Loss</span> (sold below cost) and <span class="ui">Low margin</span> (under 5%). Tick <span class="ui">Show only problems</span> to see only flagged rows.</td></tr>
-  <tr><td><span class="ui">Stock value</span></td><td>Value of the stock in the warehouse and the shop at average cost, and how many items are low.</td></tr>
+  <tr><td><span class="ui">Stock value</span></td><td>Value of the stock in the warehouse and the shop at average cost, and how many items are low. For the value and sales of each product, see <span class="ui">Stock overview</span> (chapter 11).</td></tr>
   <tr><td><span class="ui">Payments</span></td><td>For each payment method (Cash, JazzCash, Easypaisa, Bank transfer, Card): bills, amount received, refunds given back that way and the net. Khata parts are left out. Has a <span class="ui">CSV</span> button.</td></tr>
   <tr><td><span class="ui">Supplier payables</span></td><td>How much you owe suppliers in total, and the largest balances.</td></tr>
 </table>
@@ -870,7 +1083,7 @@ Zeera Biscuits at Rs 50 a packet: "Packet" (the maker's barcode) and "Box of 8" 
 <h2 class="part" id="part-c">Part C. Owner (super admin)</h2>
 <p class="part-intro">The owner can do everything in Part B, plus staff accounts, manager permissions, shop settings, the audit log and backups.</p>
 
-<h2 class="chapter" id="staff"><span class="num">14</span>Staff and permissions</h2>
+<h2 class="chapter" id="staff"><span class="num">15</span>Staff and permissions</h2>
 
 <h3>Add a staff member</h3>
 <ol class="steps">
@@ -908,10 +1121,10 @@ Zeera Biscuits at Rs 50 a packet: "Packet" (the maker's barcode) and "Box of 8" 
   <tr><td><span class="ui">Supplier payments</span></td><td>Record and void payments to suppliers (also needed to pay at receive and for supplier returns).</td></tr>
   <tr><td><span class="ui">Purchase orders</span></td><td>Create, edit, order and cancel purchase orders. Also supplier returns.</td></tr>
   <tr><td><span class="ui">Receive stock</span></td><td>Receive purchase orders into stock.</td></tr>
-  <tr><td><span class="ui">Voids and returns</span></td><td>Void sales and take returns.</td></tr>
+  <tr><td><span class="ui">Voids and returns</span></td><td>Void sales and take returns, including the cash refund on the till when the internet is down.</td></tr>
   <tr><td><span class="ui">Sell</span></td><td>Use the till.</td></tr>
   <tr><td><span class="ui">Customers and khata</span></td><td>Edit customers and credit limits, void khata payments.</td></tr>
-  <tr><td><span class="ui">Reports</span></td><td>See shop-wide sales, profit, stock value, supplier balances and reorder, and the shop's cost prices (average and last cost, margins, profit, stock value, stock movement cost, count and conversion values, sale line cost). Without it these values are hidden. Supplier bill prices on purchase orders, receiving, supplier statements and debit notes stay visible.</td></tr>
+  <tr><td><span class="ui">Reports</span></td><td>See shop-wide sales, profit, stock value, supplier balances, reorder, <span class="ui">Stock overview</span> and <span class="ui">Product report</span>, and the shop's cost prices (average and last cost, margins, profit, stock value, stock movement cost, count and conversion values, sale line cost). Without it these values are hidden. Supplier bill prices on purchase orders, receiving, supplier statements and debit notes stay visible.</td></tr>
 </table>
 <p>Every switch is on for a new manager. A change works on the manager's next click, without signing in again. Changing someone's role turns all switches back on.</p>
 <div class="rules">
@@ -920,7 +1133,7 @@ Zeera Biscuits at Rs 50 a packet: "Packet" (the maker's barcode) and "Box of 8" 
 </div>
 
 <!-- ===================================================================== -->
-<h2 class="chapter" id="settings"><span class="num">15</span>Settings</h2>
+<h2 class="chapter" id="settings"><span class="num">16</span>Settings</h2>
 <p>Open <span class="ui">Settings</span>, change what you need and press <span class="ui">Save settings</span>.</p>
 <figure data-shot="settings" class="tall">The Settings page.</figure>
 <table>
@@ -933,13 +1146,13 @@ Zeera Biscuits at Rs 50 a packet: "Packet" (the maker's barcode) and "Box of 8" 
   <tr><td><span class="ui">Scale barcodes</span></td><td>Tick <span class="ui">Sell weighed items from scale labels</span> if you use a label scale. Then set the <span class="ui">Scale prefix</span> (21 to 29, 27 by default, must match the scale) and the <span class="ui">Scale code digits</span> (4, 5 or 6, 5 by default). Give each weighed product a <span class="ui">Scale code</span> in its product form, and set the same number on the scale.</td></tr>
 </table>
 <div class="example"><strong>Example scale label</strong>Chicken has scale code 101 at Rs 650 per kg. The scale prints a label for 1.235 kg. Scanning it at the till adds Chicken 1.235 kg for Rs 803.</div>
-<p>Settings has no purchase taxes. Taxes from supplier bills are typed on each purchase order and in the Receive window (see chapter 9).</p>
+<p>Settings has no purchase taxes. Taxes from supplier bills are typed on each purchase order and in the Receive window (see chapter 10).</p>
 
 <!-- ===================================================================== -->
-<h2 class="chapter" id="audit"><span class="num">16</span>Audit log, backups and going live</h2>
+<h2 class="chapter" id="audit"><span class="num">17</span>Audit log, backups and going live</h2>
 
 <h3>Audit log</h3>
-<p><span class="ui">Audit log</span> shows every important change: who made it, what changed and when. For example price changes, stock adjustments, transfers, counts, conversions, received orders, supplier payments and returns, voids, sale returns, khata payments, staff changes and settings changes. Filter by staff, item type or action, or search by an item name or number.</p>
+<p><span class="ui">Audit log</span> shows every important change: who made it, what changed and when. For example price changes, stock adjustments, transfers, counts, conversions, received orders, supplier payments and returns, voids, sale returns, khata payments, staff changes and settings changes. A sale from an offline till that synced at a different price from today's shows as "Offline sale at an older price". Filter by staff, item type or action, or search by an item name or number.</p>
 <figure data-shot="audit-log">The Audit log.</figure>
 <p>Read it every week. Look for many voids or returns by one person, price changes you did not ask for, and large stock adjustments.</p>
 
@@ -964,12 +1177,13 @@ Zeera Biscuits at Rs 50 a packet: "Packet" (the maker's barcode) and "Box of 8" 
   <li>The PC and router are on a UPS. The POS starts by itself when the PC starts.</li>
   <li>No sample data is in the shop database.</li>
 </ul>
+<div class="note"><strong>Offline till</strong>To keep working without the internet, the till uses a service worker in the browser, and it works only over HTTPS. So always open the POS on the hosted (Linode) server with an <code>https://</code> address; your developer sets up HTTPS. Keep one PC for each till with one browser on it, because offline bills are saved in that browser. Never clear the till browser's site data: bills that have not synced would be lost for good. Each cashier signs in with their own account, because each person's bills sync only while they are signed in. Before going live, test it once: turn the internet off, make one cash sale, turn the internet on and check that it became an INV- invoice (chapter 8).</div>
 
 <!-- ===================================================================== -->
 <h2 class="part" id="part-d">Part D. Routines and help</h2>
 <p class="part-intro">Checklists for every day, week and month, answers to common problems, and the words used in this manual.</p>
 
-<h2 class="chapter" id="routines"><span class="num">17</span>Daily, weekly and monthly routine</h2>
+<h2 class="chapter" id="routines"><span class="num">18</span>Daily, weekly and monthly routine</h2>
 
 <h3>Every day</h3>
 <h4>Opening (cashier)</h4>
@@ -1014,7 +1228,7 @@ Zeera Biscuits at Rs 50 a packet: "Packet" (the maker's barcode) and "Box of 8" 
 </ul>
 
 <!-- ===================================================================== -->
-<h2 class="chapter" id="quick-reference"><span class="num">18</span>Quick reference card for the till</h2>
+<h2 class="chapter" id="quick-reference"><span class="num">19</span>Quick reference card for the till</h2>
 <table>
   <tr><th style="width:25%">Key or button</th><th>What it does</th></tr>
   <tr><td><kbd>F2</kbd></td><td>Search box (scan here)</td></tr>
@@ -1023,6 +1237,9 @@ Zeera Biscuits at Rs 50 a packet: "Packet" (the maker's barcode) and "Box of 8" 
   <tr><td><kbd>F8</kbd></td><td>Complete &amp; print</td></tr>
   <tr><td><kbd>F9</kbd></td><td>Complete sale</td></tr>
   <tr><td><kbd>Esc</kbd></td><td>Clear the cart (asks first) or close a window</td></tr>
+  <tr><td><kbd>Alt+H</kbd></td><td>Hold this bill</td></tr>
+  <tr><td><kbd>Alt+R</kbd></td><td>Held bills (resume a bill)</td></tr>
+  <tr><td><kbd>Alt+T</kbd></td><td>Return items, with or without the receipt (owner and managers)</td></tr>
   <tr><td><kbd>Alt+C</kbd></td><td>Choose the customer</td></tr>
   <tr><td><kbd>Alt+I</kbd></td><td>Discount</td></tr>
   <tr><td><kbd>Alt+K</kbd></td><td>On khata (after choosing a customer)</td></tr>
@@ -1042,7 +1259,7 @@ Zeera Biscuits at Rs 50 a packet: "Packet" (the maker's barcode) and "Box of 8" 
 </div>
 
 <!-- ===================================================================== -->
-<h2 class="chapter" id="troubleshooting"><span class="num">19</span>Troubleshooting</h2>
+<h2 class="chapter" id="troubleshooting"><span class="num">20</span>Troubleshooting</h2>
 <div class="faq">
 <h4>The scanner adds nothing</h4>
 <ol>
@@ -1053,8 +1270,8 @@ Zeera Biscuits at Rs 50 a packet: "Packet" (the maker's barcode) and "Box of 8" 
   <li>Test the scanner in Notepad. It must type the code and then press Enter. If it does not press Enter, set the scanner's "Enter suffix" (see the scanner's manual).</li>
 </ol>
 
-<h4>"Not enough stock in the shop", but the item is on the shelf</h4>
-<p>The stock was carried to the shelf without a transfer, or a delivery was not received. A manager should transfer the stock from the warehouse, or receive the purchase order. If the warehouse is empty too, count the shelf and correct it (<span class="ui">Adjust stock</span> &gt; <span class="ui">Count correction</span>).</p>
+<h4>The till asks to take from the warehouse, but the item is on the shelf</h4>
+<p>The stock was carried to the shelf without a transfer, or a delivery was not received. If it came from the warehouse, <span class="ui">Take from warehouse</span> is right. Otherwise a manager should receive the purchase order. If the stock went into minus, count the shelf and correct it (<span class="ui">Adjust stock</span> &gt; <span class="ui">Count correction</span>).</p>
 
 <h4>The receipt prints wrong</h4>
 <p>In the browser's print window: choose the receipt printer, paper size 80 mm (or the printer's roll size), margins None, scale 100%. If the shop name or footer is wrong, the owner changes it in <span class="ui">Settings</span>. The same print settings apply to barcode labels (50 mm), khata statements and debit notes.</p>
@@ -1084,11 +1301,11 @@ Zeera Biscuits at Rs 50 a packet: "Packet" (the maker's barcode) and "Box of 8" 
 <p>The browser has the new version but the server is still running the old one. Restart the POS server (or restart the shop PC if the server starts by itself), then reload the page.</p>
 
 <h4>"Could not reach the server"</h4>
-<p>Check that the shop PC is on and the POS server is running. Check the network cable or Wi-Fi of the till. Then try again. The cart is kept.</p>
+<p>A cash sale on the till does not show this message: it is saved offline instead (chapter 8). The message comes on a khata, JazzCash, Easypaisa, bank or card sale. Check that the shop PC is on and the POS server is running. Check the network cable, Wi-Fi or internet of the till. Then try again, or take the bill in cash. The cart is kept.</p>
 </div>
 
 <!-- ===================================================================== -->
-<h2 class="chapter" id="glossary"><span class="num">20</span>Glossary</h2>
+<h2 class="chapter" id="glossary"><span class="num">21</span>Glossary</h2>
 <dl class="glossary two-col">
   <dt>Audit log</dt><dd>The list of every important change, with who made it and when. Owner only.</dd>
   <dt>Average cost</dt><dd>The cost per kg, L or piece averaged over everything you bought, including taxes and kaat. Used for profit and stock value.</dd>
@@ -1102,6 +1319,7 @@ Zeera Biscuits at Rs 50 a packet: "Packet" (the maker's barcode) and "Box of 8" 
   <dt>Khata</dt><dd>A customer's running credit account with the shop.</dd>
   <dt>Landed cost</dt><dd>The real cost of goods: the supplier price plus its share of purchase taxes, spread over the stock that arrived after kaat.</dd>
   <dt>Margin</dt><dd>Profit as a percent of the sale price.</dd>
+  <dt>Offer</dt><dd>A unit whose fixed price is below its auto price (for example Surf Excel "Offer" at Rs 470, normally Rs 500). The receipt shows the saving.</dd>
   <dt>PO (purchase order)</dt><dd>An order to a supplier: Draft, Ordered, then Received (or Cancelled).</dd>
   <dt>Purchase tax</dt><dd>A tax or charge on supplier bills, such as GST (percent) or freight (fixed amount). Typed on each purchase order and checked again when the goods are received.</dd>
   <dt>Round off</dt><dd>The small amount added or taken off to make the bill a whole rupee.</dd>
@@ -1109,6 +1327,8 @@ Zeera Biscuits at Rs 50 a packet: "Packet" (the maker's barcode) and "Box of 8" 
   <dt>Shop only</dt><dd>A product (meat, chicken) that is never kept in the warehouse. It is received straight into the shop.</dd>
   <dt>SKU</dt><dd>Stock keeping unit: the shop's own short code for a product.</dd>
   <dt>Stock count</dt><dd>Counting the shelves and correcting the system to match.</dd>
+  <dt>Sync</dt><dd>Bills saved on an offline till going to the server when the internet is back.</dd>
+  <dt>Temporary slip</dt><dd>The receipt given when the internet is down, with an OFF- number. When it syncs, the sale gets an INV- invoice number.</dd>
   <dt>Transfer</dt><dd>Moving stock between the warehouse and the shop.</dd>
   <dt>Unit</dt><dd>A size or pack you sell (250 g, 1 kg, Box of 8). All units of a product share one stock.</dd>
   <dt>Void</dt><dd>Cancelling a whole sale. All items go back to the shop stock.</dd>

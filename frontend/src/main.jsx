@@ -8,6 +8,11 @@ import { createQueryClient } from '@/lib/query-client';
 import './index.css';
 
 const queryClient = createQueryClient();
+// The service worker (built by vite-plugin-pwa) caches the app shell, so the till opens offline.
+// A new version takes over in the background and shows on the next load, never mid-sale.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js');
+}
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

@@ -1,6 +1,10 @@
 const { z } = require('zod');
-const { objectId } = require('./common.validators');
+const { LOCATIONS } = require('../models/Stock');
+const { objectId, paginationQuery } = require('./common.validators');
 const { dateRange, dateOrder } = require('./sale.validators');
+
+// A CSV export asks for every row of the stock overview at once.
+const MAX_OVERVIEW_ROWS = 5000;
 
 const salesSummaryQuery = z
   .object({ ...dateRange, cashierId: objectId('cashier id').optional() })
@@ -39,6 +43,22 @@ const marginsQuery = z
   })
   .strict();
 
+const stockOverviewQuery = paginationQuery
+  .extend({
+    ...dateRange,
+    search: z.string().trim().max(80).optional(),
+    categoryId: objectId('category id').optional(),
+    location: z.enum(LOCATIONS).optional(),
+    sort: z.enum(['value', 'revenue', 'name']).default('value'),
+    limit: z.coerce.number().int().min(1).max(MAX_OVERVIEW_ROWS).default(50),
+  })
+  .strict()
+  .refine(...dateOrder);
+
+const productReportQuery = kaatQuery;
+
+const productHistoryQuery = paginationQuery.strict();
+
 module.exports = {
   salesSummaryQuery,
   salesByDayQuery,
@@ -49,4 +69,7 @@ module.exports = {
   deadStockQuery,
   reorderQuery,
   marginsQuery,
+  stockOverviewQuery,
+  productReportQuery,
+  productHistoryQuery,
 };

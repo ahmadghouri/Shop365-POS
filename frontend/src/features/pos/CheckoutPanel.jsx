@@ -70,7 +70,8 @@ function creditError({ customer, credit, total, currencyLabel }) {
  * it with `key={requestId}` so a new sale starts empty and on cash. `onComplete` receives
  * `{ discount, cashReceived, expectedTotal, customerId, creditAmount, print }` (no customer fields
  * for a walk-in sale); a non-cash sale sends `paymentMethod` and `paymentReference` instead of
- * `cashReceived`. `print` is true for "Complete & print".
+ * `cashReceived`. `print` is true for "Complete & print". `offline` allows only a cash sale without a
+ * customer: khata and the other methods need the server.
  */
 export function CheckoutPanel({
   subtotal,
@@ -78,6 +79,7 @@ export function CheckoutPanel({
   isCashier,
   maxCashierDiscountPercent,
   currencyLabel,
+  offline,
   pending,
   error,
   onComplete,
@@ -104,12 +106,13 @@ export function CheckoutPanel({
   });
   const appliedDiscount = discountProblem ? 0 : (discount ?? 0);
   const { total, roundOff } = roundToCash(subtotal - appliedDiscount);
-  const creditAmount = customer ? (credit ?? 0) : 0;
+  const activeCustomer = offline ? null : customer;
+  const creditAmount = activeCustomer ? (credit ?? 0) : 0;
   const creditProblem =
-    customer && creditError({ customer, credit: creditAmount, total, currencyLabel });
+    activeCustomer && creditError({ customer, credit: creditAmount, total, currencyLabel });
   // The rest is paid by the method. Empty cash means the exact amount, so the sale can complete at once.
   const amountDue = total - creditAmount;
-  const isCash = method === 'cash';
+  const isCash = offline || method === 'cash';
   const cashReceived = cash ?? amountDue;
   const change = isCash ? cashReceived - amountDue : 0;
   const canComplete = canCheckout && !discountProblem && !creditProblem && change >= 0;
@@ -126,7 +129,7 @@ export function CheckoutPanel({
               ...(trimmedReference ? { paymentReference: trimmedReference } : {}),
             }),
         expectedTotal: total,
-        ...(customer ? { customerId: customer.id, creditAmount } : {}),
+        ...(activeCustomer ? { customerId: activeCustomer.id, creditAmount } : {}),
         print,
       });
     }
@@ -145,7 +148,7 @@ export function CheckoutPanel({
       setMethod('cash');
       setCash(amountDue);
     },
-    otherPayment: () => setMenuOpen(true),
+    otherPayment: !offline && (() => setMenuOpen(true)),
     completePrint: () => complete(true),
     complete: () => complete(false),
   });
@@ -157,17 +160,23 @@ export function CheckoutPanel({
 
   return (
     <form className="grid gap-4" onSubmit={handleSubmit} noValidate aria-label="Checkout">
-      <FormField label="Customer">
-        <CustomerPicker
-          value={customer}
-          onChange={(next) => {
-            setCustomer(next);
-            setCredit(null);
-          }}
-          currencyLabel={currencyLabel}
-          buttonRef={customerButtonRef}
-        />
-      </FormField>
+      {offline ? (
+        <p className="text-sm text-muted-foreground">
+          Cash sales only while offline. Khata and other payment methods need the internet.
+        </p>
+      ) : (
+        <FormField label="Customer">
+          <CustomerPicker
+            value={customer}
+            onChange={(next) => {
+              setCustomer(next);
+              setCredit(null);
+            }}
+            currencyLabel={currencyLabel}
+            buttonRef={customerButtonRef}
+          />
+        </FormField>
+      )}
       <dl className="grid gap-2 text-sm">
         <TotalRow label="Subtotal" value={money(subtotal)} />
       </dl>
@@ -188,7 +197,7 @@ export function CheckoutPanel({
         />
       </dl>
 
-      {customer && (
+      {activeCustomer && (
         <FormField
           label="On khata"
           error={creditProblem}
@@ -243,7 +252,7 @@ export function CheckoutPanel({
         </div>
       )}
       {/* The Other menu keeps its place in both modes, so it stays mounted while switching. */}
-      <div className={cn('grid gap-2', isCash ? 'grid-cols-3' : 'grid-cols-2')}>
+      <div className={cn('grid gap-2', isCash && !offline ? 'grid-cols-3' : 'grid-cols-2')}>
         {isCash ? (
           <>
             <Button
@@ -271,21 +280,23 @@ export function CheckoutPanel({
             Cash
           </Button>
         )}
-        <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
-          <DropdownMenuTrigger asChild>
-            <Button type="button" variant="outline" className={cn(isCash && 'col-span-2')}>
-              Other
-              <ChevronDown aria-hidden="true" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {OTHER_PAYMENT_METHODS.map((option) => (
-              <DropdownMenuItem key={option} onSelect={() => setMethod(option)}>
-                {PAYMENT_METHOD_LABELS[option]}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        {!offline && (
+          <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" variant="outline" className={cn(isCash && 'col-span-2')}>
+                Other
+                <ChevronDown aria-hidden="true" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {OTHER_PAYMENT_METHODS.map((option) => (
+                <DropdownMenuItem key={option} onSelect={() => setMethod(option)}>
+                  {PAYMENT_METHOD_LABELS[option]}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </div>
       {isCash && (
         <dl className="grid gap-2">

@@ -19,16 +19,19 @@ async function createStockRows(productId, { warehouse = 0, shop = 0 } = {}, { se
   return levels;
 }
 
-/** Adds a signed quantity to one stock row. Returns the new quantity, or null below zero. */
-async function incrementStock({ productId, location, quantity }, session) {
+/**
+ * Adds a signed quantity to one stock row. Returns the new quantity, or null when it would go
+ * below zero without `allowNegative`.
+ */
+async function incrementStock({ productId, location, quantity, allowNegative = false }, session) {
   const filter = { product: productId, location };
-  if (quantity < 0) {
+  if (quantity < 0 && !allowNegative) {
     filter.quantity = { $gte: -quantity };
   }
   const stock = await Stock.findOneAndUpdate(
     filter,
     { $inc: { quantity } },
-    { new: true, upsert: quantity > 0, session },
+    { new: true, upsert: quantity > 0 || allowNegative, session },
   )
     .select('quantity')
     .lean();
@@ -67,7 +70,20 @@ async function incrementAll(changes, session) {
   return balances;
 }
 
+/** Trims incoming batch parts to the new `balance`: what filled a minus balance is already sold. */
+function capBatches(parts, balance) {
+  let room = Math.max(balance, 0);
+  return parts.flatMap((part) => {
+    const quantity = Math.min(part.quantity, room);
+    room -= quantity;
+    return quantity > 0 ? [{ ...part, quantity }] : [];
+  });
+}
+
 async function addBatches(batches, { ref, session }) {
+  if (batches.length === 0) {
+    return;
+  }
   await StockBatch.insertMany(
     batches.map(({ productId, location, expiryDate, quantity }) => ({
       product: productId,
@@ -178,17 +194,18 @@ function finalBalances(changes, balances) {
 }
 
 /**
- * The single stock writer. Applies signed changes in order: decreases never go below zero and
- * consume batches; increases with `expiryDate` add a batch. Writes one movement per change.
+ * The single stock writer. Applies signed changes in order: decreases consume batches and never
+ * go below zero unless the change has `allowNegative`; increases with `expiryDate` add a batch.
+ * Writes one movement per change.
  */
 async function applyStockChanges(changes, { session, userId, ref, clientRequestId }) {
   const balances = await incrementAll(changes, session);
 
-  for (const change of changes) {
+  for (const [index, change] of changes.entries()) {
     if (change.quantity < 0) {
       await consumeBatches(change, session);
     } else if (change.expiryDate) {
-      await addBatches([change], { ref, session });
+      await addBatches(capBatches([change], balances[index]), { ref, session });
     }
   }
 
@@ -220,14 +237,15 @@ async function transferStock({ items, from, to }, { session, userId, ref, client
   const outBalances = await incrementAll(outgoing, session);
   const inBalances = await incrementAll(incoming, session);
 
-  for (const change of outgoing) {
+  for (const [index, change] of outgoing.entries()) {
     const taken = await consumeBatches(change, session);
-    if (taken.length > 0) {
-      await addBatches(
+    await addBatches(
+      capBatches(
         taken.map((part) => ({ ...part, productId: change.productId, location: to })),
-        { ref, session },
-      );
-    }
+        inBalances[index],
+      ),
+      { ref, session },
+    );
   }
 
   const context = { userId, ref, clientRequestId };
@@ -260,8 +278,11 @@ async function convertStock({ location, from, to }, { session, userId, ref, clie
   const expiryDate = taken[0]?.expiryDate ?? null;
   const fromBatches = taken.reduce((sum, part) => sum + part.quantity, 0);
   const tracked = mulDivRound(fromBatches, to.quantity, from.quantity);
-  if (expiryDate && tracked > 0) {
-    await addBatches([{ ...changes[1], expiryDate, quantity: tracked }], { ref, session });
+  if (expiryDate) {
+    await addBatches(capBatches([{ ...changes[1], expiryDate, quantity: tracked }], balances[1]), {
+      ref,
+      session,
+    });
   }
 
   const context = { userId, ref, clientRequestId };
@@ -273,7 +294,7 @@ async function convertStock({ location, from, to }, { session, userId, ref, clie
 }
 
 /** Map of product id to `{ warehouse, shop }` levels. Ids without stock rows get zeros. */
-async function getStockLevels(productIds) {
+async function getStockLevels(productIds, { session = null } = {}) {
   const emptyLevels = () =>
     Object.fromEntries(
       LOCATIONS.map((location) => [location, { quantity: 0, lowStockThreshold: 0 }]),
@@ -282,6 +303,7 @@ async function getStockLevels(productIds) {
 
   const rows = await Stock.find({ product: { $in: productIds } })
     .select('product location quantity lowStockThreshold')
+    .session(session)
     .lean();
   for (const row of rows) {
     levels.get(String(row.product))[row.location] = {

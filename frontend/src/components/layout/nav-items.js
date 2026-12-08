@@ -18,6 +18,7 @@ import {
   Truck,
   UserRound,
   Users,
+  Warehouse,
 } from 'lucide-react';
 import { MANAGEMENT_ROLES, ROLES } from '@/features/auth/roles';
 
@@ -63,6 +64,14 @@ export const NAV_ITEMS = [
     shortcut: 'Alt+6',
   },
   { to: '/categories', label: 'Categories', icon: Tags, roles: MANAGEMENT_ROLES, group: 'Catalog' },
+  {
+    to: '/inventory/stock',
+    label: 'Stock overview',
+    icon: Warehouse,
+    roles: MANAGEMENT_ROLES,
+    permission: 'reports',
+    group: 'Inventory',
+  },
   {
     to: '/inventory/transfers',
     label: 'Transfers',

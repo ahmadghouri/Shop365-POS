@@ -1,7 +1,11 @@
 const { Schema, model } = require('mongoose');
 const { UNIT_TYPES } = require('./Product');
 
-const SALE_STATUSES = Object.freeze(['completed', 'voided']);
+// `return`: a return without a receipt (RFD-000001). Its lines are what came back, refunded in
+// cash and restocked in one return, so reports (which sum `completed` sales) see only the refund.
+const SALE_STATUSES = Object.freeze(['completed', 'voided', 'return']);
+// Receipt and offline slip numbers; product barcodes may not start like this, so a scan is never both.
+const RECEIPT_NUMBER_PATTERN = /^(INV|OFF)-/i;
 // One method per bill. Sales saved before payment methods existed have none and count as cash.
 const PAYMENT_METHODS = Object.freeze(['cash', 'jazzcash', 'easypaisa', 'bank', 'card']);
 
@@ -17,9 +21,13 @@ const saleItemSchema = new Schema({
   count: { type: Number, default: null },
   quantity: { type: Number, required: true },
   unitPrice: { type: Number, required: true },
+  // Set only for a unit sold on offer: its regular price that day, so a reprint shows the saving.
+  regularPrice: { type: Number },
   lineTotal: { type: Number, required: true },
   lineCost: { type: Number, required: true },
   returnedQuantity: { type: Number, default: 0 },
+  // Part of `quantity` taken from the warehouse because the shop ran short; a void puts it back there.
+  warehouseQuantity: { type: Number, default: 0 },
 });
 
 const returnItemSchema = new Schema(
@@ -82,6 +90,9 @@ const saleSchema = new Schema(
     customerName: { type: String, default: null },
     creditAmount: { type: Number, default: 0 },
     customerBalance: { type: Number, default: null },
+    // A sale the till made offline: its temporary slip number (OFF-K7Q2-000001) and when it synced.
+    offlineNo: { type: String },
+    syncedAt: { type: Date },
   },
   { timestamps: true },
 );
@@ -93,6 +104,13 @@ saleSchema.index({ status: 1, createdAt: -1 });
 saleSchema.index({ 'returns.createdAt': 1 }, { sparse: true });
 // Khata statements.
 saleSchema.index({ customer: 1, createdAt: 1 });
+// One product's sales history and report.
+saleSchema.index({ 'items.product': 1, createdAt: -1 });
+// Only offline sales have a slip number.
+saleSchema.index(
+  { offlineNo: 1 },
+  { unique: true, partialFilterExpression: { offlineNo: { $type: 'string' } } },
+);
 
 const toUserRef = (id, name) => ({ id: String(id), name });
 
@@ -108,6 +126,7 @@ function toPublicSaleItem(item, includeCost) {
     count: item.count ?? null,
     quantity: item.quantity,
     unitPrice: item.unitPrice,
+    regularPrice: item.regularPrice ?? null,
     lineTotal: item.lineTotal,
     returnedQuantity: item.returnedQuantity,
     ...(includeCost ? { lineCost: item.lineCost } : {}),
@@ -159,6 +178,8 @@ function toPublicSale(sale, { includeCost = false } = {}) {
     customer: sale.customer ? toUserRef(sale.customer, sale.customerName) : null,
     creditAmount: sale.creditAmount ?? 0,
     customerBalance: sale.customerBalance ?? null,
+    offlineNo: sale.offlineNo ?? null,
+    syncedAt: sale.syncedAt ?? null,
     createdAt: sale.createdAt,
   };
 }
@@ -173,6 +194,7 @@ function toPublicSaleSummary(sale) {
     total: sale.total,
     paymentMethod: sale.paymentMethod ?? 'cash',
     status: sale.status,
+    offlineNo: sale.offlineNo ?? null,
     createdAt: sale.createdAt,
   };
 }
@@ -182,6 +204,7 @@ const Sale = model('Sale', saleSchema);
 module.exports = {
   Sale,
   SALE_STATUSES,
+  RECEIPT_NUMBER_PATTERN,
   PAYMENT_METHODS,
   toPublicSale,
   toPublicReturn,

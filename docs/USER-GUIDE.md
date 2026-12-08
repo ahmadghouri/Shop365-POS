@@ -56,7 +56,7 @@ button at the top left to open it.
 | **Customers** | Everyone who is allowed to sell |
 | **Reports** | Manager and owner (if reports are switched on) |
 | **Catalog:** **Products**, **Categories** | Manager and owner |
-| **Inventory:** **Transfers**, **Stock movements**, **Expiry**, **Stock counts**, **Conversions** | Manager and owner |
+| **Inventory:** **Stock overview**, **Transfers**, **Stock movements**, **Expiry**, **Stock counts**, **Conversions** | Manager and owner (**Stock overview** needs reports switched on) |
 | **Purchasing:** **Purchase orders**, **Suppliers**, **Reorder** | Manager and owner (**Reorder** needs reports switched on) |
 | **Admin:** **Staff**, **Settings**, **Audit log** | Owner only |
 | **My profile** | Everyone |
@@ -131,6 +131,9 @@ in a box) to see every shortcut you can use.
 | **F8** | **Complete & print** |
 | **F9** | **Complete sale** |
 | **Esc** | Clear the cart (asks first) |
+| **Alt+H** | **Hold** this bill |
+| **Alt+R** | Open **Held bills** |
+| **Alt+T** | Open **Return** (owner and managers) |
 | **Alt+C** | Choose the customer |
 | **Alt+I** | Go to the **Discount** box |
 | **Alt+K** | Go to the **On khata** box (after choosing a customer) |
@@ -158,6 +161,10 @@ nothing while you are typing in a box.
 A pack barcode adds that pack at its own price. For example, a promo pack
 barcode adds the promo pack at the promo price.
 
+A pack on offer shows its saving in the cart, for example "Offer · Rs 470
+(Rs 30 off)". The receipt prints "Offer: Rs 30 off" under it and
+"You saved Rs ..." after the totals (the offers plus any discount).
+
 **Search by name or SKU**
 
 1. Type part of the name (or the SKU) in the search box.
@@ -173,7 +180,9 @@ When the product has sizes (units) or is sold by weight or volume, a window
 opens:
 
 - Click a unit button (for example **250 g**, **1 kg**, **Box of 8**). It shows
-  its price.
+  its price and how many of it the shop stock makes: with 15 kg of atta in the
+  shop, the 5 kg bag shows **Enough for 3** and the 10 kg bag **Enough for 1**.
+  **Not enough in shop** means the shop has less than one.
 - Or type an amount in **Custom quantity** (for example 1.5 kg). **Price** shows
   what it costs. Press **Add to cart**.
 
@@ -194,6 +203,29 @@ the scale does not match any product. Tell the manager.
 
 A sale can have at most 200 lines. If the till says so, complete this sale
 first and start a new one.
+
+### Hold a bill (serve someone else first)
+
+A customer with a big basket is at the till and the next customer only has one
+or two items. Put the big bill on hold, serve the quick customer, then bring the
+big bill back.
+
+1. Press **Hold (Alt+H)**.
+2. Type a name or note if you like (for example "Uncle in a blue shirt") and press
+   **Hold bill**. The cart is now empty.
+3. Sell to the next customer as usual.
+4. Press **Held bills (Alt+R)**. The number next to it shows how many bills are
+   waiting. Each bill shows its note, items, total, the time and who held it.
+5. Press **Resume** on the bill. Its items come back in the cart; finish the sale
+   as usual.
+
+- If the cart has items when you resume, that bill goes on hold in its place, so
+  nothing is lost.
+- Held bills stay on this till even if the page reloads. They do not keep stock
+  aside, and the total uses today's prices.
+- Discount, customer and cash are not kept; enter them again after resuming.
+- Up to 20 bills can be on hold. Delete one you no longer need with the bin button
+  in **Held bills**.
 
 ### Price check
 
@@ -255,11 +287,60 @@ never charged twice.
 
 | Message | What it means | What to do |
 |---|---|---|
-| "Not enough stock in the shop for the highlighted items" | The shop shelf (in the system) has less than you are selling. The line shows "Only ... in stock". | Lower the quantity or remove the line. Tell the manager, who may need to move stock from the warehouse. |
+| A window "Take from the warehouse?" | The shop (in the system) has less than you are selling, but the warehouse has enough. The window shows how much comes from each. | Press **Take from warehouse** to complete the sale, or **Cancel** to change the cart. Tell the manager to transfer stock to the shop. |
+| A window "Not enough stock, even in the warehouse" | The warehouse is short too. The red line says which stock goes into minus, for example "The warehouse stock goes to -600 g". | Press **Sell anyway** to complete the sale, or **Cancel**. The next stock that comes in fills the minus first. Tell the manager. |
+| "Not enough stock in the shop for the highlighted items" | You pressed **Cancel** in one of the windows above. The line shows "Only ... in the shop". | Lower the quantity or remove the line, or complete again to get the window back. |
 | "Prices changed (the new total is ...)" | A manager changed a price after the till loaded. | The cart now shows the new prices. Tell the customer the new total and complete again. |
 | "Some items are no longer for sale" | A product was switched off. | Remove the highlighted lines. |
-| "Could not reach the server" | The network or the server is down. | Wait a moment and complete again. |
+| "Could not reach the server, and khata and other payment methods need it" | There is no internet, and this is a khata, JazzCash, Easypaisa, bank or card sale. (A cash sale is saved on the till instead, see below.) | Take the bill in cash, or complete again when the internet is back. |
 | "The discount cannot be more than the subtotal" or the cashier limit message | The discount is too big. | Lower the discount. |
+
+### When the internet is down
+
+The till keeps selling without the internet, for the whole day, in cash only.
+
+- The top bar shows **Offline · prices from ...** with a date and time. The till
+  uses the prices it downloaded then, and they are final for that sale. When the
+  internet is back, the new prices apply.
+- Only cash, from a walk-in customer. Khata and **Other** (JazzCash, Easypaisa,
+  bank, card) need the internet. The checkout says "Cash sales only while
+  offline."
+- Sell as usual. The customer gets a temporary slip: it shows **Slip** with a
+  number like `OFF-K7Q2-000001` and "Temporary slip. Your invoice number is
+  given when the shop is back online."
+- If the internet drops while you complete a cash sale, the till saves it the
+  same way. A sale is never recorded twice.
+- A refund without a receipt also works, at the same saved prices (**Return
+  (Alt+T)**, owner and managers with the returns permission). The till says
+  "Refund saved on this till: give Rs ... back in cash." A return from a receipt
+  needs the internet.
+
+**Sending the offline bills**
+
+A button in the top bar, for example **2 to sync**, shows how many bills wait
+on this till. They are sent by themselves when the internet is back, but only
+while the person who made them is signed in on this till. Then each sale gets
+its invoice number.
+
+Press the button to open **Offline bills**:
+
+- Each bill shows its slip number (or **Refund**), time, who made it, amount and
+  **Waiting** or **Failed**. A bill of someone else says "Syncs when ... signs
+  in."
+- **Sync now** sends the bills at once.
+- A **Failed** bill shows why. Tell the manager. The person who made it can press
+  **Retry** once the problem is fixed.
+- Only the manager or the owner can remove a failed bill (the bin button, then
+  **Remove bill**). It is then lost for good: its money and stock are missing
+  from the records.
+
+**Important**
+
+- Do not sign out while the internet is down: signing in needs the internet.
+  Without the internet, the till opens only for the last person who used it
+  online on this computer, and only within 24 hours of that.
+- Never clear the browser's data (history, cookies and site data) on the till.
+  Bills that have not synced yet are deleted with it.
 
 ### If your shop uses khata (customer credit)
 
@@ -299,16 +380,23 @@ Only a manager can set a credit limit or void a khata payment.
 
 ### Open a sale by scanning its receipt
 
-Every receipt ends with a barcode of its invoice number.
+Every receipt ends with a barcode of its invoice number (a temporary slip: of
+its slip number).
 
 1. Open **Sales**.
-2. Click in the box "Scan a receipt or type its invoice number".
-3. Scan the receipt barcode, or type the number (for example `12` or
-   `INV-000012`) and press Enter.
+2. Click in the box "Scan a receipt or type its invoice or slip number".
+3. Scan the receipt barcode, or type the number (for example `12`,
+   `INV-000012` or a slip number such as `OFF-K7Q2-000001`) and press Enter.
 
 The sale opens with what was bought, when, by which cashier and how it was
-paid. This searches all dates. The **Sales** list shows each sale's
-**Payment** and can show one payment method only. A cashier can open only their own sales.
+paid. This searches all dates. A slip opens only after its bill has synced. The
+**Sales** list shows each sale's **Payment** and can show one payment method
+only, and a sale made offline shows its slip number under the invoice. A cashier
+can open only their own sales.
+
+On the sale page, **Customer saved** shows what the customer saved on offers
+and the discount, and **Offline slip** shows the slip number of a sale made
+offline.
 
 ---
 
@@ -334,6 +422,12 @@ the **Warehouse** and the **Shop**. Stock is shown in the largest pack too, for
 example "10 × Box of 8 + 3 pcs (83 pcs)". A **Low stock** badge means the stock is at
 or below its alert level. Use the filters to see a category, inactive products,
 or **Low in warehouse** / **Low in shop**.
+
+**Delete a product.** Row menu → **Delete**. Only a product that was never
+stocked, sold, ordered or counted can be deleted, for example one added by
+mistake. For any other product the window says so and offers **Deactivate
+instead**: the records keep it, but the till and the product list no longer
+show it.
 
 **Add a product**
 
@@ -364,7 +458,8 @@ All units share the product's one stock.
 - **Label**: the name shown at the till and on the receipt.
 - **Contains**: how much of the product is in this unit.
 - **Barcode**: scan the maker's barcode, or press **Generate** to make a new
-  shop barcode.
+  shop barcode. A barcode cannot start with `INV-` or `OFF-`, because receipt
+  and slip numbers start that way.
 - **Price**: leave it empty to follow the sale price (shown as **Auto**). Type a
   price for a fixed price, such as a promo pack or a bag with a discount.
   **Use auto price** removes a fixed price.
@@ -376,7 +471,28 @@ Rs 120, Rs 240 and Rs 480. If you change the rate, the units follow.
 **Product row menu**
 
 Each row has a menu with **Edit**, **Adjust stock**, **Convert stock**,
-**Print labels** and **Stock history**.
+**Print labels**, **Stock history**, **Product report** (with reports switched
+on, see [Stock overview](#stock-overview-and-product-report)), **Packs** (for a
+product with units, see below) and **Delete**.
+
+**Packs (for example Surf Excel Regular and Offer)**
+
+Some products come in more than one pack, each with its own company barcode,
+for example Surf Excel **Regular** and **Offer**. Make each pack a unit with its
+barcode (and its own price for the offer pack). The packs share one stock and
+one cost.
+
+1. On a purchase order, scan each pack's barcode (or choose the pack under the
+   product name), so each pack gets its own line.
+2. In the product's menu press **Packs** and choose the days (this month by
+   default).
+3. For each pack the window shows **Bought**, **Sold**, **Returned** (put back
+   in stock) and **Left (estimate)**: bought - sold + returned in those days.
+   **No pack** counts what was bought, sold or returned without a pack, in kg,
+   L or pieces.
+
+Below the table is the total stock now. Damage, stock counts and adjustments
+show only in that total, which is why **Left** is an estimate.
 
 **Barcodes and labels**
 
@@ -391,8 +507,12 @@ labels** to add the price (off by default, because prices change often).
 ### Stock
 
 The shop has two places: the **warehouse** and the **shop**. The till sells
-only from the shop stock. Stock can never go below zero. A change that would
-make it negative is refused.
+from the shop stock first. When the shop runs short, the cashier can take the
+rest from the warehouse, and if that is short too, sell anyway into minus. No
+other change can take stock below zero: it is refused. A product in minus shows
+**Minus stock** on the Products page. The next stock that comes in (purchase
+order, transfer or adjustment) fills the minus first, and **Reorder** adds it to
+the suggested quantity.
 
 **Adjust stock** (product menu)
 
@@ -488,7 +608,10 @@ ordered order can also be **Cancelled**.
 1. Open **Purchase orders** and press **New purchase order**.
 2. Choose the **Supplier** and, if you like, the **Expected date (optional)**.
 3. Scan or search products and type the quantity and the cost (per kg, per L or
-   per piece).
+   per piece). Scanning a pack barcode adds a line for that pack (for example
+   **Surf Excel · Offer**), and scanning it again adds one more pack. Under the
+   name of a product with packs, choose its pack, or **No pack**. Each product
+   and pack can be on the order once.
 4. **Taxes (optional)**: if the supplier adds taxes, press **Add tax** for each
    one. Type the **Tax name** (for example GST), choose the **Type** (**Percent
    of the goods**, such as 17.5, or **Fixed amount**, such as Rs 500) and the
@@ -497,6 +620,15 @@ ordered order can also be **Cancelled**.
 5. Press **Save draft**.
 6. When you send the order to the supplier, press **Mark as ordered**. After
    that it cannot be edited (taxes included).
+
+**What did we pay last time?** The **Last cost** column shows the last purchase
+of each product, for example **Rs 420/kg** with **20-Nov-2026** under it (or
+**Not bought before**). Press **History** under it to see every earlier
+purchase, newest first: the date, supplier, PO number, the pack (if any), how
+much was bought (and any kaat), the cost per kg, L or piece, and the line total
+with its tax. The
+Receive window has the same column. The costs are the supplier's
+bill prices, before tax.
 
 **Receive an order (with kaat)**
 
@@ -575,6 +707,30 @@ sale's refund comes off the customer's khata first. The rest goes back the way
 the customer paid: cash for a cash sale, otherwise send it back by JazzCash,
 Easypaisa, bank or card (the sale page says "Rs ... by JazzCash").
 
+**Return at the till (with or without the receipt)**
+
+The owner and managers with the returns permission see **Return (Alt+T)** on
+the till.
+
+1. Press **Return (Alt+T)**.
+2. With the receipt: scan the barcode at the bottom of the receipt (or type
+   `INV-000012`, or the number of a synced slip such as `OFF-K7Q2-000001`, and
+   press Enter). That sale's **Return items** window opens. Carry on as in
+   **Return some items** above.
+3. Without the receipt: scan each item, or type its name and pick it (a loose
+   item asks how much came back). The window shows **Refund in cash**.
+4. Type a **Reason (optional)** and press **Refund Rs ...**. Give the customer
+   that cash.
+
+Without a receipt the refund is today's price (offline: the till's saved
+price, see [When the internet is down](#when-the-internet-is-down)), in cash,
+and the items go back on the shop stock at once. The return is saved as a
+refund bill (for example `RFD-000001`). Find it in **Sales** with the **Returns
+(no receipt)** filter. Reports count it as a refund, not a sale. A receipt can
+never be mistaken for a product: receipt and slip numbers start with `INV-` or
+`OFF-` and no product barcode can. If a receipt is scanned on the sale screen,
+the till says it is a receipt.
+
 ### Reports
 
 Open **Reports** and choose the days with **From** and **To** (this month by
@@ -602,6 +758,32 @@ now.
 
 - Each table has a **CSV** button. It downloads the table to open in Excel.
 - **Print / Save as PDF** prints all the tables, or saves them as a PDF.
+
+### Stock overview and product report
+
+Open **Stock overview** (needs reports switched on). It shows what your stock
+is worth and how each product sells.
+
+- The cards show the **Warehouse value**, **Shop value** and **Total stock
+  value** (at average cost), the **Retail value** (at the sale price per kg, L
+  or piece; offer and pack prices are not used) and the **Expected profit** with
+  its margin. They cover every product. Minus stock counts as 0 in the values.
+- The table lists each product with its stock in the warehouse, the shop and in
+  total, **Avg cost**, **Last cost**, **Sale price**, **Stock value**, **Retail
+  value**, **Expected profit**, **Margin %**, and **Sold**, **Revenue** and
+  **Profit earned** in the chosen days (this month by default). The last row has
+  the totals of the listed products.
+- Search, choose a category or a location, sort **By stock value**, **By
+  revenue** or **By name**, and press **CSV** to download the list.
+
+Click a product name (or **Product report** in the Products row menu) to open
+its report:
+
+- its stock, costs, sale price and values now,
+- **Sales and purchases** in the chosen days: **Sold**, **Revenue**, **Cost of
+  goods sold**, **Profit**, **Refunds** and **Bought**,
+- **By month**: a chart and a table of the last 12 months,
+- the tabs **Stock history**, **Purchases**, **Sales** and **Price changes**.
 
 ---
 
@@ -683,7 +865,9 @@ Open **Settings**, change what you need and press **Save settings**.
 **Audit log** shows every important change: who made it, what changed and
 when. For example price changes, stock adjustments, transfers, counts,
 conversions, received orders, supplier payments and returns, voids, sale
-returns, staff changes and settings changes.
+returns, staff changes and settings changes. **Offline sale at an older price**
+lists the items of a synced offline sale that were sold at another price than
+the price at the time it synced.
 
 Filter by staff, item type or action, or search by an item name or number.
 
@@ -714,7 +898,10 @@ starts using the POS.
 
 **Closing (cashier)**
 
-1. Sign out.
+1. If the top bar shows a **to sync** button (for example **2 to sync**), press
+   it and **Sync now** once the internet is back. Tell the manager about a
+   **Failed** bill (see [When the internet is down](#when-the-internet-is-down)).
+2. Sign out.
 
 **Closing (manager or owner)**
 

@@ -1,6 +1,17 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { Barcode, Ellipsis, History, PackagePlus, Pencil, Plus, Shuffle } from 'lucide-react';
+import {
+  Barcode,
+  Boxes,
+  ChartColumn,
+  Ellipsis,
+  History,
+  PackagePlus,
+  Pencil,
+  Plus,
+  Shuffle,
+  Trash2,
+} from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -8,6 +19,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
@@ -22,6 +34,8 @@ import { AdjustStockDialog } from '@/features/inventory/AdjustStockDialog';
 import { ConvertStockDialog } from '@/features/inventory/ConvertStockDialog';
 import { formatRate } from '@/features/pos/pos-format';
 import { BarcodeLabelsDialog } from '@/features/products/BarcodeLabelsDialog';
+import { DeleteProductDialog } from '@/features/products/DeleteProductDialog';
+import { PacksDialog } from '@/features/products/PacksDialog';
 import { ProductFormDialog } from '@/features/products/ProductFormDialog';
 import { StockLevel } from '@/features/products/StockLevel';
 import { useProducts } from '@/features/products/use-products';
@@ -46,6 +60,8 @@ const DIALOGS = {
   adjust: AdjustStockDialog,
   convert: ConvertStockDialog,
   labels: BarcodeLabelsDialog,
+  packs: PacksDialog,
+  delete: DeleteProductDialog,
 };
 
 function ProductActions({ product, onOpen }) {
@@ -87,12 +103,35 @@ function ProductActions({ product, onOpen }) {
             Stock history
           </Link>
         </DropdownMenuItem>
+        {can(user, 'reports') && (
+          <DropdownMenuItem asChild>
+            <Link to={`/inventory/stock/${product.id}`}>
+              <ChartColumn aria-hidden="true" />
+              Product report
+            </Link>
+          </DropdownMenuItem>
+        )}
+        {product.units.length > 0 && (
+          <DropdownMenuItem onSelect={() => onOpen('packs')}>
+            <Boxes aria-hidden="true" />
+            Packs
+          </DropdownMenuItem>
+        )}
+        {can(user, 'catalog') && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" onSelect={() => onOpen('delete')}>
+              <Trash2 aria-hidden="true" />
+              Delete
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
 }
 
-/** Products with prices and stock at both locations; add, edit, adjust stock and print labels. */
+/** Products with prices and stock at both locations; add, edit, adjust stock, print labels, delete. */
 export function ProductsPage() {
   const { user } = useAuth();
   const { data: settings } = useSettings();

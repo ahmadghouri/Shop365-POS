@@ -22,19 +22,32 @@ const unitCost = z
 const dateOnly = z.iso.date('Use the format YYYY-MM-DD');
 const notes = z.string().trim().max(1000, 'Notes are too long');
 
-/** Array refinement: `key` must be unique across items. */
-const uniqueBy = (key, message) => [
-  (items) => new Set(items.map((item) => item[key])).size === items.length,
+/** Array refinement: `keyOf(item)` must be unique across items. */
+const uniqueBy = (keyOf, message) => [
+  (items) => new Set(items.map(keyOf)).size === items.length,
   { message },
 ];
 
-const orderItems = z
-  .array(z.object({ productId: objectId('product id'), quantity, unitCost }).strict(), {
-    error: 'Items are required',
+// `unitId` makes a pack line (one of the product's units, such as an offer pack).
+const orderItem = z
+  .object({
+    productId: objectId('product id'),
+    unitId: objectId('unit id').optional(),
+    quantity,
+    unitCost,
   })
+  .strict();
+
+const orderItems = z
+  .array(orderItem, { error: 'Items are required' })
   .min(1, 'Add at least one item')
   .max(MAX_ITEMS, `At most ${MAX_ITEMS} items per purchase order`)
-  .refine(...uniqueBy('productId', 'Each product can appear only once'));
+  .refine(
+    ...uniqueBy(
+      (item) => `${item.productId}:${item.unitId ?? ''}`,
+      'Each product or pack can appear only once',
+    ),
+  );
 
 /** Percent taxes are basis points up to 100%; fixed taxes are paisa. */
 const tax = z
@@ -69,6 +82,23 @@ const listPurchaseOrdersQuery = paginationQuery
   .strict();
 
 const purchaseOrderIdParams = z.object({ purchaseOrderId: objectId('purchase order id') });
+
+const purchaseHistoryQuery = paginationQuery.extend({ productId: objectId('product id') }).strict();
+
+/** `?productIds=a,b,c`: the products on one order form, at most one per line. */
+const lastPurchasesQuery = z
+  .object({
+    productIds: z
+      .string()
+      .transform((value) => value.split(','))
+      .pipe(
+        z
+          .array(objectId('product id'))
+          .min(1, 'Give at least one product id')
+          .max(MAX_ITEMS, `At most ${MAX_ITEMS} products`),
+      ),
+  })
+  .strict();
 
 const createPurchaseOrderBody = z
   .object({
@@ -124,7 +154,7 @@ const receivePurchaseOrderBody = z
     items: z
       .array(receiveItem)
       .max(MAX_ITEMS, `At most ${MAX_ITEMS} items per purchase order`)
-      .refine(...uniqueBy('lineId', 'Each line can appear only once'))
+      .refine(...uniqueBy((item) => item.lineId, 'Each line can appear only once'))
       .optional(),
     supplierInvoiceNo: z.string().trim().max(60, 'Invoice number is too long').optional(),
     paidAmount: amount.optional(),
@@ -136,6 +166,8 @@ const receivePurchaseOrderBody = z
 module.exports = {
   listPurchaseOrdersQuery,
   purchaseOrderIdParams,
+  purchaseHistoryQuery,
+  lastPurchasesQuery,
   createPurchaseOrderBody,
   updatePurchaseOrderBody,
   receivePurchaseOrderBody,

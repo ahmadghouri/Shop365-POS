@@ -125,6 +125,9 @@ describe('pricing', () => {
     [{ onHand: 2, avgCost: 100, quantity: 1, unitCost: 101 }, 100],
     // 1 * 100 + 1 * 101 = 201 over 2 pieces: 100.5 rounds half up to 101.
     [{ onHand: 1, avgCost: 100, quantity: 1, unitCost: 101 }, 101],
+    // Stock below zero is already sold: only the new stock counts, even when the sum is 0.
+    [{ onHand: -3, avgCost: 100, quantity: 50, unitCost: 200 }, 200],
+    [{ onHand: -50, avgCost: 100, quantity: 50, unitCost: 80 }, 80],
   ])('weightedAverageCost(%o) is %p', (stock, expected) => {
     expect(weightedAverageCost(stock)).toBe(expected);
   });

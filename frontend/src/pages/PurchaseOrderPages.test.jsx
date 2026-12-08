@@ -57,7 +57,7 @@ const routes = {
 };
 
 describe('PurchaseOrderFormPage', () => {
-  it('saves a draft where a scanned box adds its packets', async () => {
+  it('saves a draft where a scanned box adds its packets to a "Box of 8" line', async () => {
     const fetchMock = mockApi({
       ...routes,
       'POST /api/purchase-orders': ok({ purchaseOrder: { ...order, status: 'draft' } }, 201),
@@ -69,15 +69,15 @@ describe('PurchaseOrderFormPage', () => {
     const search = screen.getByRole('combobox', { name: 'Search products' });
     await user.type(search, '8964000000017{Enter}');
     await user.type(search, '8964000000017{Enter}');
-    expect(screen.getByLabelText('Quantity of Biscuits')).toHaveValue('16');
-    await user.type(screen.getByLabelText('Cost of Biscuits per piece'), '45');
+    expect(screen.getByLabelText('Quantity of Biscuits · Box of 8')).toHaveValue('16');
+    await user.type(screen.getByLabelText('Cost of Biscuits · Box of 8 per piece'), '45');
     expect(screen.getByText('Total: Rs 720')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Save draft' }));
 
     expect(await screen.findByRole('heading', { name: /PO-000001/ })).toBeInTheDocument();
     expect(lastBody(fetchMock, 'POST', '/api/purchase-orders')).toEqual({
       supplierId: supplier.id,
-      items: [{ productId: biscuits.id, quantity: 16, unitCost: 4500 }],
+      items: [{ productId: biscuits.id, unitId: 'unit-box', quantity: 16, unitCost: 4500 }],
       taxes: [],
       notes: '',
     });
@@ -96,7 +96,7 @@ describe('PurchaseOrderFormPage', () => {
     await user.click(screen.getByRole('button', { name: 'Save draft' }));
 
     expect(
-      await screen.findByText('Enter the quantity and cost for Daal Mash.'),
+      await screen.findByText('Enter the quantity and cost for Daal Mash · 500 g.'),
     ).toBeInTheDocument();
     expect(lastBody(fetchMock, 'POST', '/api/purchase-orders')).toBeUndefined();
   });
@@ -116,10 +116,10 @@ describe('PurchaseOrderFormPage', () => {
     await user.click(await screen.findByRole('combobox', { name: 'Supplier' }));
     await user.click(await screen.findByRole('option', { name: 'Karachi Traders' }));
     await user.type(screen.getByRole('combobox', { name: 'Search products' }), '8964000000017{Enter}');
-    await user.type(screen.getByLabelText('Cost of Biscuits per piece'), '45');
+    await user.type(screen.getByLabelText('Cost of Biscuits · Box of 8 per piece'), '45');
     await user.click(screen.getByRole('button', { name: 'Save draft' }));
 
-    expect(await screen.findByText('Biscuits: Quantity is too large.')).toBeInTheDocument();
+    expect(await screen.findByText('Biscuits · Box of 8: Quantity is too large.')).toBeInTheDocument();
   });
 
   it('leaves out an unchanged supplier when saving a draft', async () => {
@@ -381,7 +381,7 @@ describe('purchase taxes', () => {
     await user.click(await screen.findByRole('combobox', { name: 'Supplier' }));
     await user.click(await screen.findByRole('option', { name: 'Karachi Traders' }));
     await user.type(screen.getByRole('combobox', { name: 'Search products' }), '8964000000017{Enter}');
-    await user.type(screen.getByLabelText('Cost of Biscuits per piece'), '90');
+    await user.type(screen.getByLabelText('Cost of Biscuits · Box of 8 per piece'), '90');
     expect(screen.getByText('Total: Rs 720')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Add tax' }));
     await user.type(screen.getByLabelText('Tax 1 name'), 'GST');
@@ -390,7 +390,7 @@ describe('purchase taxes', () => {
     expect(screen.getByLabelText('Bill total')).toHaveTextContent(
       'SubtotalRs 720GST (20%)Rs 144TotalRs 864',
     );
-    expect(screen.getByText('Biscuits with tax: Rs 108')).toBeInTheDocument();
+    expect(screen.getByText('Biscuits · Box of 8 with tax: Rs 108')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Save draft' }));
 
     await waitFor(() =>
@@ -533,5 +533,144 @@ describe('purchase taxes', () => {
     expect(screen.getByLabelText('Bill total')).toHaveTextContent(
       'SubtotalRs 720GST (20%)Rs 144TotalRs 864',
     );
+  });
+});
+
+describe('purchase order pack lines', () => {
+  /** One stock and one cost; the company's "Regular" and "Offer" barcodes are its two packs. */
+  const surf = {
+    ...biscuits,
+    id: 'product-surf',
+    name: 'Surf Excel',
+    category: { id: 'category-soap', name: 'Soap' },
+    units: [
+      { id: 'unit-regular', label: 'Regular', quantity: 1, barcode: '8961000000011', price: 5000 },
+      { id: 'unit-offer', label: 'Offer', quantity: 1, barcode: '8961000000028', price: 4700 },
+    ],
+  };
+  const packRoutes = { ...routes, ...catalogRoute([daal, biscuits, surf]) };
+  const surfLine = (overrides) => ({
+    ...order.items[0],
+    productId: surf.id,
+    productName: surf.name,
+    unitId: null,
+    unitLabel: null,
+    ...overrides,
+  });
+
+  it('keeps a line per scanned or chosen pack, next to a plain line', async () => {
+    const fetchMock = mockApi({
+      ...packRoutes,
+      'POST /api/purchase-orders': ok({ purchaseOrder: { ...order, status: 'draft' } }, 201),
+    });
+    const { user } = renderApp('/purchase-orders/new');
+
+    await user.click(await screen.findByRole('combobox', { name: 'Supplier' }));
+    await user.click(await screen.findByRole('option', { name: 'Karachi Traders' }));
+    const search = screen.getByRole('combobox', { name: 'Search products' });
+    await user.type(search, '8961000000028{Enter}');
+    await user.type(search, '8961000000028{Enter}');
+    await user.type(search, 'surf');
+    await user.click(await screen.findByRole('option', { name: /Surf Excel/ }));
+    expect(screen.getByLabelText('Quantity of Surf Excel · Offer')).toHaveValue('2');
+    expect(screen.getByLabelText('Quantity of Surf Excel')).toHaveValue('');
+
+    // The plain line cannot become a second Offer line, but it can become the Regular one.
+    await user.click(screen.getByRole('combobox', { name: 'Pack of Surf Excel' }));
+    await user.click(await screen.findByRole('option', { name: 'Offer' }));
+    expect(await screen.findByText('Surf Excel · Offer is already on the list.')).toBeInTheDocument();
+    await user.click(screen.getByRole('combobox', { name: 'Pack of Surf Excel' }));
+    await user.click(await screen.findByRole('option', { name: 'Regular' }));
+    await user.type(screen.getByLabelText('Quantity of Surf Excel · Regular'), '12');
+    await user.type(search, '8961000000011{Enter}');
+    expect(screen.getByLabelText('Quantity of Surf Excel · Regular')).toHaveValue('13');
+
+    // Picking the product again adds a plain line.
+    await user.type(search, 'surf');
+    await user.click(await screen.findByRole('option', { name: /Surf Excel/ }));
+    await user.type(screen.getByLabelText('Quantity of Surf Excel'), '5');
+    for (const name of ['Surf Excel · Offer', 'Surf Excel · Regular', 'Surf Excel']) {
+      await user.type(screen.getByLabelText(`Cost of ${name} per piece`), '40');
+    }
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+
+    await waitFor(() =>
+      expect(lastBody(fetchMock, 'POST', '/api/purchase-orders')).toEqual({
+        supplierId: supplier.id,
+        items: [
+          { productId: surf.id, unitId: 'unit-offer', quantity: 2, unitCost: 4000 },
+          { productId: surf.id, unitId: 'unit-regular', quantity: 13, unitCost: 4000 },
+          { productId: surf.id, quantity: 5, unitCost: 4000 },
+        ],
+        taxes: [],
+        notes: '',
+      }),
+    );
+  });
+
+  it('names the pack the server no longer has', async () => {
+    mockApi({
+      ...packRoutes,
+      'POST /api/purchase-orders': apiError(
+        400,
+        'UNIT_NOT_FOUND',
+        'Some packs no longer exist for their product',
+        [{ productId: surf.id, unitId: 'unit-offer' }],
+      ),
+    });
+    const { user } = renderApp('/purchase-orders/new');
+
+    await user.click(await screen.findByRole('combobox', { name: 'Supplier' }));
+    await user.click(await screen.findByRole('option', { name: 'Karachi Traders' }));
+    await user.type(screen.getByRole('combobox', { name: 'Search products' }), '8961000000028{Enter}');
+    await user.type(screen.getByLabelText('Cost of Surf Excel · Offer per piece'), '40');
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+
+    expect(
+      await screen.findByText('Some packs no longer exist for their product: Surf Excel · Offer.'),
+    ).toBeInTheDocument();
+  });
+
+  it('shows the pack of each line on the order and while receiving', async () => {
+    const packOrder = {
+      ...order,
+      items: [
+        surfLine({ id: 'line-1', quantity: 5, unitCost: 4000 }),
+        surfLine({
+          id: 'line-2',
+          unitId: 'unit-offer',
+          unitLabel: 'Offer',
+          quantity: 24,
+          unitCost: 3800,
+        }),
+      ],
+      orderTotal: 20000 + 91200,
+    };
+    const fetchMock = mockApi({
+      ...packRoutes,
+      'GET /api/purchase-orders/po-1': ok({ purchaseOrder: packOrder }),
+      'POST /api/purchase-orders/po-1/receive': ok({
+        purchaseOrder: { ...packOrder, status: 'received' },
+        supplier,
+      }),
+    });
+    const { user } = renderApp('/purchase-orders/po-1');
+
+    const lines = await screen.findByRole('table', { name: 'Order lines' });
+    expect(within(lines).getByRole('cell', { name: 'Surf Excel' })).toBeInTheDocument();
+    expect(within(lines).getByRole('cell', { name: 'Surf Excel · Offer' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Receive' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Receive PO-000001' });
+    const offer = within(dialog).getByLabelText('Received quantity of Surf Excel · Offer');
+    await user.clear(offer);
+    await user.type(offer, '20');
+    await user.click(within(dialog).getByRole('button', { name: 'Receive Rs 960' }));
+
+    expect(await screen.findByText('PO-000001 was received into stock.')).toBeInTheDocument();
+    expect(lastBody(fetchMock, 'POST', '/api/purchase-orders/po-1/receive').items).toEqual([
+      { lineId: 'line-1', quantity: 5, unitCost: 4000 },
+      { lineId: 'line-2', quantity: 20, unitCost: 3800 },
+    ]);
   });
 });

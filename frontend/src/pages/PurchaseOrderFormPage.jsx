@@ -8,9 +8,10 @@ import { FormField } from '@/components/form/FormField';
 import { SubmitButton } from '@/components/form/SubmitButton';
 import { PageHeader } from '@/components/PageHeader';
 import { QueryState } from '@/components/QueryState';
-import { linesError, linesTotal } from '@/features/products/form-rows';
+import { lineKey, linesError, linesTotal } from '@/features/products/form-rows';
 import { lineErrorMessage } from '@/features/products/line-errors';
 import { LineItemsEditor } from '@/features/products/LineItemsEditor';
+import { lineLabel } from '@/features/products/product-labels';
 import { formatRate } from '@/features/pos/pos-format';
 import {
   applyTaxes,
@@ -19,10 +20,13 @@ import {
   taxesFromRows,
   toTaxRow,
 } from '@/features/purchase-orders/purchase-taxes';
+import { LastPurchase } from '@/features/purchase-orders/PurchaseHistory';
 import { TaxRows } from '@/features/purchase-orders/TaxRows';
 import { TaxSummary } from '@/features/purchase-orders/TaxSummary';
 import {
+  lastPurchaseOf,
   useCreatePurchaseOrder,
+  useLastPurchases,
   usePurchaseOrder,
   useUpdatePurchaseOrder,
 } from '@/features/purchase-orders/use-purchase-orders';
@@ -30,15 +34,19 @@ import { useSettings } from '@/features/settings/use-settings';
 import { SupplierSelect } from '@/features/suppliers/SupplierSelect';
 import { formatMoney } from '@/lib/format';
 
-// Order lines keep the editor's shape, so a draft opens with its lines as they were saved.
+// Order lines keep the editor's shape, so a draft opens with its lines (and packs) as saved.
 function toLines(order) {
-  return (order?.items ?? []).map(({ productId, productName, unitType, quantity, unitCost }) => ({
-    productId,
-    productName,
-    unitType,
-    quantity,
-    unitCost,
-  }));
+  return (order?.items ?? []).map(
+    ({ productId, productName, unitId, unitLabel, unitType, quantity, unitCost }) => ({
+      productId,
+      productName,
+      unitId,
+      unitLabel,
+      unitType,
+      quantity,
+      unitCost,
+    }),
+  );
 }
 
 function PurchaseOrderForm({ order }) {
@@ -56,6 +64,7 @@ function PurchaseOrderForm({ order }) {
   const [lines, setLines] = useState(() => toLines(order));
   const [taxRows, setTaxRows] = useState(() => (order?.taxes ?? []).map(toTaxRow));
   const [message, setMessage] = useState(null);
+  const lastPurchases = useLastPurchases(lines.map((line) => line.productId));
   const currencyLabel = settings?.currencyLabel;
   const subtotal = linesTotal(lines);
   const { taxes, total } = applyTaxes(taxesFromRows(taxRows), subtotal);
@@ -73,7 +82,12 @@ function PurchaseOrderForm({ order }) {
     setMessage(null);
 
     const fields = {
-      items: lines.map(({ productId, quantity, unitCost }) => ({ productId, quantity, unitCost })),
+      items: lines.map(({ productId, unitId, quantity, unitCost }) => ({
+        productId,
+        ...(unitId ? { unitId } : {}),
+        quantity,
+        unitCost,
+      })),
       taxes: taxesFromRows(taxRows),
       notes: notes.trim(),
     };
@@ -125,7 +139,14 @@ function PurchaseOrderForm({ order }) {
         lines={lines}
         onChange={setLines}
         withCost
+        withPacks
         currencyLabel={currencyLabel}
+        lastCost={(line) => (
+          <LastPurchase
+            product={{ id: line.productId, name: line.productName }}
+            purchase={lastPurchaseOf(lastPurchases, line.productId)}
+          />
+        )}
       />
       <TaxRows taxes={taxRows} onChange={setTaxRows} currencyLabel={currencyLabel} />
       {taxes.length > 0 ? (
@@ -134,8 +155,9 @@ function PurchaseOrderForm({ order }) {
           <ul aria-label="Cost with tax" className="grid gap-1 text-sm text-muted-foreground">
             {lines.map((line, index) =>
               unitCosts[index] === null ? null : (
-                <li key={line.productId}>
-                  {line.productName} with tax: {formatRate(unitCosts[index], line.unitType, currencyLabel)}
+                <li key={lineKey(line)}>
+                  {lineLabel(line)} with tax:{' '}
+                  {formatRate(unitCosts[index], line.unitType, currencyLabel)}
                 </li>
               ),
             )}

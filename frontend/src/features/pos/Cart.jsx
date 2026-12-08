@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { formatMoney, formatQuantity } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { formatRate } from './pos-format';
+import { formatRate, lineSaving } from './pos-format';
 
 const MAX_COUNT = 1_000_000;
 
@@ -12,7 +12,9 @@ function lineDetail(line, currencyLabel) {
     return 'No longer for sale. Remove it to continue.';
   }
   if (line.unit) {
-    return `${line.unit.label} · ${formatMoney(line.unitPrice, currencyLabel)}`;
+    const saving = lineSaving(line, 1);
+    const offer = saving > 0 ? ` (${formatMoney(saving, currencyLabel)} off)` : '';
+    return `${line.unit.label} · ${formatMoney(line.unitPrice, currencyLabel)}${offer}`;
   }
   const rate = formatRate(line.unitPrice, line.unitType, currencyLabel);
   return line.unitType === 'piece'
@@ -71,18 +73,26 @@ function LineCount({ name, count, onChange }) {
 }
 
 /** Priced cart lines. `issues` maps a product id to a problem reported by the last checkout. */
-export function Cart({ lines, currencyLabel, issues, onSetCount, onRemove }) {
+export function Cart({
+  lines,
+  currencyLabel,
+  issues,
+  onSetCount,
+  onRemove,
+  label = 'Cart',
+  emptyMessage = 'Scan a barcode or search for a product to start a sale.',
+}) {
   if (lines.length === 0) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center text-muted-foreground">
         <ScanBarcode className="size-8" aria-hidden="true" />
-        <p>Scan a barcode or search for a product to start a sale.</p>
+        <p>{emptyMessage}</p>
       </div>
     );
   }
 
   return (
-    <ul aria-label="Cart" className="divide-y overflow-y-auto">
+    <ul aria-label={label} className="divide-y overflow-y-auto">
       {lines.map((line) => {
         const name = line.product?.name ?? line.name;
         const issue = issues.get(line.productId);

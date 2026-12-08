@@ -65,10 +65,12 @@ function landedUnitCost({ quantity, unitCost, taxAmount, unitType, stockedQuanti
 
 /** Weighted average cost of the stock on hand and the added stock, rounded half up. */
 function weightedAverageCost({ onHand, avgCost, quantity, unitCost }) {
-  const total = onHand + quantity;
+  // Stock below zero was already sold at the old cost, so only stock on hand is averaged.
+  const held = Math.max(onHand, 0);
+  const total = held + quantity;
   return unitCost >= avgCost
     ? avgCost + mulDivRound(quantity, unitCost - avgCost, total)
-    : unitCost + mulDivRound(onHand, avgCost - unitCost, total);
+    : unitCost + mulDivRound(held, avgCost - unitCost, total);
 }
 
 module.exports = {

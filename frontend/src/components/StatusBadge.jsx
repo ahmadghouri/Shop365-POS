@@ -2,14 +2,17 @@ import {
   Ban,
   CalendarClock,
   CalendarX,
+  CircleAlert,
   CircleCheck,
   CircleMinus,
   CircleX,
+  Clock,
   FilePen,
   ListChecks,
   PackageCheck,
   Send,
   TriangleAlert,
+  Undo2,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
@@ -27,9 +30,13 @@ const STATUSES = Object.freeze({
   cancelled: { label: 'Cancelled', icon: CircleX, variant: 'secondary' },
   completed: { label: 'Completed', icon: CircleCheck, variant: 'outline', className: SUCCESS },
   voided: { label: 'Voided', icon: Ban, variant: 'destructive' },
+  return: { label: 'Return', icon: Undo2, variant: 'secondary' },
   low: { label: 'Low stock', icon: TriangleAlert, variant: 'outline', className: WARNING },
+  minus: { label: 'Minus stock', icon: TriangleAlert, variant: 'destructive' },
   expired: { label: 'Expired', icon: CalendarX, variant: 'destructive' },
   expiring: { label: 'Expiring soon', icon: CalendarClock, variant: 'outline', className: WARNING },
+  pending: { label: 'Waiting', icon: Clock, variant: 'outline' },
+  failed: { label: 'Failed', icon: CircleAlert, variant: 'destructive' },
 });
 
 /** One badge style per status (icon + text, so color is never the only signal). */

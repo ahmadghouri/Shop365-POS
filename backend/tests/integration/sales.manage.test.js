@@ -65,6 +65,7 @@ describe('sales access control', () => {
     ['get', '/api/sales/64b000000000000000000000'],
     ['post', '/api/sales/64b000000000000000000000/void'],
     ['post', '/api/sales/64b000000000000000000000/returns'],
+    ['post', '/api/sales/returns'],
   ])('rejects %s %s without a token', async (method, path) => {
     await request(app)[method](path).expect(401);
   });
@@ -142,6 +143,7 @@ describe('GET /api/sales', () => {
           total: 30_000,
           paymentMethod: 'cash',
           status: 'completed',
+          offlineNo: null,
           createdAt: own.createdAt,
         },
       ],
@@ -608,5 +610,135 @@ describe('POST /api/sales/:saleId/returns', () => {
     expect(refunds).toEqual([67, 66, 67]);
     const stored = await Sale.findById(sale.id).lean();
     expect(stored.returns.reduce((sum, item) => sum + item.items[0].cost, 0)).toBe(150);
+  });
+});
+
+describe('POST /api/sales/returns', () => {
+  const returnWithoutReceipt = (token, body) =>
+    authed('post', '/api/sales/returns', token).send({
+      clientRequestId: crypto.randomUUID(),
+      ...body,
+    });
+
+  /** Rs 300 surf x2 and 250 g mutton at Rs 2000/kg: Rs 1100 back. */
+  async function returnBody() {
+    const surf = await createSurf();
+    const meat = await createMeat();
+    const body = {
+      items: [
+        { productId: String(surf._id), quantity: 2 },
+        { productId: String(meat._id), quantity: 250 },
+      ],
+      expectedTotal: 110_000,
+    };
+    return { surf, meat, body };
+  }
+
+  it("refunds items without a receipt at today's prices and restocks the shop", async () => {
+    const manager = await loginAs('manager');
+    const { surf, meat, body } = await returnBody();
+
+    const response = await returnWithoutReceipt(manager.accessToken, body).expect(201);
+
+    const { sale } = response.body.data;
+    expect(sale).toMatchObject({
+      invoiceNo: 'RFD-000001',
+      status: 'return',
+      total: 110_000,
+      discount: 0,
+      cashReceived: 0,
+      change: 0,
+    });
+    expect(sale.items).toMatchObject([
+      { quantity: 2, lineTotal: 60_000, returnedQuantity: 2 },
+      { quantity: 250, lineTotal: 50_000, returnedQuantity: 250 },
+    ]);
+    expect(sale.returns).toEqual([
+      expect.objectContaining({
+        items: [
+          { lineId: sale.items[0].id, quantity: 2, refund: 60_000, restock: true },
+          { lineId: sale.items[1].id, quantity: 250, refund: 50_000, restock: true },
+        ],
+        refundTotal: 110_000,
+        reason: 'Returned without a receipt',
+        createdBy: { id: manager.user.id, name: 'Test manager' },
+      }),
+    ]);
+    expect(await shopQuantity(surf)).toBe(22);
+    expect(await shopQuantity(meat)).toBe(5250);
+    const movements = await StockMovement.find({ type: 'sale_return' }).sort({ quantity: 1 }).lean();
+    expect(movements).toMatchObject([
+      { location: 'shop', quantity: 2, balanceAfter: 22 },
+      { location: 'shop', quantity: 250, balanceAfter: 5250 },
+    ]);
+  });
+
+  it('counts the refund in the sales summary but not as a sale', async () => {
+    const manager = await loginAs('manager');
+    const { body } = await returnBody();
+    await returnWithoutReceipt(manager.accessToken, { ...body, reason: 'Wrong size' }).expect(201);
+
+    const summary = await authed('get', '/api/reports/sales-summary', manager.accessToken);
+
+    expect(summary.status).toBe(200);
+    expect(summary.body.data.summary).toMatchObject({ saleCount: 0, netSales: 0, refunds: 110_000 });
+    const listed = await authed('get', '/api/sales?status=return', manager.accessToken).expect(200);
+    expect(listed.body.data.sales).toHaveLength(1);
+  });
+
+  it('rejects a changed total with the new one and writes nothing', async () => {
+    const manager = await loginAs('manager');
+    const { surf, body } = await returnBody();
+
+    const response = await returnWithoutReceipt(manager.accessToken, {
+      ...body,
+      expectedTotal: 100_000,
+    }).expect(409);
+
+    expect(response.body.error).toMatchObject({ code: 'PRICE_CHANGED', details: { total: 110_000 } });
+    expect(await Sale.countDocuments()).toBe(0);
+    expect(await shopQuantity(surf)).toBe(20);
+  });
+
+  it('replays a retried request without restocking twice', async () => {
+    const manager = await loginAs('manager');
+    const { surf, body } = await returnBody();
+    const retried = { ...body, clientRequestId: crypto.randomUUID() };
+
+    const first = await returnWithoutReceipt(manager.accessToken, retried).expect(201);
+    const second = await returnWithoutReceipt(manager.accessToken, retried).expect(200);
+
+    expect(second.body.data.sale.id).toBe(first.body.data.sale.id);
+    expect(await shopQuantity(surf)).toBe(22);
+  });
+
+  it('rejects a cashier with 403 and a request without items with 400', async () => {
+    const cashier = await loginAs('cashier');
+    const manager = await loginAs('manager');
+    const { body } = await returnBody();
+
+    await returnWithoutReceipt(cashier.accessToken, body).expect(403);
+    const empty = await returnWithoutReceipt(manager.accessToken, { items: [], expectedTotal: 0 });
+
+    expect(empty.status).toBe(400);
+
+    expect(empty.body.error.code).toBe('VALIDATION_ERROR');
+    expect(await Sale.countDocuments()).toBe(0);
+  });
+
+  it('cannot void a return bill or return from it again', async () => {
+    const manager = await loginAs('manager');
+    const { body } = await returnBody();
+    const { sale } = (await returnWithoutReceipt(manager.accessToken, body).expect(201)).body.data;
+
+    const voided = await authed('post', `/api/sales/${sale.id}/void`, manager.accessToken)
+      .send({ reason: 'Mistake' })
+      .expect(409);
+    const returned = await authed('post', `/api/sales/${sale.id}/returns`, manager.accessToken)
+      .send({ items: [{ lineId: sale.items[0].id, quantity: 1, restock: true }], reason: 'Again' })
+      .expect(409);
+
+    expect(voided.body.error.code).toBe('SALE_NOT_VOIDABLE');
+    expect(returned.body.error.code).toBe('SALE_NOT_RETURNABLE');
   });
 });

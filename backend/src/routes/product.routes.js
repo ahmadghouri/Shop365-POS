@@ -9,6 +9,8 @@ const {
   createProductBody,
   updateProductBody,
 } = require('../validators/product.validators');
+// The reports' `?dateFrom&dateTo` range.
+const { kaatQuery: packsQuery } = require('../validators/report.validators');
 
 /** Products. Every signed-in role reads the till catalog; everything else is management only. */
 function createProductRouter() {
@@ -27,11 +29,22 @@ function createProductRouter() {
   );
   router.post('/barcodes', requirePermission('catalog'), controller.generateBarcode);
   router.get('/:productId', validate({ params: productIdParams }), controller.getProduct);
+  router.get(
+    '/:productId/packs',
+    validate({ params: productIdParams, query: packsQuery }),
+    controller.getPackSummary,
+  );
   router.patch(
     '/:productId',
     requirePermission('catalog'),
     validate({ params: productIdParams, body: updateProductBody }),
     controller.updateProduct,
+  );
+  router.delete(
+    '/:productId',
+    requirePermission('catalog'),
+    validate({ params: productIdParams }),
+    controller.deleteProduct,
   );
 
   return router;

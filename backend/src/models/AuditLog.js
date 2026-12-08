@@ -4,6 +4,7 @@ const { Schema, model } = require('mongoose');
 const AUDIT_ACTIONS = Object.freeze([
   'product.create',
   'product.update',
+  'product.delete',
   'category.create',
   'category.update',
   'stock.adjust',
@@ -16,6 +17,7 @@ const AUDIT_ACTIONS = Object.freeze([
   'supplier_payment.void',
   'sale.void',
   'sale.return',
+  'sale.offline_price',
   'customer.create',
   'customer.update',
   'customer_payment.create',

@@ -11,6 +11,7 @@ import { useAuth } from '@/features/auth/auth-context';
 import { can } from '@/features/auth/roles';
 import { LOCATION_LABELS } from '@/features/inventory/inventory-labels';
 import { formatRate } from '@/features/pos/pos-format';
+import { lineLabel } from '@/features/products/product-labels';
 import { costsWithTax } from '@/features/purchase-orders/purchase-taxes';
 import { ReceiveDialog } from '@/features/purchase-orders/ReceiveDialog';
 import { TaxSummary } from '@/features/purchase-orders/TaxSummary';
@@ -59,7 +60,7 @@ function PurchaseOrderDetail({ order }) {
       id: 'product',
       header: 'Product',
       className: 'min-w-40 font-medium whitespace-normal',
-      cell: (item) => item.productName,
+      cell: lineLabel,
     },
     { id: 'to', header: 'To', cell: (item) => LOCATION_LABELS[item.location] },
     {

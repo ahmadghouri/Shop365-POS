@@ -366,6 +366,44 @@ describe('stock.service', () => {
     });
   });
 
+  describe('below zero', () => {
+    it('goes below zero only with allowNegative and still uses up the batches', async () => {
+      const productId = await seedStock({ shop: 3 });
+      await seedBatch(productId, 'shop', JAN, 2);
+
+      await expect(apply([change(productId, 'shop', -5)])).rejects.toMatchObject({
+        code: 'INSUFFICIENT_STOCK',
+      });
+      const { balances, movements } = await apply([
+        change(productId, 'shop', -5, { allowNegative: true }),
+      ]);
+
+      expect(balances).toEqual([{ productId: String(productId), location: 'shop', quantity: -2 }]);
+      expect(movements[0].balanceAfter).toBe(-2);
+      expect(await batchesOf(productId, 'shop')).toEqual([['2030-01-31', 0]]);
+    });
+
+    it('fills the minus first, so a new batch holds only what is left', async () => {
+      const productId = await seedStock({ warehouse: -3 });
+
+      await apply([change(productId, 'warehouse', 50, { expiryDate: FEB })]);
+
+      expect(await quantityOf(productId, 'warehouse')).toBe(47);
+      expect(await batchesOf(productId, 'warehouse')).toEqual([['2030-02-28', 47]]);
+    });
+
+    it('adds no batch while the balance stays at or below zero', async () => {
+      const productId = await seedStock({ shop: 5, warehouse: -10 });
+      await seedBatch(productId, 'shop', MAR, 5);
+
+      await transfer([{ productId, productName: 'Daal Chana', quantity: 4 }], 'shop', 'warehouse');
+
+      expect(await quantityOf(productId, 'warehouse')).toBe(-6);
+      expect(await batchesOf(productId, 'warehouse')).toEqual([]);
+      expect(await batchesOf(productId, 'shop')).toEqual([['2030-03-31', 1]]);
+    });
+  });
+
   describe('findProductsWithExpiredStock', () => {
     it('finds only given products with expired, non-empty batches at the location', async () => {
       const [expired, usedUp, fresh, inWarehouse, notAsked] = await Promise.all(

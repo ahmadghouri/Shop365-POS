@@ -45,7 +45,7 @@ test('a manager stocks a new product, moves it to the shop, sells it and voids t
   await productDialog.getByRole('button', { name: 'Add product' }).click();
   await expect(page.getByText(`${names.product} was added.`)).toBeVisible();
 
-  // Direct stock-in: four scans of the 500 g barcode bring 2 kg into the warehouse.
+  // Direct stock-in: four scans of the 500 g barcode make one 500 g pack line of 2 kg.
   await page.getByRole('link', { name: 'Purchase orders' }).click();
   await page.getByRole('link', { name: 'Direct stock-in' }).click();
   // The product search takes focus on load, which would close a supplier list opened before it.
@@ -54,8 +54,8 @@ test('a manager stocks a new product, moves it to the shop, sells it and voids t
   for (let count = 0; count < 4; count += 1) {
     await scan(page, barcode);
   }
-  await expect(page.getByLabel(`Quantity of ${names.product}`)).toHaveValue('2');
-  await page.getByLabel(`Cost of ${names.product} per kg`).fill('400');
+  await expect(page.getByLabel(`Quantity of ${names.product} · 500 g`)).toHaveValue('2');
+  await page.getByLabel(`Cost of ${names.product} · 500 g per kg`).fill('400');
   await page.getByRole('button', { name: 'Continue to receive' }).click();
   const receiveDialog = page.getByRole('dialog', { name: /^Receive PO-/ });
   await expect(receiveDialog.getByText('To warehouse')).toBeVisible();
@@ -104,7 +104,7 @@ test('a manager stocks a new product, moves it to the shop, sells it and voids t
 
   await page.goto(`/products?search=${encodeURIComponent(names.product)}`);
   const row = page.getByRole('row').filter({ hasText: names.product });
-  // Stock shows in the largest unit, with the total after it.
-  await expect(row.getByRole('cell').nth(3)).toHaveText('2 × 500 g (1 kg)');
+  // Stock shows in the largest unit, with the total after it. Cell 0 is the label checkbox.
   await expect(row.getByRole('cell').nth(4)).toHaveText('2 × 500 g (1 kg)');
+  await expect(row.getByRole('cell').nth(5)).toHaveText('2 × 500 g (1 kg)');
 });

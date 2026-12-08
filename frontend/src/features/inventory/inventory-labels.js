@@ -24,3 +24,12 @@ export const ADJUSTMENT_REASON_LABELS = Object.freeze({
   count_correction: 'Count correction',
   other: 'Other',
 });
+
+/** "Adjustment: Wastage"; a reason that already names its type ("Opening stock") stands alone. */
+export function movementLabel({ type, reason }) {
+  const typeLabel = MOVEMENT_TYPE_LABELS[type];
+  const reasonLabel = ADJUSTMENT_REASON_LABELS[reason];
+  return reasonLabel?.startsWith(typeLabel)
+    ? reasonLabel
+    : [typeLabel, reasonLabel].filter(Boolean).join(': ');
+}

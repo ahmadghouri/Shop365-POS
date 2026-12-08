@@ -55,6 +55,35 @@ async function margins(req, res) {
   res.json({ data: report });
 }
 
+async function stockOverview(req, res) {
+  const report = await reportService.stockOverview(req.validated.query);
+  res.json({ data: report });
+}
+
+async function productReport(req, res) {
+  const report = await reportService.productReport({
+    ...req.validated.params,
+    ...req.validated.query,
+  });
+  res.json({ data: report });
+}
+
+async function productSales(req, res) {
+  const result = await reportService.productSales({
+    ...req.validated.params,
+    ...req.validated.query,
+  });
+  res.json({ data: result });
+}
+
+async function productPriceChanges(req, res) {
+  const result = await reportService.productPriceChanges({
+    ...req.validated.params,
+    ...req.validated.query,
+  });
+  res.json({ data: result });
+}
+
 module.exports = {
   salesSummary,
   salesByDay,
@@ -67,4 +96,8 @@ module.exports = {
   deadStock,
   reorder,
   margins,
+  stockOverview,
+  productReport,
+  productSales,
+  productPriceChanges,
 };

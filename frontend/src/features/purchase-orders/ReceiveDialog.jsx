@@ -20,15 +20,16 @@ import { can } from '@/features/auth/roles';
 import { LOCATION_LABELS } from '@/features/inventory/inventory-labels';
 import { formatRate } from '@/features/pos/pos-format';
 import { usePosCatalog } from '@/features/pos/use-pos';
-import { PRICE_UNIT_LABELS } from '@/features/products/product-labels';
+import { PRICE_UNIT_LABELS, lineLabel } from '@/features/products/product-labels';
 import { useSettings } from '@/features/settings/use-settings';
 import { formatMoney, formatQuantity } from '@/lib/format';
 import { linesTotal } from '@/features/products/form-rows';
 import { lineErrorMessage, lineFieldError } from '@/features/products/line-errors';
 import { applyTaxes, costsWithTax, taxesError, taxesFromRows, toTaxRow } from './purchase-taxes';
+import { LastPurchase } from './PurchaseHistory';
 import { TaxRows } from './TaxRows';
 import { TaxSummary } from './TaxSummary';
-import { useReceivePurchaseOrder } from './use-purchase-orders';
+import { lastPurchaseOf, useLastPurchases, useReceivePurchaseOrder } from './use-purchase-orders';
 
 /** Kaat: billed by the supplier but short on delivery, so it does not go into stock. */
 function KaatField({ line, error, onChange }) {
@@ -37,7 +38,7 @@ function KaatField({ line, error, onChange }) {
   return (
     <>
       <QuantityInput
-        aria-label={`Kaat of ${line.productName}`}
+        aria-label={`Kaat of ${lineLabel(line)}`}
         aria-invalid={error ? true : undefined}
         unitType={line.unitType}
         value={line.kaatQuantity}
@@ -69,6 +70,7 @@ export function ReceiveDialog({ order, onClose }) {
   // Starts with the order's taxes; the final bill may differ.
   const [taxRows, setTaxRows] = useState(() => order.taxes.map(toTaxRow));
   const [message, setMessage] = useState(null);
+  const lastPurchases = useLastPurchases(order.items.map((item) => item.productId));
   // Percent taxes apply to what arrived.
   const subtotal = linesTotal(lines);
   const { taxes, total } = applyTaxes(taxesFromRows(taxRows), subtotal);
@@ -93,7 +95,7 @@ export function ReceiveDialog({ order, onClose }) {
     const incomplete = lines.find((line) => line.quantity === null || line.unitCost === null);
     if (incomplete) {
       setMessage(
-        `Enter the quantity (0 if it did not arrive) and cost for ${incomplete.productName}.`,
+        `Enter the quantity (0 if it did not arrive) and cost for ${lineLabel(incomplete)}.`,
       );
       return;
     }
@@ -140,11 +142,11 @@ export function ReceiveDialog({ order, onClose }) {
       pending={receiveOrder.isPending}
       error={message}
       onSubmit={handleSubmit}
-      className="sm:max-w-4xl"
+      className="sm:max-w-5xl"
     >
       {/* Sized by the dialog, so the table scrolls inside instead of widening it. */}
       <div className="rounded-md border contain-inline-size">
-        <Table className="min-w-3xl">
+        <Table className="min-w-4xl">
           <TableHeader>
             <TableRow>
               {/* Wide enough for the "To warehouse" badge on a narrow screen. */}
@@ -152,6 +154,7 @@ export function ReceiveDialog({ order, onClose }) {
               <TableHead className="w-48">Received</TableHead>
               <TableHead className="w-44">Kaat (optional)</TableHead>
               <TableHead className="w-44">Cost</TableHead>
+              <TableHead className="w-32">Last cost</TableHead>
               <TableHead className="w-40">Expiry (optional)</TableHead>
             </TableRow>
           </TableHeader>
@@ -161,7 +164,7 @@ export function ReceiveDialog({ order, onClose }) {
               <TableRow key={line.id} className="[&>td]:align-top">
                 <TableCell className="pt-4 whitespace-normal">
                   <span className="grid gap-1">
-                    <span className="font-medium">{line.productName}</span>
+                    <span className="font-medium">{lineLabel(line)}</span>
                     <Badge variant="outline">
                       To {LOCATION_LABELS[destination(line)].toLowerCase()}
                     </Badge>
@@ -169,7 +172,7 @@ export function ReceiveDialog({ order, onClose }) {
                 </TableCell>
                 <TableCell>
                   <QuantityInput
-                    aria-label={`Received quantity of ${line.productName}`}
+                    aria-label={`Received quantity of ${lineLabel(line)}`}
                     unitType={line.unitType}
                     value={line.quantity}
                     onChange={(quantity) => updateLine(line.id, { quantity })}
@@ -184,7 +187,7 @@ export function ReceiveDialog({ order, onClose }) {
                 </TableCell>
                 <TableCell>
                   <MoneyInput
-                    aria-label={`Cost of ${line.productName} ${PRICE_UNIT_LABELS[line.unitType]}`}
+                    aria-label={`Cost of ${lineLabel(line)} ${PRICE_UNIT_LABELS[line.unitType]}`}
                     currencyLabel={currencyLabel}
                     value={line.unitCost}
                     onChange={(unitCost) => updateLine(line.id, { unitCost })}
@@ -198,9 +201,15 @@ export function ReceiveDialog({ order, onClose }) {
                     </span>
                   )}
                 </TableCell>
+                <TableCell className="pt-4">
+                  <LastPurchase
+                    product={{ id: line.productId, name: line.productName }}
+                    purchase={lastPurchaseOf(lastPurchases, line.productId)}
+                  />
+                </TableCell>
                 <TableCell>
                   <DatePicker
-                    aria-label={`Expiry date of ${line.productName}`}
+                    aria-label={`Expiry date of ${lineLabel(line)}`}
                     value={line.expiryDate}
                     onChange={(expiryDate) => updateLine(line.id, { expiryDate })}
                   />

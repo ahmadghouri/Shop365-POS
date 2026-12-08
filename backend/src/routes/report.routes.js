@@ -13,7 +13,11 @@ const {
   deadStockQuery,
   reorderQuery,
   marginsQuery,
+  stockOverviewQuery,
+  productReportQuery,
+  productHistoryQuery,
 } = require('../validators/report.validators');
+const { productIdParams } = require('../validators/product.validators');
 
 /** Dashboard reports. Without the `reports` permission a user only gets their own sales summary. */
 function createReportRouter() {
@@ -53,6 +57,30 @@ function createReportRouter() {
   );
   router.get('/reorder', fullReports, validate({ query: reorderQuery }), controller.reorder);
   router.get('/margins', fullReports, validate({ query: marginsQuery }), controller.margins);
+  router.get(
+    '/stock-overview',
+    fullReports,
+    validate({ query: stockOverviewQuery }),
+    controller.stockOverview,
+  );
+  router.get(
+    '/products/:productId',
+    fullReports,
+    validate({ params: productIdParams, query: productReportQuery }),
+    controller.productReport,
+  );
+  router.get(
+    '/products/:productId/sales',
+    fullReports,
+    validate({ params: productIdParams, query: productHistoryQuery }),
+    controller.productSales,
+  );
+  router.get(
+    '/products/:productId/price-changes',
+    fullReports,
+    validate({ params: productIdParams, query: productHistoryQuery }),
+    controller.productPriceChanges,
+  );
 
   return router;
 }

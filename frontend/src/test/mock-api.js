@@ -28,6 +28,11 @@ export function mockApi(routes) {
   return fetchMock;
 }
 
+/** A route without any response, as when the internet is down: fetch itself fails. */
+export const networkDown = () => {
+  throw new TypeError('Failed to fetch');
+};
+
 function parseBody(body) {
   return typeof body === 'string' ? JSON.parse(body) : undefined;
 }

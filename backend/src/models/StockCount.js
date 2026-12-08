@@ -14,7 +14,7 @@ const countItemSchema = new Schema(
     product: { type: Schema.Types.ObjectId, ref: 'Product', required: true },
     productName: { type: String, required: true },
     unitType: { type: String, enum: UNIT_TYPES, required: true },
-    systemQuantity: { type: Number, required: true, min: 0 },
+    systemQuantity: { type: Number, required: true },
     countedQuantity: { type: Number, min: 0, default: null },
     variance: { type: Number, default: null },
     unitCost: { type: Number, min: 0, default: null },

@@ -32,6 +32,7 @@ const sale = {
       count: null,
       quantity: 1000,
       unitPrice: 50000,
+      regularPrice: null,
       lineTotal: 50000,
       returnedQuantity: 0,
     },
@@ -46,6 +47,7 @@ const sale = {
       count: 1,
       quantity: 8,
       unitPrice: 40000,
+      regularPrice: null,
       lineTotal: 40000,
       returnedQuantity: 0,
     },
@@ -154,6 +156,27 @@ describe('SalesPage', () => {
     expect(await screen.findByRole('table', { name: 'Sold items' })).toBeInTheDocument();
   });
 
+  it('opens a sale synced from an offline till by its slip number, and shows that number', async () => {
+    const offlineNo = 'OFF-K7Q2-000001';
+    mockApi({
+      ...lookupRoutes,
+      [`GET /api/sales?page=1&search=${offlineNo}`]: ok({
+        sales: [{ ...saleRow, offlineNo }],
+        pagination: onePage(1),
+      }),
+      'GET /api/sales/sale-1': ok({
+        sale: { ...sale, offlineNo, syncedAt: '2026-12-01T07:00:00.000Z' },
+      }),
+    });
+    const { user } = renderApp('/sales');
+
+    const search = await screen.findByRole('searchbox', { name: 'Search sales' });
+    await user.type(search, 'off-k7q2-000001{Enter}');
+
+    expect(await screen.findByRole('table', { name: 'Sold items' })).toBeInTheDocument();
+    expect(screen.getByText('Offline slip').nextSibling).toHaveTextContent(offlineNo);
+  });
+
   it('says so when no sale has the scanned number', async () => {
     mockApi(lookupRoutes);
     const { user } = renderApp('/sales');
@@ -254,6 +277,44 @@ describe('SaleDetailPage', () => {
     expect(barcode).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Void sale' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Return items' })).not.toBeInTheDocument();
+    // Nothing was on offer or discounted, so there is no saving to show.
+    expect(screen.queryByText('Customer saved')).not.toBeInTheDocument();
+    expect(document.querySelector('.print-area')).not.toHaveTextContent(/Offer:|You saved/);
+  });
+
+  it('shows what the customer saved on offers and the discount, also on the receipt', async () => {
+    // Surf Excel's offer pack sold at Rs 470 instead of its regular Rs 500.
+    const surfOffer = {
+      ...sale.items[1],
+      id: 'line-3',
+      productId: 'product-surf',
+      name: 'Surf Excel',
+      unitId: 'unit-offer',
+      unitLabel: 'Offer',
+      barcode: '8961000000028',
+      quantity: 1,
+      unitPrice: 47000,
+      regularPrice: 50000,
+      lineTotal: 47000,
+    };
+    const offerSale = {
+      ...sale,
+      items: [...sale.items, surfOffer],
+      subtotal: 137000,
+      discount: 2000,
+      total: 135000,
+      cashReceived: 135000,
+      change: 0,
+    };
+    mockApi({ ...signedInAs(testUser), 'GET /api/sales/sale-1': ok({ sale: offerSale }) });
+    renderApp('/sales/sale-1');
+
+    expect((await screen.findByText('Customer saved')).nextSibling).toHaveTextContent('Rs 50');
+    const printed = document.querySelector('.print-area');
+    expect(within(printed).getAllByText(/^Offer:/).map((line) => line.textContent)).toEqual([
+      'Offer: Rs 30 off',
+    ]);
+    expect(within(printed).getByText('You saved Rs 50')).toBeInTheDocument();
   });
 
   it('returns a custom quantity in base units and a unit line as whole units', async () => {
@@ -351,5 +412,43 @@ describe('SaleDetailPage', () => {
     expect(screen.getByText('Spoiled')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Void sale' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Return items' })).toBeInTheDocument();
+  });
+
+  it('shows a return without a receipt as a cash refund, with nothing to print or void', async () => {
+    const returnBill = {
+      ...sale,
+      invoiceNo: 'RFD-000001',
+      items: sale.items.map((item) => ({ ...item, returnedQuantity: item.quantity })),
+      cashReceived: 0,
+      change: 0,
+      status: 'return',
+      returns: [
+        {
+          id: 'return-1',
+          items: [
+            { lineId: 'line-1', quantity: 1000, refund: 50000, restock: true },
+            { lineId: 'line-2', quantity: 8, refund: 40000, restock: true },
+          ],
+          refundTotal: 90000,
+          creditRefund: 0,
+          reason: 'Returned without a receipt',
+          createdBy: { id: manager.id, name: manager.name },
+          createdAt: '2026-12-01T06:00:00.000Z',
+        },
+      ],
+    };
+    mockApi({ ...signedInAs(manager), 'GET /api/sales/sale-1': ok({ sale: returnBill }) });
+    renderApp('/sales/sale-1');
+
+    expect(await screen.findByRole('table', { name: 'Returned items' })).toBeInTheDocument();
+    expect(screen.getByText('Return', { selector: '[data-slot=badge]' })).toBeInTheDocument();
+    expect(screen.getByText(/Refund Rs 900 in cash/)).toBeInTheDocument();
+    expect(screen.getByText('Refund').nextSibling).toHaveTextContent('Rs 900');
+    for (const label of ['Payment', 'Cash received', 'Change']) {
+      expect(screen.queryByText(label)).not.toBeInTheDocument();
+    }
+    for (const action of ['Print receipt', 'Void sale', 'Return items']) {
+      expect(screen.queryByRole('button', { name: action })).not.toBeInTheDocument();
+    }
   });
 });

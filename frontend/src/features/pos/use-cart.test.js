@@ -53,6 +53,17 @@ describe('useCart', () => {
     expect(result.current.requestId).not.toBe(firstRequestId);
   });
 
+  it('loads a held bill with its own request id and keeps line ids unique', () => {
+    const { result } = renderHook(() => useCart());
+    const held = { lines: [{ id: 4, productId: 'eggs', unitType: 'piece', quantity: 6 }], requestId: 'held' };
+
+    act(() => result.current.load(held));
+    act(() => result.current.addUnit(daal, daal.units[0]));
+
+    expect(result.current.requestId).toBe('held');
+    expect(result.current.lines.map((line) => line.id)).toEqual([4, 5]);
+  });
+
   it('refuses a new line when the cart is full, but still merges', () => {
     const { result } = renderHook(() => useCart());
     act(() => {

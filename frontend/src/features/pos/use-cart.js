@@ -51,6 +51,12 @@ function cartReducer(state, action) {
       return { ...state, lines: state.lines.filter((line) => line.id !== action.lineId) };
     case 'clear':
       return { lines: [], nextLineId: 1, requestId: action.requestId };
+    case 'load':
+      return {
+        lines: action.lines,
+        nextLineId: Math.max(0, ...action.lines.map((line) => line.id)) + 1,
+        requestId: action.requestId,
+      };
     default:
       throw new Error(`Unknown cart action: ${action.type}`);
   }
@@ -83,12 +89,15 @@ export function useCart() {
     setCount: (lineId, count) => dispatch({ type: 'setCount', lineId, count }),
     remove: (lineId) => dispatch({ type: 'remove', lineId }),
     clear: () => dispatch({ type: 'clear', requestId: createRequestId() }),
+    // A held bill comes back with its own request id, so a sale it already made cannot repeat.
+    load: ({ lines, requestId }) => dispatch({ type: 'load', lines, requestId }),
   };
 }
 
 /**
  * Prices cart lines from the cached catalog with the same maths as the backend.
  * A line whose product or unit left the catalog has `available: false` and no price.
+ * A unit priced below its regular (automatic) price is on offer and keeps that `regularPrice`.
  */
 export function priceCart(lines, productsById) {
   const priced = lines.map((line) => {
@@ -98,6 +107,7 @@ export function priceCart(lines, productsById) {
       return { ...line, product, unit, available: false, lineTotal: 0 };
     }
     if (unit) {
+      const regularPrice = lineTotal(unit.quantity, product.salePrice, product.unitType);
       return {
         ...line,
         product,
@@ -105,6 +115,7 @@ export function priceCart(lines, productsById) {
         available: true,
         quantity: unit.quantity * line.count,
         unitPrice: unit.price,
+        ...(unit.price < regularPrice && { regularPrice }),
         lineTotal: unit.price * line.count,
       };
     }

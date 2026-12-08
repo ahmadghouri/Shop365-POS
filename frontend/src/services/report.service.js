@@ -45,4 +45,34 @@ export const reportService = {
   /** Cost, price and margin per active product: `{ lowMarginPercent, products }`. */
   margins: ({ search, categoryId } = {}, { signal } = {}) =>
     apiRequest(`/reports/margins${toQueryString({ search, categoryId })}`, { signal }),
+
+  /** Stock value and sales per product: `{ summary, totals, products, pagination }`. */
+  stockOverview: (
+    { search, categoryId, location, dateFrom, dateTo, sort, page, limit } = {},
+    { signal } = {},
+  ) =>
+    apiRequest(
+      `/reports/stock-overview${toQueryString({ search, categoryId, location, dateFrom, dateTo, sort, page, limit })}`,
+      { signal },
+    ),
+
+  /** One product's stock, the range's sales and purchases, and 12 months: `{ product, period, months }`. */
+  productReport: (productId, { dateFrom, dateTo } = {}, { signal } = {}) =>
+    apiRequest(
+      `/reports/products/${encodeURIComponent(productId)}${toQueryString({ dateFrom, dateTo })}`,
+      { signal },
+    ),
+
+  /** One product's sold lines, newest first: `{ sales, pagination }`. */
+  productSales: (productId, { page } = {}, { signal } = {}) =>
+    apiRequest(`/reports/products/${encodeURIComponent(productId)}/sales${toQueryString({ page })}`, {
+      signal,
+    }),
+
+  /** One product's price and cost edits, newest first: `{ changes, pagination }`. */
+  productPriceChanges: (productId, { page } = {}, { signal } = {}) =>
+    apiRequest(
+      `/reports/products/${encodeURIComponent(productId)}/price-changes${toQueryString({ page })}`,
+      { signal },
+    ),
 };

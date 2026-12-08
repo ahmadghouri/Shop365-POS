@@ -1,12 +1,13 @@
 const { Types } = require('mongoose');
 const { zonedDayRange, zonedToday } = require('../lib/dates');
-const { badRequest } = require('../lib/errors');
+const { badRequest, notFound } = require('../lib/errors');
 const { lineTotal, mulDivRound } = require('../lib/pricing');
 const { escapeRegex } = require('../lib/search');
+const { AuditLog } = require('../models/AuditLog');
 const { Product } = require('../models/Product');
 const { PurchaseOrder } = require('../models/PurchaseOrder');
 const { Sale, PAYMENT_METHODS } = require('../models/Sale');
-const { Stock } = require('../models/Stock');
+const { Stock, LOCATIONS } = require('../models/Stock');
 const { StockBatch } = require('../models/StockBatch');
 const { Supplier } = require('../models/Supplier');
 const { checkPermission } = require('../models/User');
@@ -220,6 +221,10 @@ const SERIES_FIELDS = ['saleCount', 'netSales', 'refunds', 'revenue', 'grossProf
 
 const isoDay = (timestamp) => new Date(timestamp).toISOString().slice(0, 10);
 
+/** `{ field: sum }` of `fields` over `rows`. */
+const sumOf = (rows, fields) =>
+  Object.fromEntries(fields.map((field) => [field, rows.reduce((sum, row) => sum + row[field], 0)]));
+
 /** `YYYY-MM-DD` keys of every day from `dateFrom` to `dateTo`. */
 function dayKeys(dateFrom, dateTo) {
   const keys = [];
@@ -281,10 +286,7 @@ async function salesSeries({ dateFrom, dateTo, timezone, period }) {
       grossProfit: netSales - refunds - (cost - restockedCost),
     };
   });
-  const totals = Object.fromEntries(
-    SERIES_FIELDS.map((field) => [field, rows.reduce((sum, row) => sum + row[field], 0)]),
-  );
-  return { rows, totals };
+  return { rows, totals: sumOf(rows, SERIES_FIELDS) };
 }
 
 /** Bills and net sales per hour of the day (0-23, shop time) for completed sales in the range. */
@@ -324,13 +326,19 @@ async function salesByDay({ dateFrom, dateTo }) {
   return { dateFrom: from, dateTo: to, days: series.rows, hours, totals: series.totals };
 }
 
+/** `{ dateFrom, dateTo }` of the last 12 months in `timezone`, this one included up to today. */
+function lastTwelveMonths(timezone) {
+  const today = zonedToday(timezone);
+  const [thisYear, thisMonth] = today.split('-').map(Number);
+  return { dateFrom: isoDay(Date.UTC(thisYear, thisMonth - 12, 1)), dateTo: today };
+}
+
 /** Sales per month of `year`, or of the last 12 months (this one included) without it. */
 async function salesByMonth({ year }) {
   const { timezone } = await getSettings();
-  const today = zonedToday(timezone);
-  const [thisYear, thisMonth] = today.split('-').map(Number);
-  const dateFrom = year ? `${year}-01-01` : isoDay(Date.UTC(thisYear, thisMonth - 12, 1));
-  const dateTo = year ? `${year}-12-31` : today;
+  const { dateFrom, dateTo } = year
+    ? { dateFrom: `${year}-01-01`, dateTo: `${year}-12-31` }
+    : lastTwelveMonths(timezone);
 
   const series = await salesSeries({ dateFrom, dateTo, timezone, period: 'month' });
   return { dateFrom, dateTo, months: series.rows, totals: series.totals };
@@ -488,20 +496,27 @@ function lineShares({ items, subtotal, total }) {
 }
 
 /**
- * Profit per product and per (current) category. Revenue is each sold line's share of the bill
- * total, less refunds by return date; cost is the lines' `lineCost` less restocked returns.
+ * Sold lines of completed sales and returned lines (by return date) in the range, as the profit
+ * report counts them: a sold line brings its share of the bill total and its `lineCost`; a return
+ * takes back its refund, and its cost when restocked. `productId` keeps one product's lines.
+ * Entries: `{ line, at, returned, quantity, revenue, cost }`, where `line` is the sold line.
  */
-async function profit({ dateFrom, dateTo }) {
-  const { range } = await dateRangeFilter({ dateFrom, dateTo });
+async function profitLines(range, productId) {
+  const product = productId ? new Types.ObjectId(productId) : null;
+  const ofProduct = product ? { 'items.product': product } : {};
   const [sales, returns] = await Promise.all([
-    Sale.find({ status: 'completed', createdAt: range }, 'items subtotal total').lean(),
+    Sale.find(
+      { status: 'completed', createdAt: range, ...ofProduct },
+      'items subtotal total createdAt',
+    ).lean(),
     Sale.aggregate([
-      { $match: { 'returns.createdAt': range } },
+      { $match: { 'returns.createdAt': range, ...ofProduct } },
       { $unwind: '$returns' },
       { $match: { 'returns.createdAt': range } },
       { $unwind: '$returns.items' },
       {
         $project: {
+          at: '$returns.createdAt',
           item: '$returns.items',
           line: {
             $first: {
@@ -510,26 +525,36 @@ async function profit({ dateFrom, dateTo }) {
           },
         },
       },
+      ...(product ? [{ $match: { 'line.product': product } }] : []),
     ]),
   ]);
 
-  const products = new Map();
+  const lines = [];
   for (const sale of sales) {
     const shares = lineShares(sale);
     sale.items.forEach((line, index) => {
-      addTo(products, String(line.product), line, {
-        quantity: line.quantity,
-        revenue: shares[index],
-        cost: line.lineCost,
-      });
+      if (!product || product.equals(line.product)) {
+        const values = { quantity: line.quantity, revenue: shares[index], cost: line.lineCost };
+        lines.push({ line, at: sale.createdAt, returned: false, ...values });
+      }
     });
   }
-  for (const { item, line } of returns) {
-    addTo(products, String(line.product), line, {
-      quantity: -item.quantity,
-      revenue: -item.refund,
-      cost: item.restock ? -item.cost : 0,
-    });
+  for (const { at, item, line } of returns) {
+    const cost = item.restock ? -item.cost : 0;
+    lines.push({ line, at, returned: true, quantity: -item.quantity, revenue: -item.refund, cost });
+  }
+  return lines;
+}
+
+/**
+ * Profit per product and per (current) category. Revenue is each sold line's share of the bill
+ * total, less refunds by return date; cost is the lines' `lineCost` less restocked returns.
+ */
+async function profit({ dateFrom, dateTo }) {
+  const { range } = await dateRangeFilter({ dateFrom, dateTo });
+  const products = new Map();
+  for (const { line, ...values } of await profitLines(range)) {
+    addTo(products, String(line.product), line, values);
   }
 
   const current = new Map(
@@ -801,6 +826,292 @@ async function margins({ search, categoryId }) {
   return { lowMarginPercent: LOW_MARGIN_PERCENT, products: rows };
 }
 
+const PRODUCT_FIELDS = 'name category unitType units salePrice avgCost lastCost shopOnly isActive';
+const NO_STOCK = Object.freeze({
+  quantity: { warehouse: 0, shop: 0, total: 0 },
+  lowStockThreshold: { warehouse: 0, shop: 0 },
+});
+const NO_SALES = Object.freeze({ quantity: 0, revenue: 0, cost: 0 });
+const OVERVIEW_SORT = Object.freeze({
+  value: (a, b) => b.stockValue - a.stockValue,
+  revenue: (a, b) => b.sold.revenue - a.sold.revenue,
+  // Products come sorted by name.
+  name: () => 0,
+});
+// Product edits in the audit log that change what it sells or costs for.
+const PRICE_FIELDS = Object.freeze(['salePrice', 'avgCost', 'lastCost']);
+
+const pageInfo = (page, limit, total) => ({
+  page,
+  limit,
+  total,
+  totalPages: Math.max(1, Math.ceil(total / limit)),
+});
+
+/** One page of `rows` with its pagination. */
+const pageOf = (rows, page, limit) => ({
+  rows: rows.slice((page - 1) * limit, page * limit),
+  pagination: pageInfo(page, limit, rows.length),
+});
+
+/**
+ * Stock at `locations` valued at average cost and at the sale price (offer and unit prices are
+ * not used), with the expected profit and its margin %. Stock below zero counts as 0.
+ */
+function stockValues(product, quantity, locations = LOCATIONS) {
+  const valueAt = (price) =>
+    locations.reduce(
+      (sum, location) =>
+        sum + (quantity[location] > 0 ? lineTotal(quantity[location], price, product.unitType) : 0),
+      0,
+    );
+  const stockValue = valueAt(product.avgCost);
+  const retailValue = valueAt(product.salePrice);
+  const expectedProfit = retailValue - stockValue;
+  return { stockValue, retailValue, expectedProfit, margin: percentOf(expectedProfit, retailValue) };
+}
+
+/** A product with its stock at both locations, prices and the stock's values at `locations`. */
+function productStockRow(product, { quantity, lowStockThreshold }, locations) {
+  return {
+    productId: String(product._id),
+    name: product.name,
+    category: product.category
+      ? { id: String(product.category._id), name: product.category.name }
+      : null,
+    unitType: product.unitType,
+    units: publicUnits(product),
+    shopOnly: product.shopOnly,
+    isActive: product.isActive,
+    quantity,
+    lowStockThreshold,
+    avgCost: product.avgCost,
+    lastCost: product.lastCost,
+    salePrice: product.salePrice,
+    ...stockValues(product, quantity, locations),
+  };
+}
+
+/**
+ * Each product's stock valued at average cost and at its sale price, with its sales in the date
+ * range (profit report rules). Lists active products, and inactive ones still holding stock or
+ * sold in the range. `summary` covers all of them at both locations, like the stock value report;
+ * the rows and `totals` follow the search, category and location filters.
+ */
+async function stockOverview({ search, categoryId, location, dateFrom, dateTo, sort, page, limit }) {
+  const { range } = await dateRangeFilter({ dateFrom, dateTo });
+  const [products, stock, lines] = await Promise.all([
+    Product.find({}, PRODUCT_FIELDS).populate('category', 'name').sort({ name: 1, _id: 1 }).lean(),
+    stockByProduct(),
+    profitLines(range),
+  ]);
+  const sold = new Map();
+  for (const { line, ...values } of lines) {
+    addTo(sold, String(line.product), {}, values);
+  }
+
+  const pattern = search ? new RegExp(escapeRegex(search), 'i') : null;
+  const value = { warehouse: 0, shop: 0, retail: 0 };
+  const listed = [];
+  for (const product of products) {
+    const id = String(product._id);
+    const productStock = stock.get(id) ?? NO_STOCK;
+    const { quantity } = productStock;
+    if (!product.isActive && !sold.has(id) && quantity.warehouse === 0 && quantity.shop === 0) {
+      continue;
+    }
+    for (const at of LOCATIONS) {
+      const values = stockValues(product, quantity, [at]);
+      value[at] += values.stockValue;
+      value.retail += values.retailValue;
+    }
+    const inCategory = !categoryId || String(product.category?._id) === categoryId;
+    if (inCategory && (!pattern || pattern.test(product.name))) {
+      listed.push({
+        ...productStockRow(product, productStock, location ? [location] : LOCATIONS),
+        sold: withProfit(sold.get(id) ?? NO_SALES),
+      });
+    }
+  }
+
+  listed.sort(OVERVIEW_SORT[sort]);
+  const stockValue = value.warehouse + value.shop;
+  const totals = sumOf(listed, ['stockValue', 'retailValue', 'expectedProfit']);
+  const { rows, pagination } = pageOf(listed, page, limit);
+  return {
+    summary: {
+      warehouseValue: value.warehouse,
+      shopValue: value.shop,
+      stockValue,
+      retailValue: value.retail,
+      expectedProfit: value.retail - stockValue,
+      margin: percentOf(value.retail - stockValue, value.retail),
+    },
+    totals: {
+      ...totals,
+      margin: percentOf(totals.expectedProfit, totals.retailValue),
+      sold: withProfit(sumOf(listed.map((row) => row.sold), ['revenue', 'cost'])),
+    },
+    products: rows,
+    pagination,
+  };
+}
+
+/** Delivered lines of one product on orders received in the range: billed quantity and amount with tax. */
+async function purchasedLines(productId, range) {
+  const lines = await PurchaseOrder.aggregate([
+    { $match: { status: 'received', 'items.product': productId, receivedAt: range } },
+    { $unwind: '$items' },
+    { $match: { 'items.product': productId, 'items.receivedQuantity': { $gt: 0 } } },
+    { $project: { receivedAt: 1, item: '$items' } },
+  ]);
+  return lines.map(({ receivedAt, item }) => ({
+    receivedAt,
+    quantity: item.receivedQuantity,
+    amount:
+      lineTotal(item.receivedQuantity, item.receivedUnitCost, item.unitType) + (item.taxAmount ?? 0),
+  }));
+}
+
+/**
+ * One product: its stock and values now; sales (profit report rules), refunds and purchases in the
+ * date range; and sold, revenue, profit and bought per month of the last 12 months.
+ */
+async function productReport({ productId, dateFrom, dateTo }) {
+  const product = await Product.findById(productId, PRODUCT_FIELDS)
+    .populate('category', 'name')
+    .lean();
+  if (!product) {
+    throw notFound('PRODUCT_NOT_FOUND', 'Product not found');
+  }
+  const { range, timezone } = await dateRangeFilter({ dateFrom, dateTo });
+  const months = lastTwelveMonths(timezone);
+  const { start, end } = zonedDayRange({ ...months, timeZone: timezone });
+  const monthRange = { $gte: start, $lt: end };
+  const [stock, lines, purchases, monthLines, monthPurchases] = await Promise.all([
+    stockByProduct({ product: product._id }),
+    profitLines(range, productId),
+    purchasedLines(product._id, range),
+    profitLines(monthRange, productId),
+    purchasedLines(product._id, monthRange),
+  ]);
+
+  const monthOf = new Intl.DateTimeFormat('en-CA', {
+    timeZone: timezone,
+    year: 'numeric',
+    month: '2-digit',
+  });
+  const byMonth = new Map(
+    monthKeys(months.dateFrom, months.dateTo).map((month) => [
+      month,
+      { month, quantity: 0, revenue: 0, cost: 0, purchasedQuantity: 0 },
+    ]),
+  );
+  for (const line of monthLines) {
+    addTo(byMonth, monthOf.format(line.at), {}, line);
+  }
+  for (const purchase of monthPurchases) {
+    byMonth.get(monthOf.format(purchase.receivedAt)).purchasedQuantity += purchase.quantity;
+  }
+  const returned = lines.filter((line) => line.returned);
+
+  return {
+    product: productStockRow(product, stock.get(String(product._id)) ?? NO_STOCK, LOCATIONS),
+    period: {
+      ...withProfit(sumOf(lines, ['quantity', 'revenue', 'cost'])),
+      refunds: returned.reduce((sum, line) => sum - line.revenue, 0),
+      returnedQuantity: returned.reduce((sum, line) => sum - line.quantity, 0),
+      purchased: sumOf(purchases, ['quantity', 'amount']),
+    },
+    months: [...byMonth.values()].map(withProfit),
+  };
+}
+
+/** One product's sold lines on completed, voided and return bills, newest first. */
+async function productSales({ productId, page, limit }) {
+  const product = new Types.ObjectId(productId);
+  const [result] = await Sale.aggregate([
+    { $match: { 'items.product': product } },
+    { $project: { invoiceNo: 1, status: 1, createdAt: 1, items: 1 } },
+    { $unwind: '$items' },
+    { $match: { 'items.product': product } },
+    { $sort: { createdAt: -1, _id: -1, 'items._id': 1 } },
+    {
+      $facet: {
+        lines: [{ $skip: (page - 1) * limit }, { $limit: limit }],
+        total: [{ $count: 'count' }],
+      },
+    },
+  ]);
+  return {
+    sales: result.lines.map(({ _id, invoiceNo, status, createdAt, items: line }) => ({
+      saleId: String(_id),
+      invoiceNo,
+      status,
+      createdAt,
+      lineId: String(line._id),
+      unitType: line.unitType,
+      unitId: line.unitId ? String(line.unitId) : null,
+      unitLabel: line.unitLabel ?? null,
+      count: line.count ?? null,
+      quantity: line.quantity,
+      unitPrice: line.unitPrice,
+      lineTotal: line.lineTotal,
+      returnedQuantity: line.returnedQuantity,
+    })),
+    pagination: pageInfo(page, limit, result.total[0]?.count ?? 0),
+  };
+}
+
+/** Fixed unit prices changed by one product edit: units after it whose override differs, by label. */
+function unitPriceChanges(before, after) {
+  const was = new Map(before.map((unit) => [unit.label, unit.priceOverride ?? null]));
+  return after
+    .map((unit) => ({
+      field: 'unitPrice',
+      unit: unit.label,
+      from: was.get(unit.label) ?? null,
+      to: unit.priceOverride ?? null,
+    }))
+    .filter((change) => change.from !== change.to);
+}
+
+/**
+ * Sale price, fixed unit price and cost edits of one product from the audit log, newest first,
+ * one row per changed value. A null unit price follows the sale price.
+ */
+async function productPriceChanges({ productId, page, limit }) {
+  const entries = await AuditLog.find(
+    {
+      entityType: 'product',
+      entityId: productId,
+      action: 'product.update',
+      'changes.field': { $in: [...PRICE_FIELDS, 'units'] },
+    },
+    'actor actorName changes createdAt',
+  )
+    .sort({ createdAt: -1, _id: -1 })
+    .lean();
+
+  const changes = entries.flatMap((entry) =>
+    entry.changes
+      .flatMap(({ field, from, to }) => {
+        if (field === 'units') {
+          return unitPriceChanges(from ?? [], to ?? []);
+        }
+        return PRICE_FIELDS.includes(field) ? [{ field, unit: null, from, to }] : [];
+      })
+      .map((change, index) => ({
+        id: `${entry._id}-${index}`,
+        createdAt: entry.createdAt,
+        actor: { id: String(entry.actor), name: entry.actorName },
+        ...change,
+      })),
+  );
+  const { rows, pagination } = pageOf(changes, page, limit);
+  return { changes: rows, pagination };
+}
+
 module.exports = {
   salesSummary,
   salesByDay,
@@ -813,4 +1124,8 @@ module.exports = {
   deadStock,
   reorder,
   margins,
+  stockOverview,
+  productReport,
+  productSales,
+  productPriceChanges,
 };

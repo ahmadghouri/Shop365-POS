@@ -7,7 +7,11 @@ const { runInTransaction } = require('../lib/transaction');
 const { Category } = require('../models/Category');
 const { nextBarcode } = require('../models/Counter');
 const { Product, toPublicProduct, toCatalogProduct } = require('../models/Product');
+const { PurchaseOrder } = require('../models/PurchaseOrder');
+const { Sale } = require('../models/Sale');
 const { Stock, LOCATIONS } = require('../models/Stock');
+const { StockCount } = require('../models/StockCount');
+const { StockMovement } = require('../models/StockMovement');
 const { getSettings } = require('./settings.service');
 const stockService = require('./stock.service');
 
@@ -338,6 +342,54 @@ async function updateProduct(
   return getProduct(productId, { includeCost });
 }
 
+// What keeps a product from being deleted: stock on hand, its ledger (every stock change, sale,
+// receipt, transfer and return writes one), sales, orders (drafts too), counts or a recipe using it.
+const IN_USE_CHECKS = Object.freeze([
+  [Stock, (productId) => ({ product: productId, quantity: { $ne: 0 } })],
+  [StockMovement, (productId) => ({ product: productId })],
+  [Sale, (productId) => ({ 'items.product': productId })],
+  [PurchaseOrder, (productId) => ({ 'items.product': productId })],
+  [StockCount, (productId) => ({ 'items.product': productId })],
+  [Product, (productId) => ({ 'conversion.toProduct': productId })],
+]);
+
+async function isProductInUse(productId, session) {
+  for (const [model, filter] of IN_USE_CHECKS) {
+    if (await model.exists(filter(productId)).session(session)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Deletes a product nothing refers to, with its empty stock rows. A used one can only be deactivated. */
+async function deleteProduct(productId, { userId }) {
+  await runInTransaction(async (session) => {
+    const product = await Product.findById(productId, 'name').session(session).lean();
+    if (!product) {
+      throw notFound('PRODUCT_NOT_FOUND', 'Product not found');
+    }
+    if (await isProductInUse(product._id, session)) {
+      throw conflict(
+        'PRODUCT_IN_USE',
+        'This product has stock, sales, orders or stock history, so it cannot be deleted. Deactivate it instead.',
+      );
+    }
+    await Product.deleteOne({ _id: product._id }, { session });
+    await Stock.deleteMany({ product: product._id }, { session });
+    await recordAudit(
+      {
+        actorId: userId,
+        action: 'product.delete',
+        entityType: 'product',
+        entityId: product._id,
+        entityLabel: product.name,
+      },
+      { session },
+    );
+  });
+}
+
 /** A fresh in-store EAN-13. Skips numbers that were already typed in by hand. */
 async function generateBarcode() {
   let barcode = await nextBarcode();
@@ -353,5 +405,6 @@ module.exports = {
   getProduct,
   createProduct,
   updateProduct,
+  deleteProduct,
   generateBarcode,
 };

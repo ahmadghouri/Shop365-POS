@@ -9,7 +9,7 @@ import { QueryState } from '@/components/QueryState';
 import { StatusBadge } from '@/components/StatusBadge';
 import { useAuth } from '@/features/auth/auth-context';
 import { can } from '@/features/auth/roles';
-import { formatSoldAmount } from '@/features/pos/pos-format';
+import { billSaving, formatSoldAmount } from '@/features/pos/pos-format';
 import { PrintReceiptButton } from '@/features/pos/Receipt';
 import { ReturnSaleDialog } from '@/features/sales/ReturnSaleDialog';
 import { formatLineQuantity, returnableQuantity } from '@/features/sales/sale-lines';
@@ -29,6 +29,9 @@ function SaleDetail({ sale }) {
   const Dialog = dialog && DIALOGS[dialog];
   const canVoid = can(user, 'voidsAndReturns');
   const isCompleted = sale.status === 'completed';
+  // A return without a receipt: its lines came back and its total went out as a cash refund.
+  const isReturn = sale.status === 'return';
+  const saved = billSaving(sale);
   const itemsById = new Map(sale.items.map((item) => [item.id, item]));
   const isCash = sale.paymentMethod === 'cash';
   const refundBy = isCash ? 'in cash' : `by ${PAYMENT_METHOD_LABELS[sale.paymentMethod]}`;
@@ -94,7 +97,9 @@ function SaleDetail({ sale }) {
                 Return items
               </Button>
             )}
-            <PrintReceiptButton sale={sale} settings={settings} variant="default" />
+            {!isReturn && (
+              <PrintReceiptButton sale={sale} settings={settings} variant="default" />
+            )}
           </>
         }
       />
@@ -102,16 +107,18 @@ function SaleDetail({ sale }) {
       <DetailList
         items={[
           ['Date', formatDateTime(sale.createdAt, settings?.timezone)],
+          ['Offline slip', sale.offlineNo],
           ['Cashier', sale.cashier.name],
           ['Customer', sale.customer?.name],
           ['On khata', sale.creditAmount > 0 && money(sale.creditAmount)],
           ['Subtotal', money(sale.subtotal)],
           ['Discount', sale.discount > 0 && money(sale.discount)],
           ['Round off', sale.roundOff !== 0 && money(sale.roundOff)],
-          ['Total', money(sale.total)],
-          ['Payment', formatPaidBy(sale)],
-          ['Cash received', isCash && money(sale.cashReceived)],
-          ['Change', isCash && money(sale.change)],
+          [isReturn ? 'Refund' : 'Total', money(sale.total)],
+          ['Customer saved', !isReturn && saved > 0 && money(saved)],
+          ['Payment', !isReturn && formatPaidBy(sale)],
+          ['Cash received', isCash && !isReturn && money(sale.cashReceived)],
+          ['Change', isCash && !isReturn && money(sale.change)],
           [
             'Voided',
             sale.void &&
@@ -122,7 +129,11 @@ function SaleDetail({ sale }) {
         ]}
       />
 
-      <DataTable caption="Sold items" columns={columns} rows={sale.items} />
+      <DataTable
+        caption={isReturn ? 'Returned items' : 'Sold items'}
+        columns={columns}
+        rows={sale.items}
+      />
 
       {sale.returns.length > 0 && (
         <section className="grid gap-3" aria-labelledby="sale-returns">

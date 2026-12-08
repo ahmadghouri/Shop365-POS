@@ -65,6 +65,23 @@ when it is done. Ask your developer for help with the technical steps.
       when a receipt prints (a setting in the printer driver). Print a
       receipt and check that the drawer opens.
 
+## Offline till
+
+- [ ] The POS is served over HTTPS with a real certificate (for example
+      Let's Encrypt). Without HTTPS the browser does not install the offline
+      part, and the till cannot open when the internet is down.
+- [ ] Each till PC uses one browser for the POS, never a private (incognito)
+      window. Open Point of sale online every day, so the till has today's
+      prices and a saved sign-in (it lasts 24 hours).
+- [ ] Nobody clears the browser's history or site data on a till. That deletes
+      bills that are still waiting to sync.
+- [ ] Staff know not to sign out while offline (nobody can sign in again until
+      the internet is back), and that each person must sign in online to send
+      their own offline bills.
+- [ ] Test it: open Point of sale online, unplug the router, reload the page,
+      sell one item for cash, plug the router back in and check on the Sales
+      page that the temporary slip became an INV- invoice.
+
 ## Manager permissions
 
 - [ ] For each manager, open the Staff page and review their permissions. Turn
@@ -73,6 +90,8 @@ when it is done. Ask your developer for help with the technical steps.
 ## Daily routine
 
 - [ ] **Open Point of sale** and sell. There is no shift to open or close.
+- [ ] **Before closing,** each till shows no "to sync" button. If it does, the
+      cashier signs in online and presses Sync now.
 - [ ] **Check the backup:** the newest folder in the backup folder has today's
       date, and the copy reached the USB drive or cloud folder. See
       [docs/BACKUP.md](BACKUP.md).

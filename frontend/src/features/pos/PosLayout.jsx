@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Toaster } from '@/components/ui/sonner';
 import { useAuth } from '@/features/auth/auth-context';
 import { MANAGEMENT_ROLES } from '@/features/auth/roles';
+import { TillOfflineStatus } from '@/features/offline/TillOfflineStatus';
 import { useSettings } from '@/features/settings/use-settings';
 import { ShortcutsHelp } from '@/features/shortcuts/ShortcutsHelp';
 import { useShortcuts } from '@/features/shortcuts/shortcuts';
@@ -36,6 +37,7 @@ export function PosLayout() {
           <p className="truncate font-semibold">{settings?.shopName}</p>
         </div>
         <div className="flex items-center gap-2">
+          <TillOfflineStatus />
           <p className="hidden text-sm text-muted-foreground sm:block">Cashier: {user.name}</p>
           <Button asChild variant="ghost">
             <Link to="/sales">

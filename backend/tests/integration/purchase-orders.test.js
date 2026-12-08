@@ -136,6 +136,8 @@ describe('POST /api/purchase-orders', () => {
           id: expect.any(String),
           productId: String(daal._id),
           productName: 'Daal Mash',
+          unitId: null,
+          unitLabel: null,
           unitType: 'weight',
           quantity: 2500,
           unitCost: 40_000,
@@ -192,6 +194,7 @@ describe('POST /api/purchase-orders', () => {
       { supplierId: String(supplier._id), items: [{ ...ok, unitCost: -1 }] },
       { supplierId: String(supplier._id), items: [{ ...ok, unitCost: 10_000_001 }] },
       { supplierId: String(supplier._id), items: [ok, ok] },
+      { supplierId: String(supplier._id), items: [{ ...ok, unitId: 'bad' }] },
       { supplierId: String(supplier._id), items: [ok], expectedDate: '20-12-2026' },
       { supplierId: String(supplier._id), items: [ok], status: 'received' },
     ]) {
@@ -976,5 +979,162 @@ describe('purchase taxes', () => {
     const received = await action(accessToken, order, 'receive').expect(200);
     expect(received.body.data.purchaseOrder.taxes).toEqual([]);
     expect(await balanceOf(supplier)).toBe(50_000 + order.orderTotal);
+  });
+});
+
+describe('purchase order pack lines', () => {
+  // One stock and one average cost; "Regular" and "Offer" are the company's two barcodes.
+  const createSurf = () =>
+    createProduct({
+      name: 'Surf Excel',
+      unitType: 'piece',
+      salePrice: 50_000,
+      avgCost: 40_000,
+      stock: { warehouse: 10 },
+      units: [
+        { label: 'Regular', quantity: 1, barcode: '8961000000011' },
+        { label: 'Offer', quantity: 1, barcode: '8961000000028', priceOverride: 47_000 },
+      ],
+    });
+
+  const packLine = (product, label, quantity, unitCost) => ({
+    ...line(product, quantity, unitCost),
+    unitId: String(product.units.find((unit) => unit.label === label)._id),
+  });
+
+  const lineOf = (order, unitLabel) => order.items.find((item) => item.unitLabel === unitLabel);
+
+  it('keeps a line per pack, with its label, next to a plain line of the same product', async () => {
+    const { accessToken } = await loginAs('manager');
+    const supplier = await createSupplier();
+    const surf = await createSurf();
+
+    const created = await createDraft(accessToken, supplier, [
+      line(surf, 5, 40_000),
+      packLine(surf, 'Regular', 12, 40_000),
+      packLine(surf, 'Offer', 24, 38_000),
+    ]).expect(201);
+
+    const { purchaseOrder } = created.body.data;
+    expect(purchaseOrder.items).toEqual([
+      expect.objectContaining({
+        productName: 'Surf Excel',
+        unitId: null,
+        unitLabel: null,
+        quantity: 5,
+      }),
+      expect.objectContaining({
+        unitId: String(surf.units[0]._id),
+        unitLabel: 'Regular',
+        quantity: 12,
+        unitCost: 40_000,
+      }),
+      expect.objectContaining({
+        unitId: String(surf.units[1]._id),
+        unitLabel: 'Offer',
+        quantity: 24,
+        unitCost: 38_000,
+      }),
+    ]);
+    expect(purchaseOrder.orderTotal).toBe(200_000 + 480_000 + 912_000);
+
+    const updated = await authed('patch', `/api/purchase-orders/${purchaseOrder.id}`, accessToken)
+      .send({ items: [packLine(surf, 'Offer', 6, 38_000)] })
+      .expect(200);
+    expect(updated.body.data.purchaseOrder.items).toEqual([
+      expect.objectContaining({
+        unitId: String(surf.units[1]._id),
+        unitLabel: 'Offer',
+        quantity: 6,
+      }),
+    ]);
+    expect(updated.body.data.purchaseOrder.orderTotal).toBe(228_000);
+  });
+
+  it('rejects a pack of another product and a pack listed twice', async () => {
+    const { accessToken } = await loginAs('manager');
+    const supplier = await createSupplier();
+    const surf = await createSurf();
+    const daal = await createDaal();
+    const daalUnitId = String(daal.units[0]._id);
+
+    const wrong = await createDraft(accessToken, supplier, [
+      { ...line(surf, 1, 100), unitId: daalUnitId },
+      { ...line(daal, 500, 100), unitId: FAKE_ID },
+      packLine(daal, '1 kg', 1000, 100),
+    ]).expect(400);
+    expect(wrong.body.error).toMatchObject({
+      code: 'UNIT_NOT_FOUND',
+      details: [
+        { productId: String(surf._id), unitId: daalUnitId },
+        { productId: String(daal._id), unitId: FAKE_ID },
+      ],
+    });
+
+    const twice = await createDraft(accessToken, supplier, [
+      packLine(surf, 'Offer', 1, 100),
+      packLine(surf, 'Offer', 2, 100),
+    ]).expect(400);
+    expect(twice.body.error.details).toEqual([
+      { field: 'items', message: 'Each product or pack can appear only once' },
+    ]);
+
+    const draft = await createDraft(accessToken, supplier, [line(surf, 1, 100)]).expect(201);
+    const patched = await authed(
+      'patch',
+      `/api/purchase-orders/${draft.body.data.purchaseOrder.id}`,
+      accessToken,
+    )
+      .send({ items: [{ ...line(surf, 1, 100), unitId: daalUnitId }] })
+      .expect(400);
+    expect(patched.body.error.code).toBe('UNIT_NOT_FOUND');
+    expect(await PurchaseOrder.countDocuments()).toBe(1);
+  });
+
+  it('receives pack lines into one stock and averages their costs one after the other', async () => {
+    const { accessToken } = await loginAs('manager');
+    const supplier = await createSupplier();
+    const surf = await createSurf();
+    const created = await createDraft(accessToken, supplier, [
+      packLine(surf, 'Regular', 12, 42_000),
+      packLine(surf, 'Offer', 24, 36_000),
+    ]).expect(201);
+    const order = created.body.data.purchaseOrder;
+
+    const response = await action(accessToken, order, 'receive')
+      .send({
+        items: [
+          { lineId: lineOf(order, 'Offer').id, quantity: 24, unitCost: 36_000, kaatQuantity: 4 },
+        ],
+      })
+      .expect(200);
+
+    const received = response.body.data.purchaseOrder;
+    expect(lineOf(received, 'Regular')).toMatchObject({ receivedQuantity: 12, kaatQuantity: 0 });
+    expect(lineOf(received, 'Offer')).toMatchObject({ receivedQuantity: 24, kaatQuantity: 4 });
+    expect(await stockOf(surf)).toEqual({ warehouse: 10 + 12 + 20, shop: 0 });
+    // (10 x Rs 400 + 12 x Rs 420 + 24 x Rs 360 billed for 20 stocked) / 42 = Rs 420.95
+    expect(await costsOf(surf)).toEqual({ avgCost: 42_095, lastCost: 43_200 });
+    const movements = await StockMovement.find({ product: surf._id }).sort({ _id: 1 }).lean();
+    expect(movements.map(({ quantity, unitCost }) => ({ quantity, unitCost }))).toEqual([
+      { quantity: 12, unitCost: 42_000 },
+      { quantity: 20, unitCost: 43_200 },
+    ]);
+  });
+
+  it('still loads and receives lines saved before packs existed', async () => {
+    const { accessToken, daal, order } = await setupOrderedPo();
+    await PurchaseOrder.collection.updateOne(
+      { poNumber: order.poNumber },
+      { $unset: { 'items.$[].unitId': 1, 'items.$[].unitLabel': 1 } },
+    );
+
+    const fetched = await authed('get', `/api/purchase-orders/${order.id}`, accessToken).expect(200);
+    expect(fetched.body.data.purchaseOrder.items).toEqual(
+      order.items.map(() => expect.objectContaining({ unitId: null, unitLabel: null })),
+    );
+
+    await action(accessToken, order, 'receive').expect(200);
+    expect(await stockOf(daal)).toEqual({ warehouse: 15_000, shop: 1000 });
   });
 });

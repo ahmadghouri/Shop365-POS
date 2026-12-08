@@ -70,7 +70,9 @@ export function AuditLogPage() {
         ) : (
           <ul className="grid gap-0.5">
             {entry.changes.map((change) => (
-              <li key={change.field}>{formatChange(change, settings?.currencyLabel)}</li>
+              <li key={change.field}>
+                {formatChange(change, settings?.currencyLabel, entry.action)}
+              </li>
             ))}
           </ul>
         ),

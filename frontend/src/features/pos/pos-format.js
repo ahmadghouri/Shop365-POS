@@ -13,3 +13,13 @@ export function formatSoldAmount(item, currencyLabel) {
     ? `${item.count} × ${formatMoney(item.unitPrice, currencyLabel)}`
     : `${formatQuantity(item.quantity, item.unitType)} × ${formatRate(item.unitPrice, item.unitType, currencyLabel)}`;
 }
+
+/** What `count` units of a line saved against its regular price: 0 unless it sold on offer. */
+export function lineSaving(item, count = item.count) {
+  return item.regularPrice ? (item.regularPrice - item.unitPrice) * count : 0;
+}
+
+/** What the customer saved on a bill: its offer lines and the discount. */
+export function billSaving(sale) {
+  return sale.items.reduce((sum, item) => sum + lineSaving(item), sale.discount);
+}

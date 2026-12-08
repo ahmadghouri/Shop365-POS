@@ -7,6 +7,7 @@ import { formatMoney, formatQuantity } from '@/lib/format';
 export const ACTION_LABELS = Object.freeze({
   'product.create': 'Product created',
   'product.update': 'Product changed',
+  'product.delete': 'Product deleted',
   'category.create': 'Category created',
   'category.update': 'Category changed',
   'stock.adjust': 'Stock adjusted',
@@ -19,6 +20,7 @@ export const ACTION_LABELS = Object.freeze({
   'supplier_payment.void': 'Supplier payment voided',
   'sale.void': 'Sale voided',
   'sale.return': 'Sale return',
+  'sale.offline_price': 'Offline sale at an older price',
   'user.create': 'Staff created',
   'user.update': 'Staff changed',
   'user.role': 'Role changed',
@@ -112,11 +114,17 @@ export function formatValue(field, value, currencyLabel, unitType) {
   return VALUE_LABELS[field]?.[value] ?? String(value);
 }
 
+// Actions whose changes are prices keyed by item name: "Daal Mash 500 g: Rs 250 → Rs 240".
+const PRICE_ACTIONS = new Set(['sale.offline_price']);
+
 /** "Price: Rs 480 → Rs 500", or "Amount: Rs 1,000" for a value without a previous one. */
-export function formatChange({ field, from, to, unitType }, currencyLabel) {
-  const label = fieldLabel(field);
-  const next = formatValue(field, to, currencyLabel, unitType);
+export function formatChange({ field, from, to, unitType }, currencyLabel, action) {
+  const isPrice = PRICE_ACTIONS.has(action);
+  const label = isPrice ? field : fieldLabel(field);
+  const format = (value) =>
+    isPrice ? formatMoney(value, currencyLabel) : formatValue(field, value, currencyLabel, unitType);
+  const next = format(to);
   return from === null || from === undefined
     ? `${label}: ${next}`
-    : `${label}: ${formatValue(field, from, currencyLabel, unitType)} → ${next}`;
+    : `${label}: ${format(from)} → ${next}`;
 }

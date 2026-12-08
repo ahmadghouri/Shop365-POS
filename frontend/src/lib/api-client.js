@@ -21,10 +21,17 @@ export class ApiError extends Error {
   }
 }
 
+/** A request that got no response at all (offline, or the server cannot be reached). */
+export function isNetworkError(error) {
+  return error instanceof ApiError && error.code === 'NETWORK_ERROR';
+}
+
 let accessToken = null;
 let refreshPromise = null;
+let serverReachable = true;
 const sessionExpiredListeners = new Set();
 const permissionDeniedListeners = new Set();
+const reachabilityListeners = new Set();
 
 export function getAccessToken() {
   return accessToken;
@@ -42,6 +49,24 @@ export function onSessionExpired(listener) {
 
 function notifySessionExpired() {
   sessionExpiredListeners.forEach((listener) => listener());
+}
+
+/** False from a request that got no response until the next one that does. */
+export function isServerReachable() {
+  return serverReachable;
+}
+
+/** Called when `isServerReachable()` changes. Returns an unsubscribe function. */
+export function onReachabilityChange(listener) {
+  reachabilityListeners.add(listener);
+  return () => reachabilityListeners.delete(listener);
+}
+
+function setServerReachable(reachable) {
+  if (reachable !== serverReachable) {
+    serverReachable = reachable;
+    reachabilityListeners.forEach((listener) => listener());
+  }
 }
 
 /** Called when the owner has turned an action off for this user. Returns an unsubscribe. */
@@ -93,9 +118,11 @@ async function send(path, { method = 'GET', body, auth = true, signal } = {}) {
     if (error?.name === 'AbortError') {
       throw error;
     }
+    setServerReachable(false);
     throw new ApiError(0, 'NETWORK_ERROR', 'Unable to reach the server. Check your connection.');
   }
 
+  setServerReachable(true);
   return parseResponse(response);
 }
 

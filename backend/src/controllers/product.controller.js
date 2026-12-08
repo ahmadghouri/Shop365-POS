@@ -1,3 +1,4 @@
+const productPackService = require('../services/product-pack.service');
 const productService = require('../services/product.service');
 const { canSeeCost } = require('../models/User');
 const { assertPermission } = require('../middleware/authenticate');
@@ -48,6 +49,19 @@ async function updateProduct(req, res) {
   res.json({ data: { product } });
 }
 
+async function deleteProduct(req, res) {
+  await productService.deleteProduct(req.validated.params.productId, { userId: req.auth.userId });
+  res.status(204).end();
+}
+
+async function getPackSummary(req, res) {
+  const summary = await productPackService.getPackSummary(
+    req.validated.params.productId,
+    req.validated.query,
+  );
+  res.json({ data: summary });
+}
+
 async function generateBarcode(req, res) {
   const barcode = await productService.generateBarcode();
   res.status(201).json({ data: { barcode } });
@@ -59,5 +73,7 @@ module.exports = {
   getProduct,
   createProduct,
   updateProduct,
+  deleteProduct,
+  getPackSummary,
   generateBarcode,
 };

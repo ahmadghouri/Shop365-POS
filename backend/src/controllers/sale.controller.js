@@ -8,6 +8,14 @@ async function createSale(req, res) {
   res.status(replayed ? 200 : 201).json({ data: { sale, stock } });
 }
 
+async function createOfflineSale(req, res) {
+  const { sale, stock, replayed } = await saleService.createOfflineSale({
+    actor: req.auth,
+    ...req.validated.body,
+  });
+  res.status(replayed ? 200 : 201).json({ data: { sale, stock } });
+}
+
 async function listSales(req, res) {
   const result = await saleService.listSales({ actor: req.auth, ...req.validated.query });
   res.json({ data: result });
@@ -36,4 +44,20 @@ async function createReturn(req, res) {
   res.status(201).json({ data: result });
 }
 
-module.exports = { createSale, listSales, getSale, voidSale, createReturn };
+async function createReturnWithoutReceipt(req, res) {
+  const { sale, replayed } = await saleService.createReturnWithoutReceipt({
+    actor: req.auth,
+    ...req.validated.body,
+  });
+  res.status(replayed ? 200 : 201).json({ data: { sale } });
+}
+
+module.exports = {
+  createSale,
+  createOfflineSale,
+  listSales,
+  getSale,
+  voidSale,
+  createReturn,
+  createReturnWithoutReceipt,
+};

@@ -43,7 +43,7 @@ const stockMovementSchema = new Schema(
         message: 'Quantity must be a non-zero integer',
       },
     },
-    balanceAfter: { type: Number, required: true, min: 0 },
+    balanceAfter: { type: Number, required: true },
     unitCost: { type: Number, min: 0 },
     reason: { type: String, enum: ADJUSTMENT_REASONS },
     note: { type: String, trim: true, maxlength: 500, default: '' },

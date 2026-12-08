@@ -1,5 +1,6 @@
 const { z } = require('zod');
 const { UNIT_TYPES, MAX_UNITS, MAX_SCALE_CODE } = require('../models/Product');
+const { RECEIPT_NUMBER_PATTERN } = require('../models/Sale');
 const { LOCATIONS } = require('../models/Stock');
 const { objectId, paginationQuery } = require('./common.validators');
 
@@ -38,6 +39,10 @@ const unitFields = {
     .string({ error: 'Barcode must be text' })
     .trim()
     .regex(BARCODE_PATTERN, 'Barcode must be 4 to 32 letters, digits or dashes')
+    .refine(
+      (code) => !RECEIPT_NUMBER_PATTERN.test(code),
+      'Barcodes starting with INV- or OFF- are kept for receipt numbers',
+    )
     .nullable()
     .default(null),
   // null: the price follows the sale price.

@@ -41,6 +41,63 @@ describe('ProductsPage', () => {
     expect(screen.getByText('Box of 8')).toBeInTheDocument();
   });
 
+  async function openDelete(user) {
+    await user.click(await screen.findByRole('button', { name: 'Actions for Daal Mash' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete' }));
+    return screen.findByRole('dialog', { name: 'Delete Daal Mash?' });
+  }
+
+  it('deletes a product that was never used', async () => {
+    const fetchMock = mockApi({ ...routes, [`DELETE /api/products/${daal.id}`]: { status: 204 } });
+    const { user } = renderApp('/products');
+
+    const dialog = await openDelete(user);
+    await user.click(within(dialog).getByRole('button', { name: 'Delete product' }));
+
+    expect(await screen.findByText('Daal Mash was deleted.')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(
+        ([url, options]) => url === `/api/products/${daal.id}` && options.method === 'DELETE',
+      ),
+    ).toBe(true);
+  });
+
+  it('offers to deactivate a product that is in use instead of deleting it', async () => {
+    const fetchMock = mockApi({
+      ...routes,
+      [`DELETE /api/products/${daal.id}`]: apiError(409, 'PRODUCT_IN_USE', 'In use'),
+      [`PATCH /api/products/${daal.id}`]: ok({ product: { ...daal, isActive: false } }),
+    });
+    const { user } = renderApp('/products');
+
+    const dialog = await openDelete(user);
+    await user.click(within(dialog).getByRole('button', { name: 'Delete product' }));
+    expect(
+      await within(dialog).findByText(/Daal Mash has stock, sales, orders or stock history/),
+    ).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Deactivate instead' }));
+
+    expect(await screen.findByText('Daal Mash was deactivated.')).toBeInTheDocument();
+    expect(lastBody(fetchMock, 'PATCH', `/api/products/${daal.id}`)).toEqual({ isActive: false });
+  });
+
+  it('marks stock sold below zero as minus stock', async () => {
+    const minusBiscuits = {
+      ...biscuits,
+      stock: { ...biscuits.stock, warehouse: { quantity: -3, lowStockThreshold: 10 } },
+    };
+    mockApi({
+      ...routes,
+      'GET /api/products?page=1&status=active': ok({ products: [minusBiscuits], pagination: onePage(1) }),
+    });
+    renderApp('/products');
+
+    const row = (await screen.findByText('Biscuits')).closest('tr');
+    expect(within(row).getByText('-3 pcs')).toBeInTheDocument();
+    expect(within(row).getByText('Minus stock')).toBeInTheDocument();
+  });
+
   it('adds a product with an auto-priced unit and a generated barcode', async () => {
     const fetchMock = mockApi({
       ...routes,
@@ -226,6 +283,10 @@ describe('ProductsPage', () => {
     expect(screen.getByRole('menuitem', { name: 'Adjust stock' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Print labels' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Stock history' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Product report' })).toHaveAttribute(
+      'href',
+      `/inventory/stock/${daal.id}`,
+    );
     expect(screen.getByRole('button', { name: 'Add product' })).toBeInTheDocument();
   });
 
@@ -239,6 +300,17 @@ describe('ProductsPage', () => {
     expect(await screen.findByRole('menuitem', { name: 'Adjust stock' })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Edit' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add product' })).not.toBeInTheDocument();
+  });
+
+  it('hides the product report from a manager without the reports permission', async () => {
+    const noReports = { ...manager, permissions: { ...manager.permissions, reports: false } };
+    mockApi({ ...routes, ...signedInAs(noReports) });
+    const { user } = renderApp('/products');
+
+    await user.click(await screen.findByRole('button', { name: 'Actions for Daal Mash' }));
+
+    expect(await screen.findByRole('menuitem', { name: 'Stock history' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Product report' })).not.toBeInTheDocument();
   });
 
   it('is not available to cashiers', async () => {

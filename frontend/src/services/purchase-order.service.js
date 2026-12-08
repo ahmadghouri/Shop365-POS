@@ -13,9 +13,21 @@ export const purchaseOrderService = {
 
   get: (purchaseOrderId, { signal } = {}) => apiRequest(orderPath(purchaseOrderId), { signal }),
 
+  /** Past purchases of one product as billed, newest first. */
+  purchaseHistory: ({ productId, page, limit }, { signal } = {}) =>
+    apiRequest(`/purchase-orders/purchase-history${toQueryString({ productId, page, limit })}`, {
+      signal,
+    }),
+
+  /** `{ lastPurchases: { [productId]: purchase } }`; never-bought products are left out. */
+  lastPurchases: (productIds, { signal } = {}) =>
+    apiRequest(`/purchase-orders/last-purchases${toQueryString({ productIds: productIds.join(',') })}`, {
+      signal,
+    }),
+
   /**
-   * `items` is `[{ productId, quantity, unitCost }]`, `taxes` is `[{ name, type, value }]`;
-   * the order starts as a draft.
+   * `items` is `[{ productId, unitId?, quantity, unitCost }]` (`unitId` for a pack line),
+   * `taxes` is `[{ name, type, value }]`; the order starts as a draft.
    */
   create: ({ supplierId, items, taxes, expectedDate, notes }) =>
     apiRequest('/purchase-orders', {

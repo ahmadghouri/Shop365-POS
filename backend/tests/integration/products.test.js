@@ -1,12 +1,15 @@
 const request = require('supertest');
 const { createApp } = require('../../src/app');
+const { Types } = require('mongoose');
+const { AuditLog } = require('../../src/models/AuditLog');
 const { Product } = require('../../src/models/Product');
 const { Stock } = require('../../src/models/Stock');
+const { StockMovement } = require('../../src/models/StockMovement');
 const settingsService = require('../../src/services/settings.service');
 const stockService = require('../../src/services/stock.service');
 const { useTestDatabase } = require('../helpers/db');
 const { createUserAndLogin } = require('../helpers/auth');
-const { createCategory, createProduct } = require('../helpers/fixtures');
+const { createCategory, createProduct, createSupplier } = require('../helpers/fixtures');
 
 useTestDatabase();
 
@@ -46,6 +49,7 @@ describe('product access control', () => {
     ['post', '/api/products'],
     ['get', `/api/products/${UNKNOWN_ID}`],
     ['patch', `/api/products/${UNKNOWN_ID}`],
+    ['delete', `/api/products/${UNKNOWN_ID}`],
     ['get', '/api/products/catalog'],
     ['post', '/api/products/barcodes'],
   ])('%s %s returns 401 without a token', async (method, path) => {
@@ -61,6 +65,7 @@ describe('product access control', () => {
     await authed('get', `/api/products/${product.id}`, cashier.accessToken).expect(403);
     await create(cashier.accessToken, daalBody(category.id)).expect(403);
     await update(cashier.accessToken, product.id, { salePrice: 1 }).expect(403);
+    await authed('delete', `/api/products/${product.id}`, cashier.accessToken).expect(403);
 
     expect(await Product.countDocuments()).toBe(1);
     expect((await Product.findById(product.id)).salePrice).toBe(50_000);
@@ -234,6 +239,16 @@ describe('POST /api/products', () => {
       'units.0.barcode',
     ],
     [
+      'a barcode that looks like a receipt number',
+      { units: [{ label: 'Bag', quantity: 1, barcode: 'inv-000123' }] },
+      'units.0.barcode',
+    ],
+    [
+      'a barcode that looks like an offline slip number',
+      { units: [{ label: 'Bag', quantity: 1, barcode: 'off-k7q2-000001' }] },
+      'units.0.barcode',
+    ],
+    [
       'a barcode shorter than 4 characters',
       { units: [{ label: 'Bag', quantity: 1, barcode: '123' }] },
       'units.0.barcode',
@@ -362,6 +377,81 @@ describe('POST /api/products', () => {
 
     expect(await Product.countDocuments()).toBe(0);
     expect(await Stock.countDocuments()).toBe(0);
+  });
+});
+
+describe('DELETE /api/products/:productId', () => {
+  const remove = (token, id) => authed('delete', `/api/products/${id}`, token);
+
+  it('deletes a product nothing refers to, with its stock rows, and logs it', async () => {
+    const { accessToken, user } = await loginAs('manager');
+    const product = await createProduct({ name: 'Wrong Daal' });
+
+    await remove(accessToken, product.id).expect(204);
+
+    expect(await Product.exists({ _id: product._id })).toBeNull();
+    expect(await Stock.countDocuments({ product: product._id })).toBe(0);
+    expect(await AuditLog.findOne({ action: 'product.delete' }).lean()).toMatchObject({
+      actor: new Types.ObjectId(user.id),
+      entityId: product._id,
+      entityLabel: 'Wrong Daal',
+    });
+    await remove(accessToken, product.id).expect(404);
+  });
+
+  it.each([
+    ['stock on hand', () => createProduct({ stock: { shop: 500 } })],
+    [
+      'stock history',
+      async () => {
+        const product = await createProduct();
+        await StockMovement.create({
+          product: product._id,
+          productName: product.name,
+          location: 'shop',
+          type: 'opening',
+          quantity: 500,
+          balanceAfter: 500,
+          createdBy: new Types.ObjectId(),
+        });
+        return product;
+      },
+    ],
+    [
+      'a draft purchase order',
+      async (accessToken) => {
+        const product = await createProduct();
+        const supplier = await createSupplier();
+        await authed('post', '/api/purchase-orders', accessToken)
+          .send({
+            supplierId: String(supplier._id),
+            items: [{ productId: product.id, quantity: 1000, unitCost: 40_000 }],
+          })
+          .expect(201);
+        return product;
+      },
+    ],
+    [
+      'a conversion recipe into it',
+      async () => {
+        const atta = await createProduct({ name: 'Atta' });
+        await createProduct({
+          name: 'Atta 50 kg bag',
+          unitType: 'piece',
+          conversion: { toProduct: atta._id, quantity: 50_000 },
+        });
+        return atta;
+      },
+    ],
+  ])('refuses a product with %s', async (label, setup) => {
+    const { accessToken } = await loginAs('manager');
+    const product = await setup(accessToken);
+
+    const response = await remove(accessToken, product.id).expect(409);
+
+    expect(response.body.error.code).toBe('PRODUCT_IN_USE');
+    expect(await Product.exists({ _id: product._id })).not.toBeNull();
+    expect(await Stock.countDocuments({ product: product._id })).toBe(2);
   });
 });
 

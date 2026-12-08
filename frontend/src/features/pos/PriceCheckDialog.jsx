@@ -14,13 +14,7 @@ import { lineTotal } from '@/lib/pricing';
 import { cn } from '@/lib/utils';
 import { formatRate } from './pos-format';
 import { ProductSearch } from './ProductSearch';
-
-// Radix closes on Esc before the search sees it; a non-empty search clears itself instead.
-function keepOpenWhileSearching(event) {
-  if (event.target.matches('[cmdk-input]') && event.target.value) {
-    event.preventDefault();
-  }
-}
+import { keepOpenWhileSearching } from './search-escape';
 
 /** Prices any typed amount from the rate, such as 1.7 kg at Rs 480/kg. */
 function CustomPrice({ product, currencyLabel, initialQuantity = null }) {

@@ -6,6 +6,8 @@ const { MANAGEMENT_ROLES } = require('../models/User');
 const {
   listPurchaseOrdersQuery,
   purchaseOrderIdParams,
+  purchaseHistoryQuery,
+  lastPurchasesQuery,
   createPurchaseOrderBody,
   updatePurchaseOrderBody,
   receivePurchaseOrderBody,
@@ -18,6 +20,17 @@ function createPurchaseOrderRouter() {
   router.use(authenticate, requireRole(...MANAGEMENT_ROLES));
 
   router.get('/', validate({ query: listPurchaseOrdersQuery }), controller.listPurchaseOrders);
+  // Bill prices of past purchases, shown while ordering and receiving. Before /:purchaseOrderId.
+  router.get(
+    '/purchase-history',
+    validate({ query: purchaseHistoryQuery }),
+    controller.listPurchaseHistory,
+  );
+  router.get(
+    '/last-purchases',
+    validate({ query: lastPurchasesQuery }),
+    controller.findLastPurchases,
+  );
   router.post(
     '/',
     requirePermission('purchaseOrders'),

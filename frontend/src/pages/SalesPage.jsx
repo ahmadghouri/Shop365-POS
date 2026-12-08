@@ -8,6 +8,7 @@ import { StatusBadge } from '@/components/StatusBadge';
 import { useAuth } from '@/features/auth/auth-context';
 import { DateRangeFilter } from '@/features/reports/DateRangeFilter';
 import { useDateRangeParams } from '@/features/reports/use-date-range-params';
+import { toInvoiceNo } from '@/features/sales/invoice-number';
 import { PAYMENT_METHOD_LABELS } from '@/features/sales/payment-methods';
 import { useFindSaleByInvoice, useSales } from '@/features/sales/use-sales';
 import { useSettings } from '@/features/settings/use-settings';
@@ -17,18 +18,13 @@ const STATUS_OPTIONS = [
   { value: '', label: 'All statuses' },
   { value: 'completed', label: 'Completed' },
   { value: 'voided', label: 'Voided' },
+  { value: 'return', label: 'Returns (no receipt)' },
 ];
 
 const PAYMENT_OPTIONS = [
   { value: '', label: 'All payments' },
   ...Object.entries(PAYMENT_METHOD_LABELS).map(([value, label]) => ({ value, label })),
 ];
-
-/** A scanned or typed receipt number ("INV-000012", "inv-12" or "12") as an invoice number. */
-function toInvoiceNo(text) {
-  const match = /^(?:INV-?)?(\d{1,9})$/i.exec(text.trim());
-  return match ? `INV-${match[1].padStart(6, '0')}` : null;
-}
 
 /** Sales by day (today by default). Cashiers see only their own sales. */
 export function SalesPage() {
@@ -76,9 +72,15 @@ export function SalesPage() {
       id: 'invoice',
       header: 'Invoice',
       cell: (sale) => (
-        <Link to={`/sales/${sale.id}`} className="font-medium underline-offset-4 hover:underline">
-          {sale.invoiceNo}
-        </Link>
+        <>
+          <Link to={`/sales/${sale.id}`} className="font-medium underline-offset-4 hover:underline">
+            {sale.invoiceNo}
+          </Link>
+          {/* A sale made offline keeps the number of its temporary slip. */}
+          {sale.offlineNo && (
+            <span className="block text-xs text-muted-foreground">{sale.offlineNo}</span>
+          )}
+        </>
       ),
     },
     {
@@ -134,7 +136,7 @@ export function SalesPage() {
         <Input
           type="search"
           className="min-w-48 flex-1"
-          placeholder="Scan a receipt or type its invoice number"
+          placeholder="Scan a receipt or type its invoice or slip number"
           aria-label="Search sales"
           maxLength={40}
           value={searchInput}

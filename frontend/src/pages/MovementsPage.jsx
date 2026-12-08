@@ -4,9 +4,9 @@ import { DataTable } from '@/components/data-table/DataTable';
 import { FilterSelect } from '@/components/data-table/FilterSelect';
 import { PageHeader } from '@/components/PageHeader';
 import {
-  ADJUSTMENT_REASON_LABELS,
   LOCATION_LABELS,
   MOVEMENT_TYPE_LABELS,
+  movementLabel,
 } from '@/features/inventory/inventory-labels';
 import { useMovements } from '@/features/inventory/use-inventory';
 import { DateRangeFilter } from '@/features/reports/DateRangeFilter';
@@ -51,12 +51,7 @@ export function MovementsPage() {
       id: 'type',
       header: 'Type',
       className: 'min-w-32 whitespace-normal',
-      cell: (movement) => {
-        const type = MOVEMENT_TYPE_LABELS[movement.type];
-        const reason = ADJUSTMENT_REASON_LABELS[movement.reason];
-        // "Opening stock" already names its type.
-        return reason?.startsWith(type) ? reason : [type, reason].filter(Boolean).join(': ');
-      },
+      cell: movementLabel,
     },
     {
       id: 'change',

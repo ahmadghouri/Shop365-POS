@@ -100,11 +100,17 @@ async function findOrderableSupplier(supplierId) {
   return supplier;
 }
 
-/** Order lines with product snapshots; missing or inactive products are PRODUCT_UNAVAILABLE. */
+/** The product's unit with id `unitId`, if it still has it. */
+const findUnit = (product, unitId) => product.units.find((unit) => String(unit._id) === unitId);
+
+/**
+ * Order lines with product (and pack) snapshots. Missing or inactive products are
+ * PRODUCT_UNAVAILABLE; a pack the product does not have is UNIT_NOT_FOUND.
+ */
 async function buildOrderLines(items) {
   const products = await Product.find(
     { _id: { $in: items.map((item) => item.productId) } },
-    'name unitType shopOnly isActive',
+    'name unitType shopOnly isActive units',
   ).lean();
   const byId = new Map(products.map((product) => [String(product._id), product]));
 
@@ -116,12 +122,25 @@ async function buildOrderLines(items) {
       unavailable.map(({ productId }) => ({ productId })),
     );
   }
+  const unknownUnits = items.filter(
+    (item) => item.unitId && !findUnit(byId.get(item.productId), item.unitId),
+  );
+  if (unknownUnits.length > 0) {
+    throw badRequest(
+      'UNIT_NOT_FOUND',
+      'Some packs no longer exist for their product',
+      unknownUnits.map(({ productId, unitId }) => ({ productId, unitId })),
+    );
+  }
 
-  return items.map(({ productId, quantity, unitCost }) => {
+  return items.map(({ productId, unitId, quantity, unitCost }) => {
     const product = byId.get(productId);
+    const unit = unitId ? findUnit(product, unitId) : null;
     return {
       product: product._id,
       productName: product.name,
+      unitId: unit?._id ?? null,
+      unitLabel: unit?.label ?? null,
       unitType: product.unitType,
       quantity,
       unitCost,
@@ -294,33 +313,38 @@ async function loadReceivableProducts(lines, session) {
   return byId;
 }
 
-/** Sets avgCost over the total on hand (both locations, before this receipt) and lastCost. */
+/**
+ * Sets avgCost over the total on hand (both locations, before this receipt) and lastCost.
+ * Several lines of one product (its packs) are averaged in one after the other.
+ */
 async function updateProductCosts(lines, products, session) {
   const stock = await Stock.find({ product: { $in: lines.map((line) => line.product) } })
     .session(session)
     .lean();
-  const onHand = new Map();
+  const costs = new Map(
+    [...products].map(([key, product]) => [key, { onHand: 0, avgCost: product.avgCost }]),
+  );
   for (const row of stock) {
-    const key = String(row.product);
-    onHand.set(key, (onHand.get(key) ?? 0) + row.quantity);
+    costs.get(String(row.product)).onHand += row.quantity;
+  }
+
+  for (const line of lines) {
+    const current = costs.get(String(line.product));
+    const unitCost = stockedUnitCost(line);
+    current.avgCost = weightedAverageCost({
+      onHand: current.onHand,
+      avgCost: current.avgCost,
+      quantity: netQuantity(line),
+      unitCost,
+    });
+    current.onHand += netQuantity(line);
+    current.lastCost = unitCost;
   }
 
   await Product.bulkWrite(
-    lines.map((line) => {
-      const key = String(line.product);
-      const unitCost = stockedUnitCost(line);
-      const avgCost = weightedAverageCost({
-        onHand: onHand.get(key) ?? 0,
-        avgCost: products.get(key).avgCost,
-        quantity: netQuantity(line),
-        unitCost,
-      });
-      return {
-        updateOne: {
-          filter: { _id: line.product },
-          update: { $set: { avgCost, lastCost: unitCost } },
-        },
-      };
+    [...new Set(lines.map((line) => String(line.product)))].map((key) => {
+      const { avgCost, lastCost } = costs.get(key);
+      return { updateOne: { filter: { _id: key }, update: { $set: { avgCost, lastCost } } } };
     }),
     { session },
   );

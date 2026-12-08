@@ -1,9 +1,9 @@
 const { Types } = require('mongoose');
 const { recordAudit } = require('../lib/audit');
-const { badRequest, conflict, notFound } = require('../lib/errors');
+const { badRequest, conflict, notFound, isDuplicateKeyError } = require('../lib/errors');
 const { withIdempotency } = require('../lib/idempotency');
 const { paginate } = require('../lib/pagination');
-const { lineTotal, unitPrice, roundToCash, mulDivRound } = require('../lib/pricing');
+const { lineTotal, unitPrice, roundToCash, mulDivRound, splitByWeight } = require('../lib/pricing');
 const { escapeRegex } = require('../lib/search');
 const { runInTransaction } = require('../lib/transaction');
 const { zonedDayRange } = require('../lib/dates');
@@ -16,11 +16,16 @@ const { getSettings } = require('./settings.service');
 const { chargeCredit, reverseCredit } = require('./customer.service');
 
 const MAX_LINE_QUANTITY = 1_000_000;
-const PRODUCT_FIELDS = 'name unitType salePrice units avgCost isActive';
+const NO_RECEIPT_REASON = 'Returned without a receipt';
+const PRODUCT_FIELDS = 'name unitType shopOnly salePrice units avgCost isActive';
 
 const isManagement = (actor) => MANAGEMENT_ROLES.includes(actor.role);
 
 const saleNotFound = () => notFound('SALE_NOT_FOUND', 'Sale not found');
+
+// Offline the till's prices stand, so another total is the till's arithmetic, not a price change.
+const totalMismatch = (total) =>
+  badRequest('TOTAL_MISMATCH', 'The total does not match the items', { total });
 
 // Audit row: a void or return is refunded by the sale's own payment method.
 const refundMethodChange = (sale) => ({
@@ -34,13 +39,17 @@ async function findActorName(userId) {
   return user.name;
 }
 
-/** Active products for the requested ids, or PRODUCT_UNAVAILABLE listing the others. */
-async function loadSellableProducts(productIds) {
+/**
+ * Active products for the requested ids (inactive ones too when `includeInactive`, for a bill made
+ * offline before the product was deactivated), or PRODUCT_UNAVAILABLE listing the others.
+ */
+async function loadSellableProducts(productIds, { includeInactive = false } = {}) {
   const uniqueIds = [...new Set(productIds)];
   const products = await Product.find({ _id: { $in: uniqueIds } }, PRODUCT_FIELDS).lean();
   const byId = new Map(products.map((product) => [String(product._id), product]));
 
-  const unavailable = uniqueIds.filter((id) => !byId.get(id)?.isActive);
+  const isAvailable = (product) => product && (includeInactive || product.isActive);
+  const unavailable = uniqueIds.filter((id) => !isAvailable(byId.get(id)));
   if (unavailable.length > 0) {
     throw badRequest(
       'PRODUCT_UNAVAILABLE',
@@ -51,7 +60,13 @@ async function loadSellableProducts(productIds) {
   return byId;
 }
 
-/** Prices one request line from the database values only. */
+/** Today's price of a line: the unit's price, or the product rate (per kg, L or piece). */
+const currentPrice = (product, unit) => (unit ? unitPrice(unit, product) : product.salePrice);
+
+/**
+ * Prices one request line at today's price, or at the `unitPrice` an offline till charged.
+ * A unit charged below today's regular (automatic) price is on offer and keeps that price.
+ */
 function priceLine(item, product, index) {
   const base = { product: product._id, name: product.name, unitType: product.unitType };
   let line;
@@ -63,7 +78,10 @@ function priceLine(item, product, index) {
         { productId: item.productId, unitId: item.unitId },
       ]);
     }
-    const price = unitPrice(unit, product);
+    const price = item.unitPrice ?? currentPrice(product, unit);
+    const regularPrice = lineTotal(unit.quantity, product.salePrice, product.unitType);
+    // Only an offer unit (own price set) saves; an offline Regular sold before a rate rise does not.
+    const onOffer = Number.isInteger(unit.priceOverride) && price < regularPrice;
     line = {
       ...base,
       unitId: unit._id,
@@ -72,14 +90,16 @@ function priceLine(item, product, index) {
       count: item.count,
       quantity: unit.quantity * item.count,
       unitPrice: price,
+      ...(onOffer && { regularPrice }),
       lineTotal: price * item.count,
     };
   } else {
+    const price = item.unitPrice ?? currentPrice(product);
     line = {
       ...base,
       quantity: item.quantity,
-      unitPrice: product.salePrice,
-      lineTotal: lineTotal(item.quantity, product.salePrice, product.unitType),
+      unitPrice: price,
+      lineTotal: lineTotal(item.quantity, price, product.unitType),
     };
   }
 
@@ -91,22 +111,102 @@ function priceLine(item, product, index) {
   return { ...line, lineCost: lineTotal(line.quantity, product.avgCost, product.unitType) };
 }
 
-/** One signed shop change per product, so a product on several lines is checked once. */
-function shopChanges(lines, sign, type) {
+/** One signed change per product at `location`, so a product on several lines is checked once. */
+function stockChanges(lines, sign, type, location = 'shop') {
   const byProduct = new Map();
   for (const line of lines) {
     const key = String(line.product);
     const change = byProduct.get(key) ?? {
       productId: key,
       productName: line.name,
-      location: 'shop',
+      location,
       quantity: 0,
       type,
     };
     change.quantity += sign * line.quantity;
     byProduct.set(key, change);
   }
-  return [...byProduct.values()];
+  return [...byProduct.values()].filter((change) => change.quantity !== 0);
+}
+
+/**
+ * Splits each product's sold quantity: the shop stock first, then the warehouse (the shop for a
+ * shop-only product), even below zero. Without `allowShortStock` a product short in the shop
+ * throws INSUFFICIENT_STOCK with both locations' stock, so the till can ask first.
+ */
+async function planSaleStock(lines, products, allowShortStock, session) {
+  const sold = stockChanges(lines, -1, 'sale');
+  const levels = await getStockLevels(
+    sold.map((change) => change.productId),
+    { session },
+  );
+  const changes = [];
+  const shortages = [];
+  const fromWarehouse = new Map();
+  for (const change of sold) {
+    const needed = -change.quantity;
+    const { shop, warehouse } = levels.get(change.productId);
+    const fromShop = Math.min(needed, Math.max(shop.quantity, 0));
+    const rest = needed - fromShop;
+    const { shopOnly } = products.get(change.productId);
+    if (rest === 0) {
+      changes.push(change);
+    } else if (!allowShortStock) {
+      shortages.push({
+        productId: change.productId,
+        productName: change.productName,
+        location: 'shop',
+        requested: needed,
+        available: shop.quantity,
+        warehouseAvailable: shopOnly ? 0 : warehouse.quantity,
+        shopOnly,
+      });
+    } else if (shopOnly) {
+      changes.push({ ...change, allowNegative: true });
+    } else {
+      if (fromShop > 0) {
+        changes.push({ ...change, quantity: -fromShop });
+      }
+      changes.push({ ...change, location: 'warehouse', quantity: -rest, allowNegative: true });
+      fromWarehouse.set(change.productId, rest);
+    }
+  }
+
+  if (shortages.length > 0) {
+    throw conflict('INSUFFICIENT_STOCK', 'Not enough stock in the shop for some items', shortages);
+  }
+  return { changes, fromWarehouse };
+}
+
+/** Marks on the last lines of each product how much came from the warehouse, for a void. */
+function withWarehouseShares(lines, fromWarehouse) {
+  const left = new Map(fromWarehouse);
+  const shared = [...lines];
+  for (let index = shared.length - 1; index >= 0; index -= 1) {
+    const key = String(shared[index].product);
+    const share = Math.min(shared[index].quantity, left.get(key) ?? 0);
+    if (share > 0) {
+      shared[index] = { ...shared[index], warehouseQuantity: share };
+      left.set(key, left.get(key) - share);
+    }
+  }
+  return shared;
+}
+
+/** One `sale.offline_price` audit entry for the lines charged at another price than today's. */
+async function auditOfflinePrices({ actor, sale, lines, products }, session) {
+  const changes = lines.flatMap((line) => {
+    const product = products.get(String(line.product));
+    const unit =
+      line.unitId && product.units.find((candidate) => candidate._id.equals(line.unitId));
+    const price = currentPrice(product, unit);
+    const field = unit ? `${line.name} ${line.unitLabel}` : line.name;
+    return price === line.unitPrice ? [] : [{ field, from: price, to: line.unitPrice }];
+  });
+  if (changes.length === 0) {
+    return;
+  }
+  await recordAudit({ actorId: actor.userId, action: 'sale.offline_price', entityType: 'sale', entityId: sale._id, entityLabel: sale.invoiceNo, changes }, { session });
 }
 
 function checkDiscount({ actor, subtotal, discount, maxCashierDiscountPercent }) {
@@ -123,7 +223,10 @@ function checkDiscount({ actor, subtotal, discount, maxCashierDiscountPercent })
   }
 }
 
-/** Prices the cart, checks totals and cash, then records the sale and its stock in one transaction. */
+/**
+ * Prices the cart, checks totals and cash, then records the sale and its stock in one transaction.
+ * An `offline` sale ({ offlineNo, soldAt }) keeps the till's prices and is dated when it was sold.
+ */
 async function recordSale({
   actor,
   clientRequestId,
@@ -135,9 +238,14 @@ async function recordSale({
   expectedTotal,
   customerId,
   creditAmount = 0,
+  allowShortStock = false,
+  offline = null,
 }) {
   const [products, settings, cashierName] = await Promise.all([
-    loadSellableProducts(items.map((item) => item.productId)),
+    loadSellableProducts(
+      items.map((item) => item.productId),
+      { includeInactive: offline !== null },
+    ),
     getSettings(),
     findActorName(actor.userId),
   ]);
@@ -153,9 +261,9 @@ async function recordSale({
 
   const { total, roundOff } = roundToCash(subtotal - discount);
   if (expectedTotal !== total) {
-    throw conflict('PRICE_CHANGED', 'Prices have changed. Please check the bill again.', {
-      total,
-    });
+    throw offline
+      ? totalMismatch(total)
+      : conflict('PRICE_CHANGED', 'Prices have changed. Please check the bill again.', { total });
   }
   if (creditAmount > total) {
     throw badRequest('CREDIT_EXCEEDS_TOTAL', 'The khata amount cannot be more than the total');
@@ -180,7 +288,13 @@ async function recordSale({
       ? await chargeCredit({ customerId, amount: creditAmount }, session)
       : null;
     const invoiceNo = await nextNumber('sale', 'INV', { session });
-    const { balances } = await applyStockChanges(shopChanges(lines, -1, 'sale'), {
+    const { changes, fromWarehouse } = await planSaleStock(
+      lines,
+      products,
+      allowShortStock,
+      session,
+    );
+    const { balances } = await applyStockChanges(changes, {
       session,
       userId: actor.userId,
       ref: { kind: 'sale', id: saleId },
@@ -194,7 +308,7 @@ async function recordSale({
           clientRequestId,
           cashier: actor.userId,
           cashierName,
-          items: lines,
+          items: withWarehouseShares(lines, fromWarehouse),
           subtotal,
           discount,
           roundOff,
@@ -207,10 +321,18 @@ async function recordSale({
           customerName: customer?.name ?? null,
           creditAmount,
           customerBalance: customer?.balance ?? null,
+          ...(offline && {
+            offlineNo: offline.offlineNo,
+            syncedAt: new Date(),
+            createdAt: offline.soldAt,
+          }),
         },
       ],
       { session },
     );
+    if (offline) {
+      await auditOfflinePrices({ actor, sale, lines, products }, session);
+    }
     const stock = balances
       .filter((balance) => balance.location === 'shop')
       .map((balance) => ({ productId: String(balance.productId), shopQuantity: balance.quantity }));
@@ -248,6 +370,26 @@ async function createSale({ actor, clientRequestId, ...cart }) {
   };
 }
 
+/**
+ * Syncs a cash sale the till made offline: at the till's prices (also for a product deactivated
+ * since), never refused for stock, with the next invoice number. Replays return the recorded sale.
+ */
+async function createOfflineSale({ actor, offlineNo, soldAt, ...cart }) {
+  try {
+    return await createSale({
+      actor,
+      ...cart,
+      allowShortStock: true,
+      offline: { offlineNo, soldAt },
+    });
+  } catch (error) {
+    if (isDuplicateKeyError(error, 'offlineNo')) {
+      throw conflict('OFFLINE_NO_TAKEN', 'This offline bill was already synced');
+    }
+    throw error;
+  }
+}
+
 /** Sales list, newest first. Cashiers only ever see their own sales. */
 async function listSales({
   actor,
@@ -273,7 +415,11 @@ async function listSales({
     filter.paymentMethod = paymentMethod === 'cash' ? { $in: ['cash', null] } : paymentMethod;
   }
   if (search) {
-    filter.invoiceNo = new RegExp(escapeRegex(search), 'i');
+    // An exact offline slip number (stored upper case) finds the invoice it became.
+    filter.$or = [
+      { invoiceNo: new RegExp(escapeRegex(search), 'i') },
+      { offlineNo: search.toUpperCase() },
+    ];
   }
   if (dateFrom || dateTo) {
     const { timezone } = await getSettings();
@@ -298,7 +444,7 @@ async function getSale({ actor, saleId }) {
   return toPublicSale(sale, { includeCost: await canSeeCost(actor) });
 }
 
-/** Cancels a completed sale without returns and puts its stock back in the shop. */
+/** Cancels a completed sale without returns and puts its stock back where it came from. */
 async function voidSale({ actor, saleId, reason }) {
   const byName = await findActorName(actor.userId);
 
@@ -328,7 +474,21 @@ async function voidSale({ actor, saleId, reason }) {
         { session },
       );
     }
-    await applyStockChanges(shopChanges(voided.items, 1, 'sale_void'), {
+    const fromWarehouse = (item) => item.warehouseQuantity ?? 0;
+    const changes = [
+      ...stockChanges(
+        voided.items.map((item) => ({ ...item, quantity: item.quantity - fromWarehouse(item) })),
+        1,
+        'sale_void',
+      ),
+      ...stockChanges(
+        voided.items.map((item) => ({ ...item, quantity: fromWarehouse(item) })),
+        1,
+        'sale_void',
+        'warehouse',
+      ),
+    ];
+    await applyStockChanges(changes, {
       session,
       userId: actor.userId,
       ref: { kind: 'sale', id: voided._id },
@@ -434,7 +594,7 @@ async function createReturn({ actor, saleId, items, reason }) {
       throw saleNotFound();
     }
     if (current.status !== 'completed') {
-      throw conflict('SALE_NOT_RETURNABLE', 'A voided sale cannot take returns');
+      throw conflict('SALE_NOT_RETURNABLE', 'Only a completed sale can take returns');
     }
 
     const entries = buildReturnItems(current, items);
@@ -485,7 +645,7 @@ async function createReturn({ actor, saleId, items, reason }) {
       .filter(({ returnItem }) => returnItem.restock)
       .map(({ line, returnItem }) => ({ ...line, quantity: returnItem.quantity }));
     if (restocked.length > 0) {
-      await applyStockChanges(shopChanges(restocked, 1, 'sale_return'), {
+      await applyStockChanges(stockChanges(restocked, 1, 'sale_return'), {
         session,
         userId: actor.userId,
         ref: { kind: 'sale', id: current._id },
@@ -501,4 +661,116 @@ async function createReturn({ actor, saleId, items, reason }) {
   };
 }
 
-module.exports = { createSale, listSales, getSale, voidSale, createReturn };
+/**
+ * Prices the returned items at today's prices, then records the return bill and its stock.
+ * An offline return (with `returnedAt`) keeps the till's prices and is dated when it was made.
+ */
+async function recordReturnWithoutReceipt({
+  actor,
+  clientRequestId,
+  items,
+  expectedTotal,
+  reason = NO_RECEIPT_REASON,
+  returnedAt = null,
+}) {
+  const offline = returnedAt !== null;
+  const [products, actorName] = await Promise.all([
+    loadSellableProducts(
+      items.map((item) => item.productId),
+      { includeInactive: offline },
+    ),
+    findActorName(actor.userId),
+  ]);
+  const lines = items.map((item, index) => {
+    const line = priceLine(item, products.get(item.productId), index);
+    return { ...line, _id: new Types.ObjectId(), returnedQuantity: line.quantity };
+  });
+  const subtotal = lines.reduce((sum, line) => sum + line.lineTotal, 0);
+  const { total, roundOff } = roundToCash(subtotal);
+  if (expectedTotal !== total) {
+    throw offline
+      ? totalMismatch(total)
+      : conflict('PRICE_CHANGED', 'Prices have changed. Please check the return again.', { total });
+  }
+  const refunds = splitByWeight(
+    total,
+    lines.map((line) => line.lineTotal),
+  );
+
+  const saleId = new Types.ObjectId();
+  // The bill and its return share one date; refund reports count returns by it.
+  const createdAt = returnedAt ?? new Date();
+  return runInTransaction(async (session) => {
+    const invoiceNo = await nextNumber('sale_return', 'RFD', { session });
+    await applyStockChanges(stockChanges(lines, 1, 'sale_return'), {
+      session,
+      userId: actor.userId,
+      ref: { kind: 'sale', id: saleId },
+      clientRequestId,
+    });
+    const [sale] = await Sale.create(
+      [
+        {
+          _id: saleId,
+          invoiceNo,
+          clientRequestId,
+          cashier: actor.userId,
+          cashierName: actorName,
+          items: lines,
+          subtotal,
+          discount: 0,
+          roundOff,
+          total,
+          paymentMethod: 'cash',
+          cashReceived: 0,
+          change: 0,
+          status: 'return',
+          createdAt,
+          returns: [
+            {
+              items: lines.map((line, index) => ({
+                lineId: line._id,
+                quantity: line.quantity,
+                refund: refunds[index],
+                cost: line.lineCost,
+                restock: true,
+              })),
+              refundTotal: total,
+              reason,
+              createdBy: actor.userId,
+              createdByName: actorName,
+              createdAt,
+            },
+          ],
+        },
+      ],
+      { session },
+    );
+    await recordAudit({ actorId: actor.userId, action: 'sale.return', entityType: 'sale', entityId: saleId, entityLabel: invoiceNo, changes: [{ field: 'refund', from: null, to: total }, refundMethodChange(sale)] }, { session });
+    return sale;
+  });
+}
+
+/**
+ * A return without a receipt: the items come back at today's prices (the till's, when synced
+ * offline), are refunded in cash and go back on the shop stock. Saved as a `return` bill
+ * (RFD-000001). Replays return the same bill.
+ */
+async function createReturnWithoutReceipt({ actor, clientRequestId, ...request }) {
+  const { doc, replayed } = await withIdempotency(
+    Sale,
+    { clientRequestId, userId: actor.userId, userField: 'cashier' },
+    () => recordReturnWithoutReceipt({ actor, clientRequestId, ...request }),
+  );
+  return { sale: toPublicSale(doc, { includeCost: await canSeeCost(actor) }), replayed };
+}
+
+module.exports = {
+  createSale,
+  createOfflineSale,
+  listSales,
+  getSale,
+  voidSale,
+  createReturn,
+  createReturnWithoutReceipt,
+};

@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { reportService } from '@/services/report.service';
 
 /** Every report sits under `reports`, so stock and sale changes can refresh them all. */
@@ -15,6 +15,10 @@ export const reportKeys = {
   deadStock: (params) => ['reports', 'dead-stock', params],
   reorder: (params) => ['reports', 'reorder', params],
   margins: (params) => ['reports', 'margins', params],
+  stockOverview: (params) => ['reports', 'stock-overview', params],
+  product: (productId, params) => ['reports', 'products', productId, params],
+  productSales: (productId, page) => ['reports', 'products', productId, 'sales', page],
+  productPriceChanges: (productId, page) => ['reports', 'products', productId, 'price-changes', page],
 };
 
 export function useSalesSummary(params, { enabled = true } = {}) {
@@ -104,6 +108,45 @@ export function useMargins(params) {
   return useQuery({
     queryKey: reportKeys.margins(params),
     queryFn: ({ signal }) => reportService.margins(params, { signal }),
+    placeholderData: keepPreviousData,
+  });
+}
+
+const stockOverviewQuery = (params) => ({
+  queryKey: reportKeys.stockOverview(params),
+  queryFn: ({ signal }) => reportService.stockOverview(params, { signal }),
+});
+
+export function useStockOverview(params) {
+  return useQuery({ ...stockOverviewQuery(params), placeholderData: keepPreviousData });
+}
+
+/** Loads the stock overview for `params` on demand (every row, for a CSV export). */
+export function useFetchStockOverview() {
+  const queryClient = useQueryClient();
+  return (params) => queryClient.fetchQuery(stockOverviewQuery(params));
+}
+
+export function useProductReport(productId, params) {
+  return useQuery({
+    queryKey: reportKeys.product(productId, params),
+    queryFn: ({ signal }) => reportService.productReport(productId, params, { signal }),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useProductSales(productId, page) {
+  return useQuery({
+    queryKey: reportKeys.productSales(productId, page),
+    queryFn: ({ signal }) => reportService.productSales(productId, { page }, { signal }),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useProductPriceChanges(productId, page) {
+  return useQuery({
+    queryKey: reportKeys.productPriceChanges(productId, page),
+    queryFn: ({ signal }) => reportService.productPriceChanges(productId, { page }, { signal }),
     placeholderData: keepPreviousData,
   });
 }

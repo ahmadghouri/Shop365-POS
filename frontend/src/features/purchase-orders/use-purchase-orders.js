@@ -9,7 +9,33 @@ const purchaseOrderKeys = {
   lists: () => ['purchase-orders', 'list'],
   list: (params) => ['purchase-orders', 'list', params],
   detail: (purchaseOrderId) => ['purchase-orders', 'detail', purchaseOrderId],
+  history: () => ['purchase-orders', 'history'],
+  productHistory: (productId, page) => ['purchase-orders', 'history', productId, page],
+  lastPurchases: (productIds) => ['purchase-orders', 'history', 'last', productIds],
 };
+
+const NO_PRODUCTS = [];
+
+/** One page of a product's past purchases. */
+export function usePurchaseHistory(productId, page) {
+  return useQuery({
+    queryKey: purchaseOrderKeys.productHistory(productId, page),
+    queryFn: ({ signal }) => purchaseOrderService.purchaseHistory({ productId, page }, { signal }),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** The newest purchase of each product on a form, keyed by product id. */
+export function useLastPurchases(productIds = NO_PRODUCTS) {
+  const ids = [...new Set(productIds)].sort();
+  return useQuery({
+    queryKey: purchaseOrderKeys.lastPurchases(ids),
+    queryFn: ({ signal }) =>
+      purchaseOrderService.lastPurchases(ids, { signal }).then((data) => data.lastPurchases),
+    enabled: ids.length > 0,
+    placeholderData: keepPreviousData,
+  });
+}
 
 /** One page of purchase orders. The previous page stays visible while the next one loads. */
 export function usePurchaseOrderList(params) {
@@ -27,6 +53,15 @@ export function usePurchaseOrder(purchaseOrderId) {
       purchaseOrderService.get(purchaseOrderId, { signal }).then((data) => data.purchaseOrder),
     enabled: Boolean(purchaseOrderId),
   });
+}
+
+/** One product's entry in `useLastPurchases`: undefined while unknown, null if never bought. */
+export function lastPurchaseOf(query, productId) {
+  const purchase = query.data?.[productId];
+  if (purchase) {
+    return purchase;
+  }
+  return query.isSuccess && !query.isPlaceholderData ? null : undefined;
 }
 
 /** A status change moves the order between list filters, so its detail and the lists refetch. */
@@ -79,6 +114,7 @@ export function useReceivePurchaseOrder() {
     onSuccess: (_data, { purchaseOrderId }) =>
       Promise.all([
         invalidateOrder(queryClient, purchaseOrderId),
+        queryClient.invalidateQueries({ queryKey: purchaseOrderKeys.history() }),
         queryClient.invalidateQueries({ queryKey: productKeys.all }),
         queryClient.invalidateQueries({ queryKey: inventoryKeys.all }),
         queryClient.invalidateQueries({ queryKey: supplierKeys.all }),

@@ -1,9 +1,22 @@
 const { assertPermission } = require('../middleware/authenticate');
+const purchaseHistoryService = require('../services/purchase-history.service');
 const purchaseOrderService = require('../services/purchase-order.service');
 
 async function listPurchaseOrders(req, res) {
   const result = await purchaseOrderService.listPurchaseOrders(req.validated.query);
   res.json({ data: result });
+}
+
+async function listPurchaseHistory(req, res) {
+  const result = await purchaseHistoryService.listPurchaseHistory(req.validated.query);
+  res.json({ data: result });
+}
+
+async function findLastPurchases(req, res) {
+  const lastPurchases = await purchaseHistoryService.findLastPurchases(
+    req.validated.query.productIds,
+  );
+  res.json({ data: { lastPurchases } });
 }
 
 async function createPurchaseOrder(req, res) {
@@ -58,6 +71,8 @@ async function receivePurchaseOrder(req, res) {
 
 module.exports = {
   listPurchaseOrders,
+  listPurchaseHistory,
+  findLastPurchases,
   createPurchaseOrder,
   getPurchaseOrder,
   updatePurchaseOrder,

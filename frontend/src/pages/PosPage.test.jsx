@@ -116,6 +116,59 @@ describe('PosPage', () => {
     });
   });
 
+  it('shows the promo saving on the cart line and on the receipt', async () => {
+    const surfLine = (unitId, unitLabel, count, unitPrice, regularPrice) => ({
+      id: `line-${unitId}`,
+      productId: surf.id,
+      name: surf.name,
+      unitType: 'piece',
+      unitId,
+      unitLabel,
+      barcode: null,
+      count,
+      quantity: count,
+      unitPrice,
+      regularPrice,
+      lineTotal: unitPrice * count,
+      returnedQuantity: 0,
+    });
+    const promoSale = ok(
+      {
+        sale: {
+          ...saleCreated.body.data.sale,
+          items: [
+            surfLine('unit-promo', 'Promo', 2, 45000, 50000),
+            surfLine('unit-regular', 'Regular', 1, 50000, null),
+          ],
+          subtotal: 140000,
+          total: 140000,
+          cashReceived: 140000,
+        },
+        stock: [{ productId: surf.id, shopQuantity: 47 }],
+      },
+      201,
+    );
+    mockApi({ ...routes, 'POST /api/sales': promoSale });
+    const { user } = renderApp('/pos');
+
+    const search = await screen.findByRole('combobox', { name: 'Search products' });
+    await user.type(search, '8961000000028{Enter}');
+    await user.type(search, '8961000000028{Enter}');
+    await user.type(search, '8961000000011{Enter}');
+    const cart = screen.getByRole('list', { name: 'Cart' });
+    expect(within(cart).getByText('Promo · Rs 450 (Rs 50 off)')).toBeInTheDocument();
+    expect(within(cart).getByText('Regular · Rs 500')).toBeInTheDocument();
+    const checkout = screen.getByRole('form', { name: 'Checkout' });
+    await user.click(within(checkout).getByRole('button', { name: 'Exact' }));
+    await user.click(within(checkout).getByRole('button', { name: /Complete sale/ }));
+
+    const receipt = await screen.findByRole('dialog', { name: 'Sale complete' });
+    expect(within(receipt).getAllByText(/^Offer:/).map((line) => line.textContent)).toEqual([
+      'Offer: Rs 100 off',
+    ]);
+    expect(within(receipt).getByText('You saved Rs 100')).toBeInTheDocument();
+  });
+
   it('takes the exact amount when cash is empty, and F8 completes and prints', async () => {
     let printedText = null;
     const print = jest.spyOn(window, 'print').mockImplementation(() => {
@@ -152,26 +205,75 @@ describe('PosPage', () => {
     expect(within(checkout).getByRole('button', { name: /Complete & print/ })).toBeDisabled();
   });
 
-  it('keeps the cart and explains when the shop is short of stock', async () => {
-    mockApi({
-      ...routes,
-      'POST /api/sales': apiError(409, 'INSUFFICIENT_STOCK', 'Not enough stock', [
-        { productId: daal.id, location: 'shop', available: 1000 },
-      ]),
-    });
-    const { user } = renderApp('/pos');
+  /** Daal is short in the shop: 1 kg there, 2 kg in the cart. */
+  const daalShortage = (warehouseAvailable) =>
+    apiError(409, 'INSUFFICIENT_STOCK', 'Not enough stock', [
+      {
+        productId: daal.id,
+        productName: 'Daal Mash',
+        location: 'shop',
+        requested: 2000,
+        available: 1000,
+        warehouseAvailable,
+        shopOnly: false,
+      },
+    ]);
 
+  async function completeShortSale(user) {
     await fillCart(user);
     const checkout = screen.getByRole('form', { name: 'Checkout' });
     await user.click(within(checkout).getByRole('button', { name: 'Exact' }));
     await user.click(within(checkout).getByRole('button', { name: /Complete sale/ }));
+    return checkout;
+  }
 
+  it('asks before taking from the warehouse, and sells once the cashier allows it', async () => {
+    const fetchMock = mockApi({
+      ...routes,
+      'POST /api/sales': (request) =>
+        request.body.allowShortStock ? saleCreated : daalShortage(5000),
+    });
+    const { user } = renderApp('/pos');
+
+    await completeShortSale(user);
+    const dialog = await screen.findByRole('alertdialog', { name: 'Take from the warehouse?' });
     expect(
-      await within(checkout).findByText(
-        'Not enough stock in the shop for the highlighted items. Change or remove them.',
+      within(dialog).getByText('Daal Mash: 1 kg from the shop, 1 kg from the warehouse.'),
+    ).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Take from warehouse' }));
+
+    expect(await screen.findByRole('dialog', { name: 'Sale complete' })).toBeInTheDocument();
+    expect(lastBody(fetchMock, 'POST', '/api/sales')).toMatchObject({
+      allowShortStock: true,
+      expectedTotal: 145000,
+    });
+  });
+
+  it('warns when even the warehouse is short, and keeps the cart on Cancel', async () => {
+    const fetchMock = mockApi({ ...routes, 'POST /api/sales': daalShortage(400) });
+    const { user } = renderApp('/pos');
+
+    const checkout = await completeShortSale(user);
+    const dialog = await screen.findByRole('alertdialog', {
+      name: 'Not enough stock, even in the warehouse',
+    });
+    expect(
+      within(dialog).getByText(
+        'Daal Mash: 1 kg from the shop, 1 kg from the warehouse, which has only 400 g. The warehouse stock goes to -600 g.',
       ),
     ).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Sell anyway' })).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(
+      within(checkout).getByText(
+        'Not enough stock in the shop for the highlighted items. Change or remove them, or complete the sale again to take them from the warehouse.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText('Only 1 kg in the shop')).not.toHaveLength(0);
     expect(within(screen.getByRole('list', { name: 'Cart' })).getAllByRole('listitem')).toHaveLength(3);
+    expect(fetchMock.mock.calls.filter(([url]) => url === '/api/sales')).toHaveLength(1);
   });
 
   it('checks a price with F6 without adding anything to the cart', async () => {
