@@ -26,11 +26,22 @@ Created by **Muhammad Ahmad**. Released under the [MIT License](LICENSE).
 - Customers with credit (khata), credit limits and payments
 - Two stock locations (warehouse and shop), a stock ledger, transfers,
   adjustments, stock counts and expiry tracking
-- Suppliers, purchase orders with one-click receiving, supplier balances and
-  payments
+- Suppliers, purchase orders with one-click receiving, supplier balances
+  (unpaid, advance or paid up) and payments, including advance payments and
+  an opening advance
+- Cashier cash counts by period (everything since the last approved count,
+  with a float kept for change), approved or rejected by a manager or the
+  owner; an approved count sends the handed-over cash and the other takings
+  of its period to the accounts chosen in Settings
+- Finance: cash, bank and wallet accounts with a ledger, money in and moves
+  between accounts, supplier payments from an account with slip photos,
+  expenses (money or products from stock) and an overview of the accounts,
+  what is unpaid to suppliers and the advances they hold.
+  Photos are stored on the shop's own server (`UPLOADS_DIR`)
 - Reports (sales, margins, dead stock) and an audit log
 - Staff accounts per person with roles (super_admin, manager, cashier) and
-  per-manager permissions, created by the super_admin (no public sign-up)
+  per-person permissions for managers and cashiers, created by the super_admin
+  (no public sign-up)
 - Secure sessions: short-lived access token, rotating refresh cookie, "sign out
   everywhere", password reset, rate limiting and validated config
 - Database backup and restore scripts
@@ -151,7 +162,7 @@ In development, password reset emails are printed to the API log
 |---|---|
 | `pnpm dev` | Start MongoDB, API, and web app (Ctrl+C stops all) |
 | `pnpm dev:backend` / `pnpm dev:frontend` | Start only one part |
-| `pnpm seed` | Create a super_admin, a manager, and a cashier (skips existing users; MongoDB must be running) |
+| `pnpm seed` | Create a super_admin, a manager, a cashier and the "Cash in shop" money account for cash sales (skips existing ones; MongoDB must be running) |
 | `pnpm --filter backend seed:demo` | Add sample products, suppliers, stock and sales (development only, once) |
 | `pnpm --filter backend backup` | Back up the database to `backend/backups/` (keeps the newest 14) |
 | `pnpm --filter backend restore <folder> --yes` | Replace all data with a backup (without `--yes` it only shows the plan) |
@@ -170,10 +181,11 @@ pnpm --filter backend backup
 pnpm --filter backend restore "<backup folder>" --yes
 ```
 
-A backup is a timestamped folder with one Extended JSON file per collection
-and a `manifest.json`. It runs while the shop is open. Configure it with
-`BACKUP_DIR` and `BACKUP_KEEP` in `backend/.env`. Backups hold password hashes
-and customer data, so keep them private. Restore checks the backup, saves the
+A backup is a timestamped folder with one Extended JSON file per collection,
+a copy of the photos folder (`UPLOADS_DIR`) and a `manifest.json`. It runs
+while the shop is open. Configure it with `BACKUP_DIR` and `BACKUP_KEEP` in
+`backend/.env`. Backups hold password hashes, customer data and slip photos,
+so keep them private. Restore checks the backup, saves the
 current data as a backup, then replaces it and signs everyone out; stop the API
 first. [docs/BACKUP.md](docs/BACKUP.md) covers restoring, a daily Windows Task
 Scheduler job and copies to a USB drive or cloud folder.

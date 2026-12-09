@@ -14,6 +14,11 @@ when it is done. Ask your developer for help with the technical steps.
 - [ ] The PC and the router are on a UPS, so a power cut does not stop a sale
       half way.
 - [ ] Windows updates are set to install outside shop hours.
+- [ ] The photos folder is decided. Photos of receipts and bank slips are
+      saved on the server's own disk, in `UPLOADS_DIR` (default
+      `backend/uploads`; set it in `backend/.env` for another place). The
+      disk has room for the photos and for the backups, which copy the folder
+      every day (see [docs/BACKUP.md](BACKUP.md#photos-and-disk-space)).
 
 ## Security
 
@@ -31,8 +36,9 @@ when it is done. Ask your developer for help with the technical steps.
 - [ ] Every staff member has their own account (Staff page). Nobody shares a
       login, so the audit log shows who did what.
 - [ ] Staff who leave are deactivated the same day.
-- [ ] Backups (they hold password hashes and customer data) are copied only
-      to a private place: your own cloud account or a BitLocker USB drive.
+- [ ] Backups (they hold password hashes, customer data and slip photos) are
+      copied only to a private place: your own cloud account or a BitLocker
+      USB drive.
 
 ## Shop setup
 
@@ -43,7 +49,26 @@ when it is done. Ask your developer for help with the technical steps.
       labels for products that have no maker's barcode.
 - [ ] **Opening stock** is entered for the warehouse and the shop, with expiry
       dates for items that expire.
-- [ ] **Suppliers** are added with their opening balances (what you owe them).
+- [ ] **Suppliers** are added with their opening balances and the bank
+      accounts you pay them to. Choose **We owe them (unpaid)** for what you
+      owe, or **We paid them in advance (advance)** for a vendor you already
+      paid ahead.
+- [ ] **Finance → Accounts:** one account for each place the shop keeps
+      money (the cash in the shop, each bank account, each JazzCash or
+      Easypaisa wallet), each with the money in it today as the opening
+      balance. `pnpm seed` already made "Cash in shop" with 0; with an amount
+      in the drawer, add it with **Money in**. The opening balance cannot be
+      changed later.
+- [ ] **Settings → Expense categories** match the way you keep your books.
+- [ ] **Settings → Sales money:** choose the account each payment method's
+      sales go to (Cash, JazzCash, Easypaisa, Bank transfer, Card). Leave
+      **No account** only for a method the shop never takes: a cash count
+      with money of a method that has no account cannot be approved.
+      `pnpm seed` already chose "Cash in shop" for Cash.
+- [ ] **Updating an older install:** approve or reject the waiting cash
+      counts first. Sales and khata payments saved before the update are in
+      no counting period, so each cashier's first count after it covers only
+      new ones.
 - [ ] **Customers** who buy on credit (khata) are added with a credit limit
       (Customers page). A limit of 0 means no credit.
 - [ ] The demo data (`seed:demo`) is NOT in the shop database. Start from an
@@ -82,16 +107,32 @@ when it is done. Ask your developer for help with the technical steps.
       sell one item for cash, plug the router back in and check on the Sales
       page that the temporary slip became an INV- invoice.
 
-## Manager permissions
+## Staff permissions
 
 - [ ] For each manager, open the Staff page and review their permissions. Turn
       off anything they do not need.
+- [ ] For each cashier, review their permissions too. A cashier starts with
+      only Sell; turn on only what they need (for example Voids and returns).
+- [ ] Decide who keeps the books: **Accounts and expenses** lets a person add
+      accounts, money in, moves and expenses. Only the owner can void them.
+- [ ] Decide who may cancel a supplier payment: **Void supplier payments** is
+      off for every manager and cashier until you turn it on. The owner can
+      always void.
 
 ## Daily routine
 
 - [ ] **Open Point of sale** and sell. There is no shift to open or close.
 - [ ] **Before closing,** each till shows no "to sync" button. If it does, the
       cashier signs in online and presses Sync now.
+- [ ] **Money:** each cashier counts their cash before closing (and may count
+      more often), keeps a float for change and hands over the rest. A
+      manager or the owner approves each count on **Cash counts** (or rejects
+      it so the cashier counts again). Only an approved count sends the
+      handed-over cash and the other takings of its period to the accounts in
+      **Settings → Sales money**. Record cash taken to the
+      bank with **Move money**, sales rung up by a manager or the owner with
+      **Money in**, and every bill or small cash spend as an expense, with a
+      photo of the slip.
 - [ ] **Check the backup:** the newest folder in the backup folder has today's
       date, and the copy reached the USB drive or cloud folder. See
       [docs/BACKUP.md](BACKUP.md).
@@ -116,8 +157,8 @@ when it is done. Ask your developer for help with the technical steps.
 ## Restore drill
 
 - [ ] Before going live, restore a backup on another PC and check that sales,
-      stock and customers are there. This proves the backups work. Repeat
-      every few months.
+      stock and customers are there, and that a slip photo opens. This proves
+      the backups work. Repeat every few months.
 
 ## Commands
 

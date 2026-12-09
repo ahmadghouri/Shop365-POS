@@ -1,7 +1,7 @@
 # Grocery POS
 
-How the shop works in this app: products, stock, purchasing, selling and
-reports. For code layers see [ARCHITECTURE.md](ARCHITECTURE.md); for staff
+How the shop works in this app: products, stock, purchasing, selling, finance
+and reports. For code layers see [ARCHITECTURE.md](ARCHITECTURE.md); for staff
 accounts see [AUTH.md](AUTH.md).
 
 ## Roles
@@ -12,25 +12,38 @@ can, and also manages staff accounts and shop settings, which the manager cannot
 | Action | super_admin | manager | cashier |
 |---|---|---|---|
 | Staff accounts, shop settings | yes | no | no |
-| Products, categories, stock, transfers, expiry | yes | yes | no |
-| Suppliers, purchase orders, receiving, supplier payments and their voids | yes | yes | no |
-| Reports (total sales, profit, stock value, supplier dues) and cost prices | yes | with `reports` | own sales today, on the Dashboard, no cost |
+| Products, categories, stock, transfers, expiry | yes | yes | with `catalog`, `stock` or `transfers` |
+| Suppliers, purchase orders, receiving and supplier payments | yes | yes | with the matching switch |
+| Void a supplier payment | yes | with `voidSupplierPayments` (off until the owner turns it on) | with `voidSupplierPayments` |
+| Finance: money accounts, money in, moving money, expenses | yes | yes | with `accounts` |
+| All supplier payments (**Finance → Supplier payments**) | yes | yes | with `supplierPayments` or `accounts` |
+| Void money in, a move or an expense | yes | no | no |
+| Reports (total sales, profit, stock value, supplier dues) and cost prices | yes | with `reports` | with `reports`, otherwise own sales today, on the Dashboard, no cost |
 | Sell at the till (`/pos`) | yes | yes | yes |
-| Sales list and receipt reprint | all sales | all sales | own sales |
-| Void a sale, record a return | yes | yes | no |
+| Sales list and receipt reprint | all sales | all sales | own sales of today, all sales with `voidsAndReturns` or `reports` |
+| Void a sale, record a return | yes | yes | with `voidsAndReturns` |
+| Count the cash drawer (closes their own counting period) | no | no | yes |
+| Cash counts of all cashiers | yes | yes | with `reports` |
+| Approve or reject a cash count (sends the sales money to the accounts) | yes | yes | no |
 
-On **Staff**, the super_admin can switch off, per manager, any of these actions
-(products and categories, stock, transfers, suppliers, supplier payments,
-purchase orders, receiving, voids and returns, selling, reports and profit). New
-managers start with everything on. See [AUTH.md](AUTH.md#manager-permissions).
+On **Staff**, the super_admin can switch these 13 actions (products and
+categories, stock, transfers, suppliers, supplier payments, voiding supplier
+payments, purchase orders, receiving, voids and returns, selling, customers and
+khata, reports and profit, accounts and expenses) off per manager, or on per
+cashier. New managers start with everything on except voiding supplier
+payments, which stays off for every manager (also existing ones) until the
+super_admin turns it on; new cashiers start with only selling. A cashier's switch also opens the pages it needs. Staff
+accounts, settings, the audit log, the drawer's cash count and its approval stay role-based,
+and the cashier discount cap applies to every cashier. See
+[AUTH.md](AUTH.md#staff-permissions).
 
 **Cost visibility.** The shop's own costs (average and last cost, margins, profit,
 stock value, movement unit cost, count variance values, conversion values, sale
 line cost) follow the `reports` permission: the super_admin always sees them, a
-manager only with `reports` on, a cashier never. Without it the API omits those
+manager or cashier only with `reports` on. Without it the API omits those
 fields and the UI hides their columns. Supplier bill prices (purchase orders,
 receiving, supplier statements and payments, supplier returns) stay visible to
-managers with the purchase permissions. See [AUTH.md](AUTH.md#cost-visibility).
+staff with the purchase permissions. See [AUTH.md](AUTH.md#cost-visibility).
 
 The backend checks every role and permission on every request; the UI only hides
 what a user cannot use.
@@ -87,8 +100,8 @@ company barcode, sharing one stock and one cost.
 
 - Purchase order lines can be per pack (see Purchasing), so the shop knows how
   many of each pack came in.
-- **Packs** (Products row menu, products with units; management, no permission
-  switch) shows per pack what was bought, sold and returned in a date range (this
+- **Packs** (Products row menu, products with units; anyone who can open
+  Products, no permission switch of its own) shows per pack what was bought, sold and returned in a date range (this
   month by default). `GET /api/products/:productId/packs?dateFrom&dateTo` (shop
   days, today when left out; 404 `PRODUCT_NOT_FOUND`) gives `{ packs: [{ unitId,
   label, barcode, unitQuantity, bought, sold, returned, left }], shopQuantity,
@@ -168,13 +181,22 @@ Products list marks that location **Minus stock**.
 
 - **Suppliers** have a balance: what the shop owes them. It starts at the opening
   balance, grows with each received order (including its taxes) and shrinks with
-  each payment.
+  each payment. When the supplier is added, the **Opening balance** select is
+  **We owe them (unpaid)** (the default) or, for a vendor paid before the shop
+  started using the system, **We paid them in advance (advance)**, with the
+  **Opening amount**. An opening advance is a balance below zero that shows as
+  **Advance**, and the next deliveries use it up like any advance. The opening
+  balance cannot be edited later. A supplier can keep up to 5 saved bank accounts (bank or
+  wallet, account title, account number or IBAN; a title or a number is
+  needed), edited in the supplier form and offered when paying them (see
+  Finance).
 - **Purchase orders**: `draft → ordered → received`, or `cancelled` from draft or
   ordered. Only drafts can be edited.
 - In the order form (new, draft edit and direct stock-in), scanning a unit barcode
   makes a pack line for that unit with the unit's quantity; scanning it again adds
   to that line (scanning a "Box of 8" twice gives "Biscuits · Box of 8" with 16
-  packets). A product picked from the search gets a line without a pack. For a
+  packets). Typing a unit's barcode and picking the result does the same; a
+  product picked by name gets a line without a pack. For a
   product with units, each line has a pack list under its name (**No pack** or
   one of its units; its accessible name is "Pack of" plus the line's name).
   Quantity stays in base units and cost per kg, per L or per piece. An order
@@ -196,8 +218,14 @@ Products list marks that location **Minus stock**.
 - **Receive** is one click in one transaction: each line can change its quantity
   (0 = not delivered), cost and expiry date. Stock goes in (shop-only products to
   the shop, the rest to the warehouse), the average cost updates, the supplier
-  balance grows and an optional payment made now is recorded. A second Receive
-  of the same order is rejected.
+  balance grows by `receivedTotal - paidAmount` (an advance the supplier holds is
+  used up first) and an optional payment made now is recorded. Paying more than
+  the bill keeps the extra as an advance. A payment made
+  now (`paidAmount` above 0) needs `accountId`, the money account it comes from
+  (400 `VALIDATION_ERROR` otherwise), and takes the same `paidTo`, `reference`
+  and `attachmentIds` as any supplier payment (see Finance). It is linked to the
+  order with the note "Paid on receiving PO-...". A second Receive of the same
+  order is rejected.
 - **Kaat** is stock lost before it reaches the shelf (sacking, dust, moisture or
   torn packets, for example 2 kg short on a 50 kg bag). Each received line can
   record a `kaatQuantity` in base units, up to the received quantity. The supplier
@@ -235,7 +263,8 @@ Products list marks that location **Minus stock**.
 - **Direct stock-in** creates the order and opens Receive at once, for goods that
   arrive without an order (for example the daily chicken delivery).
 - Supplier detail shows the statement (purchases, payments, running balance),
-  payments and the supplier's orders.
+  payments (with the account, paid to, reference, order and photos of each) and
+  the supplier's orders.
 - **Reorder** (Purchasing → Reorder, `GET /api/reports/reorder?days=14`, 1 to 90,
   default 14; needs the `reports` permission) suggests what to order for each
   active product: sales over the last 30 days (less returns) × `days` ÷ 30,
@@ -256,15 +285,86 @@ Products list marks that location **Minus stock**.
   received from this supplier can go back (else `PRODUCT_NOT_FROM_SUPPLIER`); a
   line's cost defaults to its latest received cost from this supplier, including
   its taxes, and can be lowered, not raised (`COST_ABOVE_LAST_RECEIVED`). Needs both `purchaseOrders`
-  and `supplierPayments`, since it lowers what we owe. The balance may go below zero: the supplier owes us
-  ("They owe us"). Returns show on the statement, can be printed as a debit note
+  and `supplierPayments`, since it lowers what we owe. The balance may go below zero: the supplier then
+  holds an **Advance** that their next deliveries use up. Returns show on the statement, can be printed as a debit note
   and are in the audit log. Retrying the same `clientRequestId` applies it once.
+
+### Automatic reorder drafts (Auto orders)
+
+When a product runs low, the system drafts its reorder by itself
+(`services/auto-reorder.service.js`). The manual **Reorder** page above is
+unchanged.
+
+- **When:** every stock change goes through `incrementStock`
+  (`services/stock.service.js`). When it takes a stock row from above its
+  `lowStockThreshold` to at or below it (a threshold above 0, the rule of "Low in
+  the warehouse" on the Dashboard), and that row is where the product is bought
+  into (the **warehouse**, or the **shop** for shop-only products), the product
+  is checked for a draft. Sales, transfers, adjustments, stock counts,
+  conversions and supplier returns all trigger it, and offline sales when they
+  sync. Low in the shop for a normal product does not draft: that needs a
+  transfer. The check is queued with `afterCommit`
+  (`lib/transaction.js`) and runs only after the change has committed, so a
+  change that fails drafts nothing. A failed draft is only logged and never fails
+  the change.
+- **Skipped** when the product is inactive or already on a draft or ordered
+  purchase order (manual or automatic).
+- **Quantity:** the last 30 days' sales of completed bills less returns, plus 20%
+  by default (changeable on the Auto orders page), rounded up (at 20%, 50 sold
+  gives 60, 100 sold gives 120), in base units (pcs, g, ml). It is not rounded
+  to packs. The percent is `reorderExtraPercent` in the settings (a whole number
+  from 0 to 200); the 30 days are fixed. Changing the percent leaves the lines
+  already on drafts as they are; only what is drafted after the change uses it.
+- **Supplier and cost:** the supplier and `receivedUnitCost` (before tax) of the
+  product's latest received order line, as in Reorder. An inactive supplier does
+  not count. Without one the product cannot be drafted (`no_supplier`); with no
+  sales in the 30 days neither (`no_sales`).
+- **One automatic draft per supplier:** the lines (each with its purchase
+  location) go on the supplier's open automatic draft, or on a new one with a
+  normal `PO-` number, the notes "Drafted automatically when the stock ran low."
+  and no `createdBy`. Lines added to a draft keep its taxes (if someone added
+  them) and recompute their amounts and `orderTotal` on the new subtotal.
+- **`source`:** purchase orders have `source: 'manual' | 'auto'` (`manual` by
+  default and for older orders). `GET /api/purchase-orders` (also with
+  `status=draft`) leaves out automatic drafts. Once marked as ordered they are
+  listed and received like any other order. The order page shows "Created
+  (time), automatically when stock ran low" instead of who created it.
+- Only a crossing drafts, so a cancelled automatic draft is not drafted again
+  until the stock goes above the threshold and falls again, or someone presses
+  **Check low stock now**. That button (`POST /api/purchase-orders/auto/check`)
+  drafts every active product that is low at its purchase location and on no
+  draft or ordered order and can be drafted, also products that were low before
+  or whose draft was cancelled, and returns `{ drafted }`, the number of products
+  added.
+- **Auto orders page** (`/purchase-orders/auto`, **Purchasing → Auto orders**,
+  management, and cashiers with `purchaseOrders`): one card per automatic draft with the supplier, PO number, drafted
+  time, and per line the stock now (warehouse and shop), sold in 30 days, order
+  quantity, unit cost and total, and the order total. **Edit** (the normal draft
+  edit page), **Cancel** and **Mark as ordered** need `purchaseOrders`; an
+  edited draft stays on this page until it is ordered. A **Low stock on no
+  order** card lists the low products on no draft or ordered order with the
+  reason, or what Check low stock now would draft. **Extra on top of sales (%)**
+  with **Save** (`purchaseOrders`) sets the percent; a number outside 0 to 200
+  shows "Enter a whole number from 0 to 200", and saving shows "New drafts will
+  order the sales plus N%.". The change is in the audit log as a settings change
+  ("Reorder extra percent", from and to). The menu link shows the number
+  of drafts as a badge and the Dashboard's **Needs attention** has an **Auto
+  orders to check** tile; both refresh every minute.
+
+| Method | Path | Access | Notes |
+|---|---|---|---|
+| GET | `/api/purchase-orders/auto` | management, or a cashier with `purchaseOrders` or `receivePurchaseOrders` | `{ salesDays: 30, extraPercent, purchaseOrders, lowProducts }` (`extraPercent` is the setting, 20 by default). `purchaseOrders`: the automatic drafts, newest first, each item with `stock: { warehouse, shop, total }` and `soldQuantity`. `lowProducts: [{ productId, name, unitType, stock, soldQuantity, quantity, supplier, reason }]`, `reason` null, `no_supplier` or `no_sales` |
+| POST | `/api/purchase-orders/auto/check` | `purchaseOrders` | `{ drafted }` |
+| PUT | `/api/purchase-orders/auto/extra-percent` | `purchaseOrders` | `{ extraPercent }` (a whole number from 0 to 200) -> `{ settings }`, which include `reorderExtraPercent`. Writes a `settings.update` audit entry |
+| GET | `/api/purchase-orders` | management, or a cashier with `purchaseOrders` or `receivePurchaseOrders` | Leaves out automatic drafts (`source: 'auto'`, `status: 'draft'`) |
 
 ## Selling (`/pos`)
 
 - Scan a barcode or search by name or SKU. A unit barcode adds that unit at its
-  price, so a promo barcode sells at the promo price.
-- Picking a product opens its units and a **custom quantity** (for example 1.5 kg
+  price, so a promo barcode sells at the promo price. Typing a unit's exact
+  barcode without Enter and clicking the search result also adds that unit
+  (a promo pack or a box) straight to the cart, with no units dialog.
+- Picking a product found by name opens its units and a **custom quantity** (for example 1.5 kg
   priced from the rate). Each unit button also shows how many of that unit the
   shop stock makes, "Enough for N" (with 15 kg of atta in the shop, a 5 kg bag
   shows "Enough for 3" and a 10 kg bag "Enough for 1"), or "Not enough in shop"
@@ -323,8 +423,8 @@ Products list marks that location **Minus stock**.
   sale request id, so a sale it already made cannot repeat. The checkout fields
   (discount, customer, cash) are not held.
 - **Price check** (F6) opens a panel where a scanned or typed product shows its
-  rate, unit prices (the scanned unit highlighted) and shop stock, without
-  touching the cart.
+  rate, unit prices (the scanned unit highlighted, also when its barcode is
+  typed and the result clicked) and shop stock, without touching the cart.
 - Online, prices always come from the server. If they changed since the till
   loaded, the sale is rejected with the new total and the cart shows the new
   prices. Offline the till's saved prices stand (see Offline till).
@@ -348,7 +448,9 @@ Products list marks that location **Minus stock**.
 - The receipt ends with a barcode of its invoice number. On **Sales**, scanning
   it (or typing the number, such as `12` or `INV-000012`, or an offline slip
   number such as `OFF-K7Q2-000001`) and pressing Enter opens that sale: what was
-  bought, when and by which cashier. A cashier can open only their own sales.
+  bought, when and by which cashier. A cashier without `voidsAndReturns` or
+  `reports` can open only their own sales of today (shop time zone): `GET /api/sales` ignores their dates and search days,
+  and `GET /api/sales/:id` answers 404 for an older sale.
 
 ### Scale barcodes
 
@@ -406,7 +508,7 @@ The till then keeps selling for the whole day, cash only, and syncs later.
 - **Refunds offline.** **Return (Alt+T)** refunds items without a receipt in
   cash at the saved prices and saves the refund on the till ("Refund saved on
   this till: give Rs X back in cash. It syncs when the internet is back."). It
-  needs the same manager or owner with `voidsAndReturns` as online. A receipt
+  needs `voidsAndReturns`, as online. A receipt
   return needs the internet ("Returns from a receipt need the internet. Without
   it, scan or search the items to refund them.").
 - **Sync queue.** Bills wait in the `queue` store of this browser, per user: the
@@ -427,7 +529,7 @@ The till then keeps selling for the whole day, cash only, and syncs later.
   **Remove bill**), which loses it for good.
 - **API.** `POST /api/sales/offline` (`sell`) `{ clientRequestId, offlineNo,
   soldAt, items, discount?, cashReceived, expectedTotal }`, and `POST
-  /api/sales/returns/offline` (management + `voidsAndReturns`) `{
+  /api/sales/returns/offline` (`voidsAndReturns`) `{
   clientRequestId, returnedAt, items, expectedTotal, reason? }`. Each item is an
   item of `POST /api/sales` plus the `unitPrice` the till charged (of one unit,
   or the rate per kg, L or piece). `offlineNo` must match `OFF-XXXX-000000` in
@@ -477,7 +579,8 @@ The till then keeps selling for the whole day, cash only, and syncs later.
     window, as from the sale page. A voided sale, an unknown number or a fully
     returned sale is explained in the window. Offline, see Offline till.
   - Without a receipt, items are scanned or searched like at the till (a unit
-    barcode adds that unit, a loose item asks how much) and priced at today's
+    barcode, scanned or typed and clicked, adds that unit; a loose item asks
+    how much) and priced at today's
     prices. `POST /api/sales/returns` `{ clientRequestId, items, expectedTotal,
     reason? }` (items as in a sale) refunds the cash-rounded total in cash, puts
     every item back on the shop stock (`sale_return` movements) and saves a
@@ -508,8 +611,8 @@ A khata is a customer's running credit account.
   money" filters. Each customer has a name, an optional unique phone
   (`CUSTOMER_PHONE_TAKEN`, 409), address, notes, a **credit limit** and a balance.
 - **Credit limit:** the most the customer may owe. **0 means no credit at all.**
-  Only a user with the `customers` permission can set it; a cashier can add a
-  customer from the till, always with limit 0.
+  Only a user with the `customers` permission can set it; anyone else who sells
+  can add a customer from the till, always with limit 0.
 - **At the till**, pick a customer in checkout and enter the **On khata**
   amount. The rest is paid now, in cash or by the chosen method. A sale over the limit is rejected with 409
   `CREDIT_LIMIT_EXCEEDED` (details: `creditLimit`, `balance`, `available`);
@@ -533,6 +636,200 @@ A khata is a customer's running credit account.
 | POST | `/api/customers/:customerId/payments` | `sell` | `{ clientRequestId, amount, note? }` -> 201 |
 | POST | `/api/customers/:customerId/payments/:paymentId/void` | manager + `customers` | `{ reason }` |
 
+## Finance
+
+The **Finance** menu group (**Overview**, **Accounts**, **Supplier payments**,
+**Expenses**) shows where the shop's money is and what was paid out, from which
+account, to whom, and with photos of the slips. Management sees it; a cashier
+needs the `accounts` permission ("Accounts and expenses"), or `supplierPayments`
+for **Supplier payments** only. Changing anything needs the action's own
+permission (below), and voiding money in, a move or an expense is super_admin
+only.
+
+### Money accounts
+
+- An account is a place the shop keeps money: `cash` (the till, for example
+  "Cash in shop"), `bank` or `wallet` (JazzCash, Easypaisa). It has a name
+  (unique ignoring case, up to 60 characters, else 409 `ACCOUNT_NAME_TAKEN`),
+  optional bank or wallet name, account title and account number (or mobile
+  number), an opening balance and a balance. The type and the opening balance
+  are fixed at creation; the rest can be edited. Accounts are deactivated, never
+  deleted. An inactive account takes no new money (400 `ACCOUNT_INACTIVE`), but
+  a void still puts money back in it.
+- Every change is an entry in the account's ledger (`AccountEntry`, append
+  only) with a signed amount (+ in, - out) and the balance after it. Entry
+  types: **Opening balance** (posted when an account opens with more than 0),
+  **Money in** (`IN-000001`), **Moved out** and **Moved in** (both sides of a
+  move share one `MOV-000001` number), **Supplier payment**, **Expense**,
+  **Sales takings** (sales money from an approved cash count, linked to the
+  count, see Cash count) and **Reversal**. Balances change with `$inc` inside the same transaction as the
+  record that moves the money.
+- **Balances may go below zero.** Sales money reaches the accounts only when a
+  cashier's cash count is approved (see Cash count), so paying out in cash
+  before that can take the cash account below zero. Sales rung up by a manager
+  or the super_admin are never sent; record them, or the owner putting money
+  in, with **Money in**.
+- **Money in** (`accounts`): amount, where it came from (a note, required),
+  date and time (empty means now, never in the future) and up to 5 photos.
+- **Move money** (`accounts`): from and to (two different accounts), amount,
+  date and time and an optional note, for example cash deposited in the bank.
+  Both entries are written in one transaction.
+- **Void** (super_admin only, with a reason): money in and moves only. The
+  entry (both sides of a move) is marked voided and a **Reversal** entry dated
+  now puts the money back. Supplier payments and expenses are voided from their
+  own records, which post the reversal themselves.
+- **Accounts** (`/finance/accounts`) lists the active accounts (or all) with the
+  type, bank or wallet details, balance and status, and with `accounts` the
+  **Add account**, **Edit**, **Money in** and **Move money** buttons. The account
+  page (`/finance/accounts/:accountId`) shows its details and the ledger of the
+  chosen days (today by default): **Balance before these dates**, each entry
+  with date, type, reference, details, **In**, **Out**, the running **Balance**
+  and photos, then **Balance at the end**. A supplier payment's reference links
+  to the supplier and an expense's to the expense, for users who may open them.
+- `pnpm seed` creates an active cash account "Cash in shop" (opening balance 0)
+  when no account has that name, and chooses it for Cash sales in **Settings →
+  Sales money** when Cash has no account yet.
+
+### Supplier payments
+
+- **Record payment** (supplier page, **Payments** tab, `supplierPayments`):
+  **Amount**, **From account** (required; the first active cash account is
+  chosen at first), **Paid to (optional)** (their bank account or the person
+  who took the cash, up to 200 characters; each saved bank account of the
+  supplier is a button that fills it in), **Reference (optional)** (transaction
+  id or cheque number, up to 100), **Date and time** (now by default, never in
+  the future), **For purchase order (optional)** (an ordered or received order
+  of this supplier; the API takes any of its orders that is not cancelled, else
+  400 `PURCHASE_ORDER_INVALID`; only shown to staff who can open purchase
+  orders), **Note (optional)** and up to 5 photos.
+- The amount leaves the chosen account as a **Supplier payment** entry. The
+  payment keeps the account and its type as `method` (`cash`, `bank` or
+  `wallet`). Payments made before money accounts have no account and read as
+  cash.
+- **Advances:** a payment may be more than we owe. The extra stays with the
+  supplier as an advance, a balance below zero, and the next delivery uses it
+  up first. The **Amount** hint says "Rs ... is more than we owe and is kept as
+  an advance.", and the toast adds "Rs ... of it is an advance.". The same
+  holds for **Paid now** on Receive. A supplier balance shows as **Unpaid Rs
+  ...** (`balance` above 0, we owe them), **Advance Rs ...** (below 0, paid
+  ahead or goods sent back) or **Paid up** (0): on the suppliers list (with
+  the **Filter by balance** select, `GET /api/suppliers?balance=unpaid|advance|paid_up`),
+  the supplier page, the statement's balance lines and the Record payment
+  dialog ("Now: Unpaid Rs ...").
+- **Void** (`voidSupplierPayments`, with a reason; the button shows only with
+  the switch, and without it the API answers 403 `PERMISSION_DENIED`): the
+  amount is owed to the supplier again and goes back to its account as a
+  **Reversal** entry dated now.
+  A payment made before money accounts puts nothing back in an account.
+- The supplier's **Payments** tab and the **Supplier payments** page
+  (`/finance/payments`) list each payment with its number, date and time,
+  amount, **From** account, **Paid to**, **Reference**, **Purchase order**,
+  photos and status. The page lists every supplier's payments, newest first,
+  this month by default, with supplier, account and date filters. A cashier
+  who has `accounts` but no supplier permission sees supplier names as plain
+  text and has no supplier filter; without purchase order access the order
+  number is plain text too.
+
+### Expenses
+
+- An expense (`EXP-000001`, `accounts`) is money paid out, products given from
+  stock, or both, for example the electricity bill, a rickshaw, or tea and
+  biscuits taken from the shelf for the office. It has a **Category**, **Paid
+  to** (a person or a place such as Office, up to 120 characters; the owner gets
+  the staff names as suggestions), an **Amount** with its **From account**
+  (needed when the amount is above 0), **Date and time**, **Reference**,
+  **Note**, **Items from stock** and up to 5 photos. It needs an amount or at
+  least one item.
+- The money leaves the account as an **Expense** entry ("Paid to ..."). Items
+  are taken from the shop or the warehouse (one place per expense; shop-only
+  products cannot come from the warehouse, 400 `SHOP_ONLY_PRODUCT`) as
+  `expense` stock movements, never below zero (409 `INSUFFICIENT_STOCK`). Each
+  item is valued at the product's average cost (`unitCost`, `cost`, and the
+  expense's `itemsCost`). These cost fields follow the `reports` permission.
+- Categories come from **Settings → Expense categories**: by default Office,
+  Staff, Rent, Electricity and bills, Transport and Other; 1 to 30 names, each up
+  to 40 characters and different ignoring case. A category outside the list is
+  400 `EXPENSE_CATEGORY_INVALID`. An expense keeps the category text, so a
+  rename or removal leaves old expenses as they were.
+- **Expenses** (`/finance/expenses`) lists them, newest first, this month by
+  default, with category, account, status and date filters and a search by
+  number or paid to (a search covers every date). Above the list: **Paid out**
+  (completed expenses only) and, for users who see cost, **Items from stock at
+  cost**. A row opens the expense with its items and photos.
+- **Void** (super_admin only, with a reason): the items go back to the place
+  they came from (`expense_void` movements) and the money goes back to the
+  account as a **Reversal** entry dated now. The original ledger entry is marked
+  voided.
+
+### Overview
+
+**Overview** (`/finance`) has five cards: **In accounts** (the balances of the
+active accounts added up, with their count), **Unpaid to suppliers** and
+**Advance with suppliers** (now, each with its number of suppliers), and
+**Paid to suppliers** and **Expenses** (completed
+payments and expenses in the chosen days, this month by default; the expense
+card counts money only, not items). Under them: **Accounts** (each active
+account and its balance), **Expenses by category** (each links to the filtered
+expenses list), **Unpaid to suppliers** and **Advance with suppliers** (10
+each, biggest first; the totals cover every supplier).
+
+### Photos (receipts, bank slips)
+
+- Photos are kept on the shop's own server, in the folder `UPLOADS_DIR`
+  (default `uploads` inside `backend/`; a relative path is resolved from
+  `backend/`). No cloud service is used. The database keeps only the file name,
+  type, size, who uploaded it and which record owns it (`Attachment`).
+- The browser shrinks each photo to at most 1600 px on its long side and saves
+  it as WebP (quality 0.85; JPEG where the browser cannot write WebP), which
+  also drops EXIF data such as the location. The server takes at most 2 MB, and
+  checks the type from the file's bytes, never from the header: WebP, AVIF, PNG
+  or JPEG, anything else is 400 `UNSUPPORTED_IMAGE`.
+- A photo is uploaded as soon as it is picked and belongs to nobody until a
+  record is saved with it. A record takes at most 5 photos, each uploaded by the
+  same user and not used by another record (400 `ATTACHMENT_INVALID`). Uploads
+  no record took within 24 hours are deleted (file and document) when the next
+  photo is uploaded.
+- Photos are not public: `GET /api/attachments/:attachmentId` needs a signed-in
+  user with access and answers with `Cache-Control: private, max-age=86400`,
+  `X-Content-Type-Options: nosniff` and `Content-Security-Policy: default-src
+  'none'`. A missing photo or file is 404 `ATTACHMENT_NOT_FOUND`.
+- Backups copy the folder and restores put it back (see
+  [BACKUP.md](BACKUP.md)).
+
+### Finance API
+
+"Area" means management, or a cashier with any of the listed permissions.
+Money is in paisa (at most Rs 1 billion per amount), times are ISO date-times
+with an offset, and creates take a `clientRequestId`, so a retried request is
+recorded once (200 with the same record).
+
+| Method | Path | Access | Notes |
+|---|---|---|---|
+| GET | `/api/finance/summary` | area: `accounts` | `dateFrom, dateTo` (today when left out) -> `{ summary: { accounts: { total, count }, suppliers: { unpaid, unpaidCount, advance, advanceCount, unpaidSuppliers, advanceSuppliers }, supplierPayments: { amount, count }, expenses: { amount, count, byCategory } } }` |
+| GET | `/api/money-accounts` | area: `accounts`, `supplierPayments`, `receivePurchaseOrders` | `status` (`active` default, or `all`) -> `{ accounts }` |
+| POST | `/api/money-accounts` | `accounts` | `{ name, type, bankName?, accountTitle?, accountNumber?, openingBalance? }` -> 201 `{ account }` |
+| PATCH | `/api/money-accounts/:accountId` | `accounts` | `{ name?, bankName?, accountTitle?, accountNumber?, isActive? }` -> `{ account }` |
+| GET | `/api/money-accounts/:accountId/entries` | area: `accounts` | `dateFrom, dateTo, page, limit` -> `{ account, openingBalance, entries, closingBalance, pagination }`; each entry has its running `balance` |
+| POST | `/api/money-accounts/:accountId/money-in` | `accounts` | `{ clientRequestId, amount, note, occurredAt?, attachmentIds? }` -> 201 `{ entry, account }` |
+| POST | `/api/money-accounts/transfers` | `accounts` | `{ clientRequestId, fromAccountId, toAccountId, amount, occurredAt?, note? }` -> 201 `{ entries, accounts }` |
+| POST | `/api/money-accounts/entries/:entryId/void` | super_admin | `{ reason }`. Money in and moves only (400 `ENTRY_NOT_VOIDABLE`); 409 `ENTRY_ALREADY_VOIDED` |
+| GET | `/api/supplier-payments` | area: `supplierPayments`, `accounts` | `supplierId, accountId, dateFrom, dateTo, page, limit` -> `{ payments, pagination }`, each with `supplier: { id, name }` |
+| POST | `/api/suppliers/:supplierId/payments` | `supplierPayments` | `{ clientRequestId, accountId, amount, paidAt?, paidTo?, reference?, purchaseOrderId?, note?, attachmentIds? }` -> 201 `{ payment, supplier }` |
+| POST | `/api/suppliers/:supplierId/payments/:paymentId/void` | `voidSupplierPayments` | `{ reason }` -> `{ payment, supplier }` |
+| GET | `/api/expenses` | area: `accounts` | `page, limit, dateFrom, dateTo, category, accountId, status, search` -> `{ expenses, totals: { amount, itemsCost? }, pagination }` |
+| POST | `/api/expenses` | `accounts` | `{ clientRequestId, category, paidTo, amount?, accountId?, paidAt?, reference?, note?, items?: [{ productId, location, quantity }], attachmentIds? }` -> 201 `{ expense }` |
+| GET | `/api/expenses/:expenseId` | area: `accounts` | `{ expense }`; 404 `EXPENSE_NOT_FOUND` |
+| POST | `/api/expenses/:expenseId/void` | super_admin | `{ reason }` -> `{ expense }`; 409 `EXPENSE_ALREADY_VOIDED` |
+| POST | `/api/attachments` | area: `accounts`, `supplierPayments`, `receivePurchaseOrders` | Raw image body (`Content-Type: image/webp`, `image/avif`, `image/png` or `image/jpeg`), at most 2 MB -> 201 `{ attachment: { id, contentType, size, createdAt } }` |
+| GET | `/api/attachments/:attachmentId` | same as upload | The image |
+
+Records with photos return `attachments: [{ id, contentType }]`. Account
+creates and edits, money in, moves, entry voids, expenses and their voids are
+in the audit log (`money_account.create`, `money_account.update`,
+`money_in.create`, `money_transfer.create`, `account_entry.void`,
+`expense.create`, `expense.void`), next to `supplier_payment.create` and
+`supplier_payment.void`.
+
 ## Reports
 
 **Reports** shows sales totals for a date range (in the shop's time zone, this month
@@ -550,9 +847,10 @@ with the same fields per `month` (`YYYY-MM`). Both need the `reports` permission
 **Top products** (`GET /api/reports/top-products`) takes `sort=revenue` (default) or
 `sort=quantity` (kg, L and pieces compared alike).
 
-The **Dashboard** of the owner, and of managers with the `reports` permission, shows
-this month against last month (same days), daily and monthly sales charts, top
-products and sales by category. Cashiers keep their own sales today. Every chart has a
+The **Dashboard** of the owner, and of managers and cashiers with the `reports`
+permission, shows this month against last month (same days), daily and monthly
+sales charts, top products and sales by category. Other cashiers keep their own
+sales today. Every chart has a
 screen reader summary; the Reports page also shows each chart's numbers as a table.
 The kaat report (`GET /api/reports/kaat`) totals kaat by product and supplier
 for orders received in the date range, valued at each line's received cost.
@@ -571,7 +869,7 @@ lists active products with stock on hand and no completed sale in the last
 largest value first.
 
 **Stock overview** (**Inventory → Stock overview**, `/inventory/stock`;
-management with `reports`) lists each product's stock in the warehouse, the shop
+anyone with `reports`) lists each product's stock in the warehouse, the shop
 and in total, its average cost, last cost and sale price, the stock value at
 average cost, the retail value at the sale price per kg, L or piece (offer and
 unit prices are not used), the expected profit (retail value less stock value)
@@ -630,14 +928,138 @@ less refunds). Old sales without a method count as cash. Reports shows it as the
 **Payments** table (with CSV); the Dashboard shows it as **Payments today**, where
 the cash one is "Cash in drawer today".
 
-The **Dashboard** shows today's sales (a cashier sees only their own, without
-profit) and, for the manager and super_admin, low stock per location and expired
-batches.
+The **Dashboard** shows today's sales (a cashier without `reports` sees only
+their own, without profit) and, for the manager and super_admin, low stock per location, expired
+batches and the automatic drafts to check (see Automatic reorder drafts). With `reports`, From and To dates above the cards check other days:
+the cards and the payments card (then called **Payments**) use those days. The
+sales summary gives a cashier without `reports` only today, whatever dates are
+sent.
+
+## Cash count
+
+A cashier counts their drawer to close a **counting period**: everything since
+their last approved count. Each cashier has their own period. It is not a
+shift: a count does not close or lock the till, and a cashier can count many
+times a day (for example at lunch and at closing). A manager or the
+super_admin then approves or rejects the count. Only an approved count closes
+the period and sends its money to the money accounts.
+
+- The money of each drawer is kept as drawer entries (`DrawerEntry`), and each
+  entry belongs to exactly one period. A sale (the part not on khata) goes to
+  the cashier who made it. A void or a refund comes out of the drawer of the
+  cashier who made the bill, by the bill's payment method. A return without a
+  receipt comes out of the drawer of whoever made it. A khata payment (cash
+  only) goes to whoever took it, and its void comes out of the same drawer.
+  Saving a count claims every entry of the cashier not yet in a count, so a
+  sale saved a moment later goes to the next period.
+- **Expected** cash = **Opening float** (the cash the last approved count kept
+  in the drawer, 0 before the first count) + **Cash sales** - **Cash refunds**
+  (refunds and voids) + **Khata received**. JazzCash, Easypaisa, bank and card
+  are not in the cash; their takings of the period (sales less refunds and
+  voids) are kept on the count.
+- On the cashier's **Dashboard**, the **Cash count** card says "Not counted yet
+  today. Your drawer should hold Rs 12,450." (after a count today: "Your drawer
+  should now hold Rs 3,200.") and "Your next count covers everything since"
+  the date and time of the last approved count ("This is your first count, so
+  it covers all your sales so far." before the first one). It also shows the
+  latest count of today, or the one waiting, with its status and, once
+  approved, what was sent to the accounts.
+- **Count cash** opens a dialog with how many notes of Rs 5,000, 1,000, 500,
+  100, 50, 20 and 10, the total of the coins, **Keep in drawer (float)** and an
+  optional note. The summary below shows Opening float, Cash sales, Cash
+  refunds, Khata received, **Expected**, **Counted**, **Difference** (**Short
+  by** in red, **Over by** or **Matches**) and **Hand over** (counted less
+  kept). The float cannot be more than the counted cash (400
+  `VALIDATION_ERROR` on `retained`, "Keep back no more than you counted").
+  **Goes to the accounts after approval** lists the cash to hand over and the
+  other methods' takings of the period with their accounts ("No account set"
+  where none is chosen, with a red line that a manager cannot approve the count
+  until one is chosen).
+- The server works out the expected cash, the difference, the shortage and the
+  excess (kept apart; one of them is 0) and the handed-over cash when the
+  count is saved.
+- Offline bills still waiting on the till are not in the expected cash yet; the
+  dialog warns while the cashier has any.
+- A new count is **Waiting for approval**. Nothing goes to any account yet.
+  One count per cashier can wait at a time: until it is reviewed, **Count
+  cash** is disabled and the card says "Your last count is waiting for
+  approval. Count again after it is reviewed." Sales made meanwhile go into
+  the next period.
+- **Cash counts** (`/cash-counts`; management always, a cashier only with
+  `reports`, to read) lists every cashier's counts of the chosen days (today by
+  default) with **Period** (from the last approved count, or "First count", to
+  this count), **Cashier**, **Expected** (with its parts), **Counted** (with the
+  notes and coins), **Short/Over**, **Kept in drawer**, **Handed over**,
+  **Note**, **Status** and **Sent to accounts**. The **Waiting for approval**
+  filter shows the waiting counts of any day, so yesterday's close can be
+  approved in the morning.
+- **Approve** (super_admin or manager) closes the period. The handed-over cash
+  goes to the account for Cash in **Settings → Sales money**, and each other
+  method's takings of the period to its account, as **Sales takings** entries
+  ("Cash handed over", "JazzCash sales" and so on) linked to the count. The
+  kept float is never sent and is not sales: it opens the cashier's next
+  period. The shortage or excess is not posted on its own; the account gets
+  the cash actually handed over. Each approval moves only its own period's
+  money and never changes earlier postings.
+- Approving is **blocked** while the account for Cash, or for any method with
+  takings in the count, is not chosen or is closed. The Approve dialog then
+  shows a red "Choose a finance account for Cash and Card" (the methods
+  missing), "A count with this money cannot be approved until one is chosen in
+  Settings under Sales money.", with an **Open Settings** link for the
+  super_admin or "Ask the owner to choose one." for a manager, and its
+  **Approve** button is disabled. The Cash counts page shows the same warning
+  under its title while Cash has no active account.
+- **Reject** (super_admin or manager, with an optional reason): nothing moves,
+  the count's entries go back to the open period, and the cashier's next count
+  includes everything again.
+- When two managers approve the same count at once, only one approval counts;
+  the other gets "This cash count is already reviewed".
+- The audit log has **Cash count approved** (`cash_count.approve`) and **Cash
+  count rejected** (`cash_count.reject`).
+- Only cashiers count the drawer, so sales a manager or the super_admin rings up
+  on the till are not sent this way. Record them with **Money in**.
+- **After updating from an earlier version:** sales, refunds and khata
+  payments saved before the update are in no counting period, so each
+  cashier's first count after the update covers only new ones. Approve or
+  reject the counts still waiting before you update.
+
+**Sales money** (in **Settings**, super_admin only) chooses one account per
+payment method (Cash, JazzCash, Easypaisa, Bank transfer, Card), or **No
+account**. A count with money of a method that has no account cannot be
+approved. Only active accounts can be newly chosen; a chosen account that was
+closed later shows "This account is closed, so a cash count with this money
+cannot be approved." It is
+`salesAccounts: { cash, jazzcash, easypaisa, bank, card }` (an account id or
+`null`) in `GET` and `PATCH /api/settings`. `pnpm seed` chooses "Cash in shop"
+for Cash; `seed:demo` chooses its "JazzCash" wallet for JazzCash and "Meezan
+Bank" for Bank transfer and Card, for methods that have no account yet.
+
+| Method | Path | Access | Notes |
+|---|---|---|---|
+| GET | `/api/cash-counts/today` | cashier | `{ period: { since }, expected: { openingFloat, cashSales, cashRefunds, khataPayments, total }, salesMoney: [{ method, takings, account }], pending, cashCounts }`: the open period (`since` is `null` before the first count), its money per method with the account it goes to (or `null`), the waiting count (or `null`) and the counts of today |
+| POST | `/api/cash-counts` | cashier | `{ clientRequestId, notes: { "5000": 2, ... }, coins?, retained?, note? }` (`retained` is the float kept in the drawer) -> 201 `{ cashCount }` (200 on a replay). 400 `VALIDATION_ERROR` when `retained` is more than the counted cash, 409 `CASH_COUNT_PENDING` while a count of the cashier waits |
+| GET | `/api/cash-counts` | management, a cashier with `reports` | `page, limit, dateFrom, dateTo, status` (`pending`, `approved` or `rejected`); today by default. `status=pending` without dates returns the waiting counts of every day |
+| POST | `/api/cash-counts/:cashCountId/approve` | super_admin, manager (no permission switch) | `{}` -> `{ cashCount }`; closes the period and sends its money. 404 `CASH_COUNT_NOT_FOUND`, 409 `CASH_COUNT_NOT_PENDING` (already approved or rejected), 409 `SALES_ACCOUNT_MISSING` (the methods without an active account in `details`), 409 `CASH_COUNT_OUTDATED` (another count of the cashier closed this period first; reject it) |
+| POST | `/api/cash-counts/:cashCountId/reject` | super_admin, manager | `{ note? }` (the reason, up to 500 characters) -> `{ cashCount }`; nothing moves and the period stays open. 404 `CASH_COUNT_NOT_FOUND`, 409 `CASH_COUNT_NOT_PENDING` |
+
+A count in the API has `period` (`{ since, until }`; `since` is `null` for a
+cashier's first count), `expected` (`{ openingFloat, cashSales, cashRefunds,
+khataPayments, total }`), `counted`, `difference`, `shortage` and `excess`,
+`retained` (the float kept), `handedOver` (counted less retained), `status`
+(`pending`, `approved` or `rejected`), `takings` (each method's money of the
+period; for cash, the cash sales less refunds plus khata received), `review`
+(`{ by: { id, name }, at, note }`, or `null` while waiting) and `postings`
+(what approval sent to each account, empty until then). Counts saved before
+approvals existed read as approved, and counts saved before periods existed
+as keeping nothing back (`retained` 0, `handedOver` the counted cash).
+
+Note counts are whole numbers from 0 to 100,000; only the notes above are
+accepted (400 otherwise). Money is in paisa, as everywhere.
 
 ## Demo data
 
 ```bash
-pnpm seed                         # staff accounts
+pnpm seed                         # staff accounts and the "Cash in shop" account for cash sales
 pnpm --filter backend seed:demo   # sample shop
 ```
 
@@ -651,4 +1073,10 @@ scale barcodes (prefix 27; Chicken is scale code 101, Daal Mash 102) and prints 
 example label. The cashier has three sales (one on khata) and took a khata
 payment. A completed shop count of Daal & Chawal finds 200 g of daal
 short. Cheeni sells on a low margin (flagged in the margins report), and products
-such as Ketchup never sell (dead stock report).
+such as Ketchup never sell (dead stock report). Next to "Cash in shop" it adds
+a "Meezan Bank" account (opening balance Rs 150,000) and a "JazzCash" wallet
+(Rs 8,000) when no account has those names, and sends JazzCash sales to the
+wallet and Bank transfer and Card sales to "Meezan Bank" (only for methods
+that have no account in **Settings → Sales money**). The demo supplier payments come
+from "Cash in shop" (which therefore goes below zero), and one supplier has a
+saved HBL account.

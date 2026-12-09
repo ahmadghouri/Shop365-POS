@@ -13,7 +13,8 @@ The PDF user manual and how to rebuild it are in [manual/](manual/) (`build-pdf.
 - Roles: `super_admin` (owner), `manager`, `cashier`. No public sign-up, no
   Google sign-in. The super_admin can do everything the manager can, plus staff
   and settings. The manager cannot touch staff or settings.
-- Per-manager permission switches (Staff → Permissions), all on by default.
+- Per-person permission switches (Staff → Permissions) for managers (all on by
+  default) and cashiers (only Sell on by default).
 - One warehouse and one shop. No sales tax.
 - Payment: cash by default; **Other** at the till takes JazzCash, Easypaisa,
   Bank transfer or Card. One method per bill (plus customer khata), no split
@@ -36,6 +37,12 @@ The PDF user manual and how to rebuild it are in [manual/](manual/) (`build-pdf.
   for the full quantity, the unit cost rises.
 - Runs locally on a shop PC for now. Docker, offline till and email/Slack are
   postponed.
+- Photos of receipts and bank slips are stored on the shop's own server (an
+  uploads folder), never with a cloud service such as Cloudinary, Azure or AWS.
+- Sales money goes to the money accounts only when a manager or the owner
+  approves a cashier's cash count, never when the sale is made. Sales rung up
+  by a manager or the owner are recorded with **Money in**. Account balances
+  may go below zero until then.
 - Way of working: pnpm only, shadcn/ui only, TanStack Query, minimal code, no
   dead code, one-line comments. Nothing is committed or pushed without the
   owner's explicit permission.
@@ -87,6 +94,79 @@ The PDF user manual and how to rebuild it are in [manual/](manual/) (`build-pdf.
     `paymentReference` (old sales read as cash); the receipt, sale page, Sales
     list (column and filter), audit log, Reports (**Payments** table) and
     Dashboard (**Payments today**, "Cash in drawer today") show it.
+14. **Cashier permissions** (owner request, 2026-12-09): the Staff →
+    Permissions switches now work for cashiers too. A cashier starts with only
+    Sell; each switch turned on opens that action and the pages it needs
+    (`requireAccess` on the backend routers, `PAGE_ACCESS` and `hasAccess` in
+    the web app). Voids and returns or Reports also show every cashier's sales
+    on any day. Only changes from the role defaults are stored
+    (`deniedPermissions`, new `grantedPermissions`), and a role change resets
+    them. A cashier in a management area without a switch now gets 403
+    `PERMISSION_DENIED` (was `FORBIDDEN`); a super_admin's
+    permissions are fixed (409 `PERMISSIONS_FIXED`, was `NOT_A_MANAGER`).
+    Staff, Settings, the audit log and the drawer's cash count stay role-based.
+15. **Finance** (owner request, 2026-12-09): record which supplier was paid,
+    how much, from which of our accounts, to which of their accounts or which
+    person, when, for which purchase order, with photos of the proof; see who
+    we owe and who owes us; record other payments (expenses) in money or in
+    products from stock. A new **Finance** menu group: **Overview**
+    (`/finance`), **Accounts** (cash, bank and wallet accounts with an opening
+    balance, **Money in**, **Move money** and a ledger with running balance),
+    **Supplier payments** (every payment, with supplier, account and date
+    filters) and **Expenses** (categories from Settings, money from an account
+    and/or items from stock at average cost). Supplier payments, also the one
+    made on Receive, now come from an account and keep paid to, reference,
+    purchase order and up to 5 photos; suppliers keep up to 5 saved bank
+    accounts. Photos are resized in the browser and stored in `UPLOADS_DIR`;
+    backups and restores include the folder. A new permission `accounts`
+    ("Accounts and expenses", 12 switches now): on for managers, off for
+    cashiers. Voiding money in, a move or an expense is super_admin only.
+    Later the same day the owner asked for **advances**: a supplier may be
+    paid more than we owe (also with **Paid now** on Receive), the extra stays
+    as an advance (balance below zero) and the next delivery uses it up
+    first. Supplier balances now read **Unpaid Rs ...**, **Advance Rs ...** or
+    **Paid up** on the suppliers list, the supplier page and the Finance
+    overview; `GET /api/suppliers` takes `balance=unpaid|advance|paid_up`
+    instead of `hasBalance`. `pnpm seed` adds a "Cash in shop" account. Details in
+    [POS.md](POS.md#finance).
+16. **Sales money to accounts** (owner request, 2026-12-09): a cashier's cash
+    count is saved as **Waiting for approval**; a manager or the owner
+    approves or rejects it on **Cash counts** (management always sees that
+    page now, a cashier only with `reports`). Only approval sends money: the
+    counted cash and the day's JazzCash, Easypaisa, Bank transfer and Card
+    takings go to the accounts chosen in the new **Settings → Sales money**,
+    as **Sales takings** entries linked to the count. `pnpm seed` maps
+    Cash to "Cash in shop". The same day, a supplier's opening balance can
+    be an advance (**We paid them in advance (advance)**) for vendors paid
+    before the shop started using the system. Details in
+    [POS.md](POS.md#cash-count).
+17. **Cash closing by period** (owner request, 2026-12-09): a count no longer
+    covers "the day". Each approved count closes the cashier's own counting
+    period (everything since their last approved count; many counts a day,
+    not a shift). The expected cash is the opening float plus cash sales,
+    less cash refunds and voids (taken from the drawer of the bill's
+    cashier), plus khata cash (for whoever took it). The cashier keeps a
+    float in the drawer (**Keep in drawer (float)**) and hands over the rest;
+    approval sends only the handed-over cash and the other methods' takings
+    of the period, and the float opens the next period. Shortage and excess
+    are stored apart. One count per cashier waits at a time, approval is
+    refused while money of the count has no active account in **Settings →
+    Sales money** (the empty choice is now **No account**), a rejected count
+    leaves its period open, and both reviews are in the audit log. Sales and
+    khata payments saved before this change are in no period. The same day,
+    typing a unit's barcode and clicking the search result adds that unit at
+    the till, in till returns and in the price check, as the purchase order
+    search already did. Details in [POS.md](POS.md#cash-count).
+18. **Supplier payment voids and reorder percent** (owner request,
+    2026-12-09): voiding a supplier payment got its own switch, **Void
+    supplier payments** (`voidSupplierPayments`, 13 switches now); **Supplier
+    payments** only records them. The owner always can; managers and cashiers
+    only with the switch, which is off by default, also for existing
+    managers. The extra percent that automatic reorder drafts add to the last
+    30 days' sales (20 by default) can now be set from 0 to 200 on the Auto
+    orders page by the owner or staff with **Purchase orders**; existing
+    drafts keep their quantities. Details in [AUTH.md](AUTH.md#staff-permissions)
+    and [POS.md](POS.md#automatic-reorder-drafts-auto-orders).
 
 ## How the main flows work
 
@@ -109,8 +189,22 @@ Scan or search (unit barcodes, scale labels, custom weight) → optional custome
 line; a changed price or short stock is rejected and explained. Voids and
 returns put stock back (or not, for spoiled items).
 
+### Paying and tracking money
+Money accounts (cash, bank, wallet) start with an opening balance. Sales
+reach them when a manager or the owner approves a cashier's cash count, which
+closes the cashier's counting period (the handed-over cash and the other
+methods' takings of the period, as **Sales takings**; the float kept in the
+drawer opens the next period). **Money
+in** adds other money, **Move money** moves it between accounts. A supplier payment or an expense takes the money out of the
+chosen account in the same transaction, with optional slip photos. Every change
+is a ledger entry with the balance after it; a void posts a reversal. The
+Finance overview adds it up: money in the accounts, what is unpaid to
+suppliers and the advances they hold, and the payments and expenses of the
+chosen days. Paying a supplier more than we owe leaves the extra as an
+advance that their next delivery uses up.
+
 ### Controlling and reviewing
-The super_admin manages staff, settings and manager permissions, and sees the
+The super_admin manages staff, settings and staff permissions, and sees the
 audit log. Reports (for whoever has the reports permission): sales summary,
 profit by product and category, top products, margins, dead stock, stock
 value, supplier dues, kaat, reorder suggestions; tables export to CSV.

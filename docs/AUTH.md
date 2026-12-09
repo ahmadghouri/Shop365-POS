@@ -43,7 +43,7 @@ email and password only.
 |---|---|
 | `super_admin` | Owner. Can do everything a manager can, plus staff accounts, roles and shop settings |
 | `manager` | Runs the shop day to day: stock, purchasing, suppliers, voids and returns |
-| `cashier` | Uses the till. Default role for new accounts |
+| `cashier` | Uses the till, plus any actions the owner switches on (see [Staff permissions](#staff-permissions)). Default role for new accounts |
 
 Users are never deleted, because other records reference them. A
 `super_admin` deactivates them instead (`isActive: false`):
@@ -61,11 +61,15 @@ Databases created before staff roles existed must be migrated once:
 and `user` to `cashier`, marks users without `isActive` as active, and signs
 out every user whose role changed. Running it again changes nothing.
 
-## Manager permissions
+## Staff permissions
 
-A super_admin switches individual shop actions on or off per manager. Every
-switch is ON for a new manager. Viewing pages is always allowed; a switch
-only controls actions, except `reports`, which also hides cost prices.
+A super_admin switches individual shop actions on or off per manager and per
+cashier (Staff → Permissions). There are 13 switches (`PERMISSIONS` in
+`models/User.js`, one row each in `frontend/src/features/staff/StaffDialogs.jsx`).
+A manager starts with every switch ON except `voidSupplierPayments`; a cashier starts with only `sell` ON. For a manager, viewing pages is always allowed and a
+switch only controls actions, except `reports`, which also hides cost prices.
+For a cashier, a switch also opens the pages and API areas that action needs
+(see [Cashier access](#cashier-access)).
 
 | Key | Allows |
 |---|---|
@@ -73,30 +77,108 @@ only controls actions, except `reports`, which also hides cost prices.
 | `stock` | Stock adjustments, including expiry removal |
 | `transfers` | Stock transfers |
 | `suppliers` | Create and edit suppliers |
-| `supplierPayments` | Record and void supplier payments, and pay now when receiving. Supplier returns need it too |
+| `supplierPayments` | Record supplier payments, and pay now when receiving. Supplier returns need it too |
+| `voidSupplierPayments` | Void a supplier payment. OFF by default for every manager and cashier, also for managers added before the switch existed; the super_admin always can. A cashier also needs one of the `/api/suppliers` area keys (see below) |
 | `purchaseOrders` | Create, edit, order and cancel purchase orders. Supplier returns need it and `supplierPayments` |
 | `receivePurchaseOrders` | Receive purchase orders (a "paid now" amount above 0 also needs `supplierPayments`) |
 | `voidsAndReturns` | Void sales and record returns |
 | `sell` | Sell at the till |
 | `customers` | Edit customers and their credit limits, and void khata payments. Adding a customer and taking a khata payment need only `sell` |
-| `reports` | All reports, profit and the shop's cost prices. Without it, the sales summary shows only the manager's own sales without profit, the other reports return 403, and responses omit cost fields (see below) |
+| `reports` | All reports, profit and the shop's cost prices, and for a cashier the cash counts list (read only). Without it, the sales summary shows only the user's own sales without profit (a cashier's only for today), the other reports return 403, and responses omit cost fields (see below) |
+| `accounts` | "Accounts and expenses": add and edit money accounts, record money in, move money between accounts, and add expenses. Voiding money in, a move or an expense stays super_admin only |
 
-- Only switches that are OFF are stored (`User.deniedPermissions`), so a
-  manager without stored data, or a key added later, counts as ON.
-- A super_admin always has every permission. A cashier has only `sell`;
-  the other actions stay blocked by role.
+- Only changes from the role defaults are stored: `User.deniedPermissions`
+  (defaults switched off) and `User.grantedPermissions` (extras switched on,
+  in practice only for cashiers). A user without stored data, or a key added
+  later, gets the role default.
+- A super_admin always has every permission and cannot be switched: the
+  permissions endpoint answers 409 `PERMISSIONS_FIXED`.
 - Every user response includes `permissions`, a map of every key to its
   effective value for that user's role.
-- A manager's switches are read from the database on each guarded request,
-  so a change applies on their next request without signing in again. A
-  switched-off action returns 403 `PERMISSION_DENIED` ("The owner has
-  turned this off for your account.").
-- A role change resets the switches to all ON.
+- Switches are read from the database on each guarded request, so a change
+  applies on the user's next request without signing in again. A request
+  blocked by a switch returns 403 `PERMISSION_DENIED` ("The owner has
+  turned this off for your account."), also when a cashier calls a
+  management area they have no switch for.
+- A role change resets both lists, so the user starts with the new role's
+  defaults.
+
+### Cashier access
+
+Management always gets into the management areas. A cashier gets in with any
+one of the area's keys: `requireAccess(...keys)` in `middleware/authenticate.js`
+(using `hasAccess(auth, keys)` from `models/User.js`) guards the router, and
+each action inside still needs its own key through `requirePermission(key)`.
+
+| Area | Opened to a cashier by |
+|---|---|
+| `/api/products` (`/catalog` stays open to every role) | `catalog`, `stock`, `transfers`, `purchaseOrders`, `receivePurchaseOrders` or `reports` |
+| `/api/inventory` | `stock` or `transfers` |
+| `/api/purchase-orders` | `purchaseOrders` or `receivePurchaseOrders` |
+| `/api/suppliers` | `suppliers`, `supplierPayments`, `purchaseOrders` or `receivePurchaseOrders` |
+| `/api/finance`, `/api/expenses` | `accounts` |
+| `/api/money-accounts` | `accounts`, `supplierPayments` or `receivePurchaseOrders` (to choose the account a payment comes from); the ledger (`GET /:accountId/entries`) needs `accounts` |
+| `/api/supplier-payments` (every supplier's payments) | `supplierPayments` or `accounts` |
+| `/api/attachments` (receipt and slip photos) | `accounts`, `supplierPayments` or `receivePurchaseOrders` |
+
+Categories, customers, sales, reports and cash counts have no area guard;
+their action routes use `requirePermission(key)` alone (for example `catalog`
+for category changes, `voidsAndReturns` for voids and returns, `reports` for
+reports; management always reads the cash counts list, a cashier needs
+`reports`). A cashier with `catalog` also sees inactive
+categories.
+
+Sales: management, and a cashier with `voidsAndReturns` or `reports`, see
+every cashier's sales on any day (`GET /api/sales` with its date filter,
+`GET /api/sales/:id`). Any other cashier sees only their own sales of today.
+
+The web app mirrors this: `PAGE_ACCESS` and `hasAccess` in
+`frontend/src/features/auth/roles.js` give each management page its keys, and
+nav items and `RoleRoute` take them as `access`.
+
+| `PAGE_ACCESS` key | Keys | Pages |
+|---|---|---|
+| `products` | `catalog`, `stock` | Products |
+| `categories` | `catalog` | Categories |
+| `stock` | `stock` | Stock movements, Expiry, Stock counts, Conversions |
+| `transfers` | `transfers` | Transfers |
+| `purchaseOrders` | `purchaseOrders`, `receivePurchaseOrders` | Purchase orders |
+| `autoOrders` | `purchaseOrders` | Auto orders |
+| `suppliers` | `suppliers`, `supplierPayments` | Suppliers |
+| `accounts` | `accounts` | Finance: Overview (`/finance`), Accounts (`/finance/accounts`, `/finance/accounts/:accountId`), Expenses (`/finance/expenses`) |
+| `supplierPayments` | `supplierPayments`, `accounts` | Finance: Supplier payments (`/finance/payments`) |
+
+Inside a page, buttons follow the action's own key (`can(user, key)`), for
+example **Add account**, **Money in** and **Add expense** need `accounts`.
+Links follow the target page: on **Supplier payments** and the Finance
+overview, a cashier with `accounts` but no supplier key sees supplier names
+as plain text.
+
+Still role-based, whatever the switches:
+
+- Staff, settings and the audit log: super_admin only (403 `FORBIDDEN`).
+- Voiding money in, a move between accounts or an expense
+  (`POST /api/money-accounts/entries/:entryId/void`,
+  `POST /api/expenses/:expenseId/void`): super_admin only (403 `FORBIDDEN`).
+  Supplier payments are voided with the `voidSupplierPayments` switch (off
+  until the super_admin turns it on; the super_admin always can).
+- The cash count of the drawer, which closes the cashier's own counting period
+  (`GET /api/cash-counts/today`, `POST /api/cash-counts`): cashiers only (403
+  `FORBIDDEN` for others).
+- Approving or rejecting a cash count (approving sends that period's money to
+  the accounts chosen in **Settings → Sales money**): management (super_admin
+  or manager) only. A cashier with `reports` can read the counts but not
+  approve them.
+- **Settings → Sales money** (which account each payment method's sales go
+  to) is part of the settings: super_admin only.
+- In the web app, the Dashboard stock alerts, the till's "Back to app" button
+  and removing unsynced offline bills: management only.
+- The cashier discount cap from Settings applies to every cashier.
 
 ### Cost visibility
 
 The shop's own cost view follows `reports`: a super_admin always sees it, a
-manager only with `reports` on, a cashier never. Without it the backend omits
+manager or cashier only with `reports` on. Without it the backend omits
 these fields (the keys are absent, not zero) and the UI hides their columns:
 
 | Endpoint | Omitted fields |
@@ -107,11 +189,12 @@ these fields (the keys are absent, not zero) and the UI hides their columns:
 | `GET/POST /api/inventory/conversions` | `value`, `from.unitCost`, `to.unitCost` |
 | `POST /api/sales`, `GET /api/sales/:id`, void, returns | lines' `lineCost` |
 | `GET /api/reports/sales-summary` | `grossProfit` |
+| `/api/expenses` (list, detail, create, void) | items' `unitCost` and `cost`, the expense's `itemsCost`, and `totals.itemsCost` in the list |
 
 Sending `avgCost` to `POST /api/products` or `PATCH /api/products/:id` also
 needs `reports` (403 `PERMISSION_DENIED` otherwise).
 
-Supplier bill prices stay visible to managers with the purchase switches,
+Supplier bill prices stay visible to staff with the purchase switches,
 because they type them: purchase order and receive costs, supplier statements,
 payments, and supplier return (debit note) costs, whose default is the last
 cost billed by that supplier. A stock-in adjustment still accepts a cost.
@@ -143,6 +226,11 @@ serves images with `nosniff` and `Content-Security-Policy: default-src 'none'`.
 Avatars are stored in a separate `avatars` collection. Avatar URLs are public
 by design, like most apps; do not use them for private images.
 
+Receipt and bank slip photos (`/api/attachments`) are the private kind: the
+same byte check and headers, files in the `UPLOADS_DIR` folder on the server,
+and served only to signed-in staff with access. See
+[POS.md](POS.md#photos-receipts-bank-slips).
+
 The theme (light, dark, system) is a per-browser preference stored in
 `localStorage`, not on the server.
 
@@ -159,8 +247,8 @@ A user is returned as `{ id, name, email, role, isActive, permissions, avatarVer
 | POST | `/api/admin/users` | `{ name, email, password, role }` -> 201 `{ user }`. 409 `EMAIL_TAKEN` if used |
 | PATCH | `/api/admin/users/:userId` | `{ name?, isActive? }` (at least one) -> `{ user }`. Deactivating revokes the user's sessions. 400 `CANNOT_DEACTIVATE_SELF` for your own account |
 | PUT | `/api/admin/users/:userId/password` | `{ password }` -> 204. Revokes the user's sessions (`password_set_by_admin`) |
-| PATCH | `/api/admin/users/:userId/role` | `{ role: "super_admin" \| "manager" \| "cashier" }`. Revokes that user's sessions and resets their permissions to all ON |
-| PUT | `/api/admin/users/:userId/permissions` | `{ permissions: { <every key>: boolean } }` -> `{ user }`. Managers only, otherwise 409 `NOT_A_MANAGER`. Keeps the user's sessions. See [Manager permissions](#manager-permissions) |
+| PATCH | `/api/admin/users/:userId/role` | `{ role: "super_admin" \| "manager" \| "cashier" }`. Revokes that user's sessions and resets their permissions to the new role's defaults |
+| PUT | `/api/admin/users/:userId/permissions` | `{ permissions: { <every key>: boolean } }` -> `{ user }`. Managers and cashiers; a super_admin answers 409 `PERMISSIONS_FIXED`. Keeps the user's sessions. See [Staff permissions](#staff-permissions) |
 | DELETE | `/api/admin/users/:userId/sessions` | Signs the user out on every device -> 204 |
 
 Unknown users return 404 `USER_NOT_FOUND`.
@@ -184,11 +272,16 @@ and when (`createdAt`). Passwords, hashes and tokens are never logged; a
 password change is logged without values.
 
 Logged actions (`AUDIT_ACTIONS` in `models/AuditLog.js`): `product.create`,
-`product.update`, `category.create`, `category.update`, `stock.adjust`,
-`stock.transfer`, `purchase_order.receive`, `supplier_payment.create`,
-`supplier_payment.void`, `supplier_return.create`, `sale.void`, `sale.return`, `user.create`,
-`user.update`, `user.role`, `user.password`, `user.permissions`,
-`settings.update`.
+`product.update`, `product.delete`, `category.create`, `category.update`,
+`stock.adjust`, `stock.transfer`, `stock.count`, `stock.convert`,
+`supplier_return.create`, `purchase_order.receive`, `supplier_payment.create`,
+`supplier_payment.void`, `sale.void`, `sale.return`, `sale.offline_price`,
+`customer.create`, `customer.update`, `customer_payment.create`,
+`customer_payment.void`, `user.create`, `user.update`, `user.role`,
+`user.password`, `user.permissions`, `settings.update`,
+`money_account.create`, `money_account.update`, `money_in.create`,
+`money_transfer.create`, `account_entry.void`, `expense.create`,
+`expense.void`, `cash_count.approve`, `cash_count.reject`.
 
 Writing an entry from a service (`lib/audit.js`):
 
