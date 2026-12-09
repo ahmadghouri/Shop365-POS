@@ -203,7 +203,9 @@ function PurchaseOrderDetail({ order }) {
           ['Expected', formatDate(order.expectedDate, 'UTC')],
           [
             'Created',
-            `${formatDateTime(order.createdAt, timeZone)} by ${order.createdBy?.name ?? '-'}`,
+            order.source === 'auto'
+              ? `${formatDateTime(order.createdAt, timeZone)}, automatically when stock ran low`
+              : `${formatDateTime(order.createdAt, timeZone)} by ${order.createdBy?.name ?? '-'}`,
           ],
           ['Ordered', formatDateTime(order.orderedAt, timeZone)],
           [

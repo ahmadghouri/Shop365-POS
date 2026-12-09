@@ -1,13 +1,18 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { purchaseOrderService } from '@/services/purchase-order.service';
 import { inventoryKeys } from '@/features/inventory/use-inventory';
+import { moneyAccountKeys } from '@/features/money-accounts/use-money-accounts';
+import { saveCopy } from '@/features/offline/offline-store';
 import { productKeys } from '@/features/products/use-products';
 import { reportKeys } from '@/features/reports/use-reports';
+import { settingsKey } from '@/features/settings/use-settings';
 import { supplierKeys } from '@/features/suppliers/use-suppliers';
 
 const purchaseOrderKeys = {
   lists: () => ['purchase-orders', 'list'],
   list: (params) => ['purchase-orders', 'list', params],
+  // Under `lists`, so every order change refreshes it too.
+  auto: () => ['purchase-orders', 'list', 'auto'],
   detail: (purchaseOrderId) => ['purchase-orders', 'detail', purchaseOrderId],
   history: () => ['purchase-orders', 'history'],
   productHistory: (productId, page) => ['purchase-orders', 'history', productId, page],
@@ -15,6 +20,7 @@ const purchaseOrderKeys = {
 };
 
 const NO_PRODUCTS = [];
+const AUTO_ORDERS_REFRESH_MS = 60 * 1000;
 
 /** One page of a product's past purchases. */
 export function usePurchaseHistory(productId, page) {
@@ -89,6 +95,41 @@ export function useUpdatePurchaseOrder() {
   });
 }
 
+/** Drafts made when stock ran low and the low products on no order, checked again every minute. */
+export function useAutoOrders() {
+  return useQuery({
+    queryKey: purchaseOrderKeys.auto(),
+    queryFn: ({ signal }) => purchaseOrderService.listAuto({ signal }),
+    refetchInterval: AUTO_ORDERS_REFRESH_MS,
+  });
+}
+
+/** How many automatic drafts wait to be checked; undefined while loading. */
+export function useAutoOrderCount() {
+  return useAutoOrders().data?.purchaseOrders.length;
+}
+
+export function useDraftLowStockOrders() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: purchaseOrderService.draftLowStock,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: purchaseOrderKeys.lists() }),
+  });
+}
+
+/** The response is the full new settings, so it replaces their cache; the low products refetch. */
+export function useUpdateAutoExtraPercent() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (extraPercent) =>
+      purchaseOrderService.updateExtraPercent(extraPercent).then((data) => data.settings),
+    onSuccess: (settings) => {
+      queryClient.setQueryData(settingsKey, saveCopy('settings', settings));
+      return queryClient.invalidateQueries({ queryKey: purchaseOrderKeys.auto() });
+    },
+  });
+}
+
 export function useOrderPurchaseOrder() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -119,6 +160,8 @@ export function useReceivePurchaseOrder() {
         queryClient.invalidateQueries({ queryKey: inventoryKeys.all }),
         queryClient.invalidateQueries({ queryKey: supplierKeys.all }),
         queryClient.invalidateQueries({ queryKey: reportKeys.all }),
+        // A payment made on receiving comes out of a money account.
+        queryClient.invalidateQueries({ queryKey: moneyAccountKeys.all }),
       ]),
   });
 }

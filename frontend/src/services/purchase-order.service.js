@@ -13,6 +13,16 @@ export const purchaseOrderService = {
 
   get: (purchaseOrderId, { signal } = {}) => apiRequest(orderPath(purchaseOrderId), { signal }),
 
+  /** Drafts made when stock ran low: `{ salesDays, extraPercent, purchaseOrders, lowProducts }`. */
+  listAuto: ({ signal } = {}) => apiRequest('/purchase-orders/auto', { signal }),
+
+  /** Drafts every low product that is on no order yet: `{ drafted }`. */
+  draftLowStock: () => apiRequest('/purchase-orders/auto/check', { method: 'POST' }),
+
+  /** Sets the percent new drafts add on top of the sales: `{ settings }`. */
+  updateExtraPercent: (extraPercent) =>
+    apiRequest('/purchase-orders/auto/extra-percent', { method: 'PUT', body: { extraPercent } }),
+
   /** Past purchases of one product as billed, newest first. */
   purchaseHistory: ({ productId, page, limit }, { signal } = {}) =>
     apiRequest(`/purchase-orders/purchase-history${toQueryString({ productId, page, limit })}`, {
@@ -44,10 +54,34 @@ export const purchaseOrderService = {
   cancel: (purchaseOrderId) =>
     apiRequest(`${orderPath(purchaseOrderId)}/cancel`, { method: 'POST' }),
 
-  /** Lines left out of `items` are received as ordered; `taxes` is `[{ name, type, value }]`. */
-  receive: (purchaseOrderId, { items, supplierInvoiceNo, paidAmount, taxes } = {}) =>
+  /**
+   * Lines left out of `items` are received as ordered; `taxes` is `[{ name, type, value }]`.
+   * A `paidAmount` above 0 comes out of `accountId`, with `paidTo`, `reference` and photos.
+   */
+  receive: (
+    purchaseOrderId,
+    {
+      items,
+      supplierInvoiceNo,
+      paidAmount,
+      accountId,
+      paidTo,
+      reference,
+      attachmentIds,
+      taxes,
+    } = {},
+  ) =>
     apiRequest(`${orderPath(purchaseOrderId)}/receive`, {
       method: 'POST',
-      body: { items, supplierInvoiceNo, paidAmount, taxes },
+      body: {
+        items,
+        supplierInvoiceNo,
+        paidAmount,
+        accountId,
+        paidTo,
+        reference,
+        attachmentIds,
+        taxes,
+      },
     }),
 };

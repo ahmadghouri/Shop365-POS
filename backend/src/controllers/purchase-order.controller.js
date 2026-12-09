@@ -1,6 +1,8 @@
 const { assertPermission } = require('../middleware/authenticate');
+const autoReorderService = require('../services/auto-reorder.service');
 const purchaseHistoryService = require('../services/purchase-history.service');
 const purchaseOrderService = require('../services/purchase-order.service');
+const settingsService = require('../services/settings.service');
 
 async function listPurchaseOrders(req, res) {
   const result = await purchaseOrderService.listPurchaseOrders(req.validated.query);
@@ -69,7 +71,26 @@ async function receivePurchaseOrder(req, res) {
   res.json({ data: result });
 }
 
+async function listAutoOrders(req, res) {
+  res.json({ data: await autoReorderService.listAutoOrders() });
+}
+
+async function draftLowStockOrders(req, res) {
+  res.json({ data: await autoReorderService.draftLowStockOrders() });
+}
+
+async function updateAutoExtraPercent(req, res) {
+  const settings = await settingsService.updateSettings(
+    { reorderExtraPercent: req.validated.body.extraPercent },
+    req.auth.userId,
+  );
+  res.json({ data: { settings } });
+}
+
 module.exports = {
+  listAutoOrders,
+  draftLowStockOrders,
+  updateAutoExtraPercent,
   listPurchaseOrders,
   listPurchaseHistory,
   findLastPurchases,

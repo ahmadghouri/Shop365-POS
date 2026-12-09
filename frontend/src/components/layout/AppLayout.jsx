@@ -8,6 +8,7 @@ import {
   SidebarHeader,
   SidebarInset,
   SidebarMenu,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
@@ -52,6 +53,12 @@ function findActivePath(items, pathname) {
   return activePath;
 }
 
+/** A link's count from its `useCount` hook; nothing while loading or at zero. */
+function NavBadge({ useCount }) {
+  const count = useCount();
+  return count ? <SidebarMenuBadge>{count}</SidebarMenuBadge> : null;
+}
+
 function AppSidebar({ items }) {
   const { pathname } = useLocation();
   const { setOpenMobile } = useSidebar();
@@ -72,7 +79,7 @@ function AppSidebar({ items }) {
               {section.label && <SidebarGroupLabel>{section.label}</SidebarGroupLabel>}
               <SidebarGroupContent>
                 <SidebarMenu>
-                  {section.items.map(({ to, label, icon: Icon }) => (
+                  {section.items.map(({ to, label, icon: Icon, badge }) => (
                     <SidebarMenuItem key={to}>
                       <SidebarMenuButton asChild isActive={to === activePath}>
                         <Link
@@ -84,6 +91,7 @@ function AppSidebar({ items }) {
                           <span>{label}</span>
                         </Link>
                       </SidebarMenuButton>
+                      {badge && <NavBadge useCount={badge} />}
                     </SidebarMenuItem>
                   ))}
                 </SidebarMenu>

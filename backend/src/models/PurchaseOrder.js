@@ -4,6 +4,8 @@ const { LOCATIONS } = require('./Stock');
 
 const PO_STATUSES = Object.freeze(['draft', 'ordered', 'received', 'cancelled']);
 const PURCHASE_TAX_TYPES = Object.freeze(['percent', 'fixed']);
+// `auto`: drafted by the system when stock ran low.
+const PO_SOURCES = Object.freeze(['manual', 'auto']);
 
 /** One ordered product. Quantities are base units; costs are paisa per price unit. */
 const purchaseOrderItemSchema = new Schema({
@@ -44,6 +46,7 @@ const purchaseOrderSchema = new Schema(
     supplier: { type: Schema.Types.ObjectId, ref: 'Supplier', required: true },
     supplierName: { type: String, required: true },
     status: { type: String, enum: PO_STATUSES, default: 'draft' },
+    source: { type: String, enum: PO_SOURCES, default: 'manual' },
     items: { type: [purchaseOrderItemSchema], required: true },
     // Amounts are on the order subtotal until receiving, then on the received subtotal.
     taxes: { type: [purchaseOrderTaxSchema], default: [] },
@@ -53,7 +56,15 @@ const purchaseOrderSchema = new Schema(
     supplierInvoiceNo: { type: String, trim: true, maxlength: 60, default: '' },
     expectedDate: { type: Date, default: null },
     notes: { type: String, trim: true, maxlength: 1000, default: '' },
-    createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    // Empty on automatic drafts.
+    createdBy: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+      required() {
+        return this.source !== 'auto';
+      },
+    },
     orderedAt: { type: Date, default: null },
     receivedAt: { type: Date, default: null },
     receivedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
@@ -64,6 +75,8 @@ const purchaseOrderSchema = new Schema(
 
 purchaseOrderSchema.index({ status: 1, createdAt: -1 });
 purchaseOrderSchema.index({ supplier: 1, createdAt: -1 });
+// Open orders of a product, so a low product is not drafted twice.
+purchaseOrderSchema.index({ 'items.product': 1, status: 1 });
 // Supplier statements read received orders by date.
 purchaseOrderSchema.index(
   { supplier: 1, receivedAt: 1 },
@@ -104,6 +117,7 @@ function toPublicPurchaseOrder(order) {
     poNumber: order.poNumber,
     supplier: { id: String(order.supplier), name: order.supplierName },
     status: order.status,
+    source: order.source ?? 'manual',
     items: order.items.map(toPublicPurchaseOrderItem),
     taxes: (order.taxes ?? []).map((tax) => ({
       name: tax.name,

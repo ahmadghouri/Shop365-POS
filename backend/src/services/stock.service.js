@@ -1,8 +1,10 @@
 const { conflict, notFound } = require('../lib/errors');
 const { mulDivRound } = require('../lib/pricing');
+const { afterCommit } = require('../lib/transaction');
 const { Stock, LOCATIONS } = require('../models/Stock');
 const { StockBatch } = require('../models/StockBatch');
 const { StockMovement } = require('../models/StockMovement');
+const { reorderOnLowStock } = require('./auto-reorder.service');
 
 // Writes take the caller's transaction `session` (see runInTransaction) and run one at a time.
 
@@ -19,9 +21,13 @@ async function createStockRows(productId, { warehouse = 0, shop = 0 } = {}, { se
   return levels;
 }
 
+/** Low as on the products list: a threshold is set and the quantity is at or below it. */
+const isLow = (quantity, threshold) => threshold > 0 && quantity <= threshold;
+
 /**
  * Adds a signed quantity to one stock row. Returns the new quantity, or null when it would go
- * below zero without `allowNegative`.
+ * below zero without `allowNegative`. A decrease that makes the row low drafts a reorder once
+ * the transaction commits.
  */
 async function incrementStock({ productId, location, quantity, allowNegative = false }, session) {
   const filter = { product: productId, location };
@@ -33,9 +39,16 @@ async function incrementStock({ productId, location, quantity, allowNegative = f
     { $inc: { quantity } },
     { new: true, upsert: quantity > 0 || allowNegative, session },
   )
-    .select('quantity')
+    .select('quantity lowStockThreshold')
     .lean();
-  return stock ? stock.quantity : null;
+  if (!stock) {
+    return null;
+  }
+  const threshold = stock.lowStockThreshold ?? 0;
+  if (isLow(stock.quantity, threshold) && !isLow(stock.quantity - quantity, threshold)) {
+    afterCommit(session, () => reorderOnLowStock(productId, location));
+  }
+  return stock.quantity;
 }
 
 async function describeShortage({ productId, productName, location, quantity }, session) {

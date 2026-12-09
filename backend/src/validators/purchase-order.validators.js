@@ -2,7 +2,7 @@ const { z } = require('zod');
 const { BASIS_POINTS } = require('../lib/pricing');
 const { PO_STATUSES, PURCHASE_TAX_TYPES } = require('../models/PurchaseOrder');
 const { objectId, paginationQuery } = require('./common.validators');
-const { amount } = require('./supplier.validators');
+const { amount, paymentDetails } = require('./supplier.validators');
 
 const MAX_ITEMS = 200;
 const MAX_QUANTITY = 1_000_000;
@@ -158,12 +158,29 @@ const receivePurchaseOrderBody = z
       .optional(),
     supplierInvoiceNo: z.string().trim().max(60, 'Invoice number is too long').optional(),
     paidAmount: amount.optional(),
+    // The account a payment made now comes from, and its details.
+    accountId: objectId('account id').optional(),
+    ...paymentDetails,
     // Left out, the order's own taxes apply.
     taxes: taxes.optional(),
+  })
+  .strict()
+  .refine((value) => !value.paidAmount || value.accountId, {
+    message: 'Choose the account the payment comes from',
+    path: ['accountId'],
+  });
+
+const autoExtraPercentBody = z
+  .object({
+    extraPercent: z
+      .int('Extra percent must be a whole number')
+      .min(0, 'Extra percent cannot be negative')
+      .max(200, 'Extra percent cannot be more than 200'),
   })
   .strict();
 
 module.exports = {
+  autoExtraPercentBody,
   listPurchaseOrdersQuery,
   purchaseOrderIdParams,
   purchaseHistoryQuery,

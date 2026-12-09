@@ -1,9 +1,9 @@
 const { Router } = require('express');
 const controller = require('../controllers/purchase-order.controller');
-const { authenticate, requireRole, requirePermission } = require('../middleware/authenticate');
+const { authenticate, requireAccess, requirePermission } = require('../middleware/authenticate');
 const { validate } = require('../middleware/validate');
-const { MANAGEMENT_ROLES } = require('../models/User');
 const {
+  autoExtraPercentBody,
   listPurchaseOrdersQuery,
   purchaseOrderIdParams,
   purchaseHistoryQuery,
@@ -13,13 +13,23 @@ const {
   receivePurchaseOrderBody,
 } = require('../validators/purchase-order.validators');
 
-/** Purchase orders: draft, order, cancel and receive. Manager and super_admin only. */
+/** Purchase orders: draft, order, cancel and receive. Management, and cashiers given either PO permission. */
 function createPurchaseOrderRouter() {
   const router = Router();
 
-  router.use(authenticate, requireRole(...MANAGEMENT_ROLES));
+  router.use(authenticate, requireAccess('purchaseOrders', 'receivePurchaseOrders'));
 
   router.get('/', validate({ query: listPurchaseOrdersQuery }), controller.listPurchaseOrders);
+  // Drafts made when stock ran low. Before /:purchaseOrderId.
+  router.get('/auto', controller.listAutoOrders);
+  router.post('/auto/check', requirePermission('purchaseOrders'), controller.draftLowStockOrders);
+  // The percent drafts add to the sales: a shop setting, but managers set it here.
+  router.put(
+    '/auto/extra-percent',
+    requirePermission('purchaseOrders'),
+    validate({ body: autoExtraPercentBody }),
+    controller.updateAutoExtraPercent,
+  );
   // Bill prices of past purchases, shown while ordering and receiving. Before /:purchaseOrderId.
   router.get(
     '/purchase-history',

@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { loadWithCopy, saveCopy } from '@/features/offline/offline-store';
 import { settingsService } from '@/services/settings.service';
 
-const settingsKey = ['settings'];
+export const settingsKey = ['settings'];
 
 // Settings rarely change, and a save here writes the new value straight into the cache.
 const SETTINGS_STALE_TIME = 10 * 60 * 1000;
