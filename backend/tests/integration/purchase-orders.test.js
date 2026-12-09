@@ -2,7 +2,10 @@ const crypto = require('node:crypto');
 const { Types } = require('mongoose');
 const request = require('supertest');
 const { createApp } = require('../../src/app');
+const { AccountEntry } = require('../../src/models/AccountEntry');
+const { Attachment } = require('../../src/models/Attachment');
 const { AuditLog } = require('../../src/models/AuditLog');
+const { MoneyAccount } = require('../../src/models/MoneyAccount');
 const { Product } = require('../../src/models/Product');
 const { PurchaseOrder } = require('../../src/models/PurchaseOrder');
 const { Stock } = require('../../src/models/Stock');
@@ -57,6 +60,15 @@ const costsOf = async (product) =>
   Product.findById(product._id, 'avgCost lastCost -_id').lean();
 
 const balanceOf = async (supplier) => (await Supplier.findById(supplier._id).lean()).balance;
+
+// Payments made on receiving come out of this cash account.
+let cash;
+beforeEach(async () => {
+  cash = await MoneyAccount.create({ name: 'Cash in shop', type: 'cash', balance: 1_000_000 });
+});
+
+/** The receive body part that pays `paidAmount` from the cash account. */
+const paying = (paidAmount) => ({ paidAmount, accountId: String(cash._id) });
 
 const lineFor = (order, product) =>
   order.items.find((item) => item.productId === String(product._id));
@@ -131,6 +143,7 @@ describe('POST /api/purchase-orders', () => {
       poNumber: 'PO-000001',
       supplier: { id: String(supplier._id), name: 'Ahmed Traders' },
       status: 'draft',
+      source: 'manual',
       items: [
         {
           id: expect.any(String),
@@ -428,6 +441,12 @@ describe('purchase order status changes', () => {
 describe('POST /api/purchase-orders/:purchaseOrderId/receive', () => {
   it('receives stock, batches, costs, the payable and a payment in one step', async () => {
     const { accessToken, user, supplier, daal, meat, oil, order } = await setupOrderedPo();
+    const photo = await Attachment.create({
+      fileName: 'bill.webp',
+      contentType: 'image/webp',
+      size: 100,
+      uploadedBy: user.id,
+    });
 
     const response = await action(accessToken, order, 'receive')
       .send({
@@ -436,7 +455,10 @@ describe('POST /api/purchase-orders/:purchaseOrderId/receive', () => {
           { lineId: lineFor(order, oil).id, quantity: 0, unitCost: 30_000 },
         ],
         supplierInvoiceNo: ' INV-77 ',
-        paidAmount: 100_000,
+        ...paying(100_000),
+        paidTo: 'Handed to the driver',
+        reference: 'Slip 12',
+        attachmentIds: [String(photo._id)],
       })
       .expect(200);
 
@@ -516,8 +538,26 @@ describe('POST /api/purchase-orders/:purchaseOrderId/receive', () => {
       expect.objectContaining({
         paymentNumber: 'PAY-000001',
         amount: 100_000,
+        account: cash._id,
+        method: 'cash',
+        paidTo: 'Handed to the driver',
+        reference: 'Slip 12',
+        attachments: [photo._id],
         note: `Paid on receiving ${order.poNumber}`,
         status: 'completed',
+      }),
+    ]);
+    expect(String(payments[0].purchaseOrder)).toBe(order.id);
+    expect(payments[0].paidAt).toEqual(new Date(purchaseOrder.receivedAt));
+    expect((await MoneyAccount.findById(cash._id).lean()).balance).toBe(900_000);
+    expect(await AccountEntry.find().lean()).toEqual([
+      expect.objectContaining({
+        account: cash._id,
+        type: 'supplier_payment',
+        amount: -100_000,
+        balanceAfter: 900_000,
+        note: `Paid on receiving ${order.poNumber}`,
+        ref: { kind: 'supplier_payment', id: supplier._id, label: 'PAY-000001 (Ahmed Traders)' },
       }),
     ]);
 
@@ -551,7 +591,7 @@ describe('POST /api/purchase-orders/:purchaseOrderId/receive', () => {
     const { accessToken, user, supplier, order } = await setupOrderedPo();
     await User.updateOne({ _id: user.id }, { deniedPermissions: ['supplierPayments'] });
 
-    const denied = await action(accessToken, order, 'receive').send({ paidAmount: 100 }).expect(403);
+    const denied = await action(accessToken, order, 'receive').send(paying(100)).expect(403);
     expect(denied.body.error.code).toBe('PERMISSION_DENIED');
     expect(await SupplierPayment.countDocuments()).toBe(0);
     expect(await balanceOf(supplier)).toBe(50_000);
@@ -661,7 +701,7 @@ describe('POST /api/purchase-orders/:purchaseOrderId/receive', () => {
           items: [
             { lineId: lineFor(order, meat).id, quantity: 500, unitCost: 1, expiryDate: '2027-01-01' },
           ],
-          paidAmount: 1000,
+          ...paying(1000),
         })
         .expect(500);
       expect(response.body.error.code).toBe('INTERNAL_ERROR');
@@ -678,31 +718,47 @@ describe('POST /api/purchase-orders/:purchaseOrderId/receive', () => {
     expect(await StockMovement.countDocuments()).toBe(0);
     expect(await StockBatch.countDocuments()).toBe(0);
     expect(await SupplierPayment.countDocuments()).toBe(0);
+    expect(await AccountEntry.countDocuments()).toBe(0);
     expect(await balanceOf(supplier)).toBe(50_000);
 
     await action(accessToken, order, 'receive').expect(200);
   });
 
-  it('rejects paying more than the receipt plus the previous balance', async () => {
-    const { accessToken, user } = await loginAs('manager');
+  it('keeps paying more than the receipt plus the previous balance as an advance', async () => {
+    const { accessToken } = await loginAs('manager');
     const supplier = await createSupplier({ openingBalance: 5000 });
     const oil = await createOil();
     const draft = async () =>
       (await createDraft(accessToken, supplier, [line(oil, 2, 23_000)]).expect(201)).body.data
         .purchaseOrder;
 
-    const first = await draft();
-    const response = await action(accessToken, first, 'receive')
-      .send({ paidAmount: 51_001 })
-      .expect(400);
-    expect(response.body.error.code).toBe('SUPPLIER_OVERPAYMENT');
-    expect((await PurchaseOrder.findById(first.id).lean()).status).toBe('draft');
-    expect(await stockOf(oil)).toEqual({ warehouse: 0, shop: 0 });
-    expect(await balanceOf(supplier)).toBe(5000);
+    // Rs 50 owed + Rs 460 received - Rs 600 paid leaves a Rs 90 advance.
+    const paid = await action(accessToken, await draft(), 'receive')
+      .send(paying(60_000))
+      .expect(200);
+    expect(paid.body.data.supplier.balance).toBe(-9000);
+    expect(await SupplierPayment.countDocuments({ amount: 60_000 })).toBe(1);
 
-    const paid = await action(accessToken, first, 'receive').send({ paidAmount: 51_000 }).expect(200);
-    expect(paid.body.data.supplier.balance).toBe(0);
-    expect(await SupplierPayment.find({ createdBy: user.id }).countDocuments()).toBe(1);
+    // The next delivery uses the advance up first.
+    const next = await action(accessToken, await draft(), 'receive').send({}).expect(200);
+    expect(next.body.data.supplier.balance).toBe(37_000);
+  });
+
+  it('receives nothing when the account to pay from is closed or missing', async () => {
+    const { accessToken, supplier, order } = await setupOrderedPo();
+    await MoneyAccount.updateOne({ _id: cash._id }, { isActive: false });
+
+    const inactive = await action(accessToken, order, 'receive').send(paying(1000)).expect(400);
+    expect(inactive.body.error.code).toBe('ACCOUNT_INACTIVE');
+    const missing = await action(accessToken, order, 'receive')
+      .send({ paidAmount: 1000, accountId: FAKE_ID })
+      .expect(404);
+    expect(missing.body.error.code).toBe('ACCOUNT_NOT_FOUND');
+
+    expect((await PurchaseOrder.findById(order.id).lean()).status).toBe('ordered');
+    expect(await balanceOf(supplier)).toBe(50_000);
+    expect(await SupplierPayment.countDocuments()).toBe(0);
+    expect(await AccountEntry.countDocuments()).toBe(0);
   });
 
   it('rejects unknown lines, nothing delivered and inactive products', async () => {
@@ -750,6 +806,11 @@ describe('POST /api/purchase-orders/:purchaseOrderId/receive', () => {
       { items: [{ lineId, quantity: 1, unitCost: 1, kaatQuantity: 0.5 }] },
       { paidAmount: -1 },
       { paidAmount: 1.5 },
+      // Paying needs the account the money comes from.
+      { paidAmount: 100 },
+      { ...paying(100), accountId: 'not-an-id' },
+      { ...paying(100), paidTo: 'A'.repeat(201) },
+      { ...paying(100), attachmentIds: ['not-an-id'] },
       { receivedTotal: 0 },
     ]) {
       const response = await action(accessToken, order, 'receive').send(body);

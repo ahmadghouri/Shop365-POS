@@ -43,12 +43,14 @@ const PERMISSION_KEYS = [
   'transfers',
   'suppliers',
   'supplierPayments',
+  'voidSupplierPayments',
   'purchaseOrders',
   'receivePurchaseOrders',
   'voidsAndReturns',
   'sell',
   'customers',
   'reports',
+  'accounts',
 ];
 
 /** Every permission key set to `on`, then `overrides`, like the backend's effective map. */

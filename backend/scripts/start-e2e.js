@@ -2,6 +2,9 @@
  * Starts the API against a throwaway in-memory MongoDB replica set for E2E tests.
  * Never use this for development or production data.
  */
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { MongoMemoryReplSet } = require('mongodb-memory-server');
 
 /** Creates the seeded staff accounts (see scripts/seed.js) for E2E tests. */
@@ -25,6 +28,9 @@ async function main() {
   process.env.NODE_ENV = 'development';
   process.env.PORT = process.env.PORT ?? '5191';
   process.env.MONGODB_URI = mongo.getUri('starter-kit-e2e');
+  // Photos uploaded during E2E runs go to a temp folder, removed on exit.
+  const uploadsDir = path.join(os.tmpdir(), `starter-kit-e2e-uploads-${process.pid}`);
+  process.env.UPLOADS_DIR = uploadsDir;
   process.env.JWT_ACCESS_SECRET = 'e2e-only-secret-value-that-is-long-enough-123';
   process.env.EMAIL_TRANSPORT = 'memory';
   process.env.BCRYPT_ROUNDS = '4';
@@ -40,6 +46,7 @@ async function main() {
     await mongo.stop();
   };
   process.on('exit', () => {
+    fs.rmSync(uploadsDir, { recursive: true, force: true });
     void stop();
   });
 

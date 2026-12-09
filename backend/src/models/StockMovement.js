@@ -13,6 +13,8 @@ const MOVEMENT_TYPES = Object.freeze([
   'convert_out',
   'convert_in',
   'supplier_return',
+  'expense',
+  'expense_void',
 ]);
 
 const ADJUSTMENT_REASONS = Object.freeze([

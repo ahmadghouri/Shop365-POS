@@ -1,4 +1,7 @@
+const path = require('node:path');
 const { z } = require('zod');
+
+const BACKEND_ROOT = path.resolve(__dirname, '../..');
 
 const booleanString = z
   .enum(['true', 'false'])
@@ -25,6 +28,8 @@ const envSchema = z
     // Folder for app.log and error.log. Empty disables log files.
     LOG_DIR: z.string().trim().optional(),
     TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+    // Folder for uploaded photos (receipts, bank slips). A relative folder is inside backend/.
+    UPLOADS_DIR: z.string().trim().optional(),
 
     MONGODB_URI: z.string().min(1, 'MONGODB_URI is required'),
 
@@ -114,6 +119,7 @@ function loadConfig(source = process.env) {
       dir: env.LOG_DIR === undefined ? (isProduction ? null : 'logs') : env.LOG_DIR || null,
     },
     trustProxy: env.TRUST_PROXY,
+    uploadsDir: path.resolve(BACKEND_ROOT, env.UPLOADS_DIR || 'uploads'),
     mongodbUri: env.MONGODB_URI,
     appUrl: env.APP_URL,
     corsOrigins: env.CORS_ORIGINS,

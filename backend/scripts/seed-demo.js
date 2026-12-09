@@ -1,7 +1,8 @@
 /**
  * Adds demo shop data for trying the POS locally: categories, products with sale units and
  * barcodes, scale codes, suppliers, purchase orders (one with kaat), opening stock with expiry
- * dates, a transfer, a conversion, a supplier return, a stock count, khata customers and sales.
+ * dates, a transfer, a conversion, a supplier return, a stock count, khata customers, sales, and a
+ * bank account and mobile wallet to keep money in.
  *
  *   pnpm --filter backend seed          (first: creates the staff accounts)
  *   pnpm --filter backend seed:demo
@@ -16,12 +17,15 @@ const { config } = require('../src/config/env');
 const { lineTotal, roundToCash } = require('../src/lib/pricing');
 const { CASE_INSENSITIVE, Category } = require('../src/models/Category');
 const { ean13CheckDigit } = require('../src/models/Counter');
+const { MoneyAccount } = require('../src/models/MoneyAccount');
 const { Product } = require('../src/models/Product');
+const { Settings, SETTINGS_KEY } = require('../src/models/Settings');
 const { User } = require('../src/models/User');
 const categoryService = require('../src/services/category.service');
 const customerPaymentService = require('../src/services/customer-payment.service');
 const customerService = require('../src/services/customer.service');
 const inventoryService = require('../src/services/inventory.service');
+const moneyAccountService = require('../src/services/money-account.service');
 const productService = require('../src/services/product.service');
 const purchaseOrderService = require('../src/services/purchase-order.service');
 const saleService = require('../src/services/sale.service');
@@ -39,6 +43,7 @@ const {
   createAdjustmentBody,
   createTransferBody,
 } = require('../src/validators/inventory.validators');
+const { createAccountBody } = require('../src/validators/money-account.validators');
 const { createProductBody, updateProductBody } = require('../src/validators/product.validators');
 const {
   createPurchaseOrderBody,
@@ -53,6 +58,7 @@ const {
 } = require('../src/validators/stock-count.validators');
 const { createReturnBody } = require('../src/validators/supplier-return.validators');
 const { createSupplierBody } = require('../src/validators/supplier.validators');
+const { seedCashAccount, CASH_ACCOUNT_NAME } = require('./seed');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -206,6 +212,53 @@ const OPENING_STOCK = Object.freeze([
   ['biscuits', 'warehouse', 80, rs(40), 20],
   ['biscuits', 'shop', 16, rs(40), 20],
 ]);
+
+// Money accounts next to the "Cash in shop" account from the main seed.
+const DEMO_ACCOUNTS = Object.freeze([
+  {
+    name: 'Meezan Bank',
+    type: 'bank',
+    bankName: 'Meezan Bank',
+    accountTitle: 'Demo Grocery Store',
+    accountNumber: '0101-0102345678',
+    openingBalance: rs(150000),
+  },
+  {
+    name: 'JazzCash',
+    type: 'wallet',
+    bankName: 'JazzCash',
+    accountTitle: 'Demo Grocery Store',
+    accountNumber: '0300 1234567',
+    openingBalance: rs(8000),
+  },
+]);
+
+// Demo sales paid by JazzCash go to the wallet, bank transfers and cards to the bank.
+const DEMO_SALES_ACCOUNTS = Object.freeze({
+  jazzcash: 'JazzCash',
+  bank: 'Meezan Bank',
+  card: 'Meezan Bank',
+});
+
+/**
+ * Adds the demo bank account and wallet that no account has the name of yet, and sends sales
+ * money to them for payment methods that Settings give no account.
+ */
+async function seedDemoAccounts(userId) {
+  for (const account of DEMO_ACCOUNTS) {
+    if (!(await MoneyAccount.exists({ name: account.name }))) {
+      await moneyAccountService.createAccount({ userId, ...createAccountBody.parse(account) });
+    }
+  }
+  await settingsService.getSettings();
+  for (const [method, name] of Object.entries(DEMO_SALES_ACCOUNTS)) {
+    const { _id } = await MoneyAccount.findOne({ name }, '_id').lean();
+    await Settings.updateOne(
+      { key: SETTINGS_KEY, [`salesAccounts.${method}`]: null },
+      { $set: { [`salesAccounts.${method}`]: _id } },
+    );
+  }
+}
 
 async function findOrCreateCategory(name, userId) {
   const existing = await Category.findOne({ name }).collation(CASE_INSENSITIVE).lean();
@@ -401,12 +454,23 @@ async function seedDemo() {
       name: 'Karachi Wholesale Traders',
       phone: '0300 1234567',
       address: 'Jodia Bazar, Karachi',
+      bankAccounts: [
+        {
+          bankName: 'HBL',
+          accountTitle: 'Karachi Wholesale Traders',
+          accountNumber: '0042-79001234-03',
+        },
+      ],
       openingBalance: rs(15000),
     }),
   );
   const poultry = await supplierService.createSupplier(
     createSupplierBody.parse({ name: 'Fresh Poultry Supply', phone: '0321 7654321' }),
   );
+  await seedDemoAccounts(managerId);
+  // Suppliers are paid from the till's cash account.
+  await seedCashAccount();
+  const cashAccountId = String((await MoneyAccount.findOne({ name: CASH_ACCOUNT_NAME }).lean())._id);
 
   // A received order: a box of biscuits counts as 8 packets, the batch has an expiry date, and
   // 2 kg of the 50 kg rice is kaat (billed, but not stocked).
@@ -421,6 +485,8 @@ async function seedDemo() {
     kaat: { [products.rice.id]: kg(2) },
     supplierInvoiceNo: 'KWT-1001',
     paidAmount: rs(5000),
+    accountId: cashAccountId,
+    paidTo: 'Handed to the salesman in cash',
   });
 
   // Two crushed biscuit packets go back to the wholesaler, off what the shop owes.
@@ -437,7 +503,7 @@ async function seedDemo() {
 
   // Fresh chicken arrives every morning and goes straight to the shop (direct stock-in).
   const chicken = await createOrder(managerId, poultry, [[products.chicken, kg(15), rs(520)]]);
-  await receiveOrder(managerId, chicken, { paidAmount: rs(7800) });
+  await receiveOrder(managerId, chicken, { paidAmount: rs(7800), accountId: cashAccountId });
 
   // An order still on its way, ready for the one-click Receive.
   const pending = await createOrder(
@@ -549,4 +615,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { seedDemo };
+module.exports = { seedDemo, seedDemoAccounts };

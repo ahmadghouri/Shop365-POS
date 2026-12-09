@@ -22,12 +22,21 @@ const AUDIT_ACTIONS = Object.freeze([
   'customer.update',
   'customer_payment.create',
   'customer_payment.void',
+  'cash_count.approve',
+  'cash_count.reject',
   'user.create',
   'user.update',
   'user.role',
   'user.password',
   'user.permissions',
   'settings.update',
+  'money_account.create',
+  'money_account.update',
+  'money_in.create',
+  'money_transfer.create',
+  'account_entry.void',
+  'expense.create',
+  'expense.void',
 ]);
 
 const changeSchema = new Schema(

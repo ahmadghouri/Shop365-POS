@@ -30,3 +30,6 @@ Thumbs.db
 
 # Database backups (may contain customer and sales data)
 backups/
+
+# Uploaded photos (receipts, bank slips)
+backend/uploads/

@@ -31,6 +31,15 @@ export const ACTION_LABELS = Object.freeze({
   'customer.update': 'Customer changed',
   'customer_payment.create': 'Khata payment',
   'customer_payment.void': 'Khata payment voided',
+  'money_account.create': 'Money account created',
+  'money_account.update': 'Money account changed',
+  'money_in.create': 'Money in',
+  'money_transfer.create': 'Money moved',
+  'account_entry.void': 'Money entry voided',
+  'expense.create': 'Expense added',
+  'expense.void': 'Expense voided',
+  'cash_count.approve': 'Cash count approved',
+  'cash_count.reject': 'Cash count rejected',
 });
 
 export const ENTITY_TYPE_LABELS = Object.freeze({
@@ -47,6 +56,10 @@ export const ENTITY_TYPE_LABELS = Object.freeze({
   settings: 'Settings',
   customer: 'Customer',
   customer_payment: 'Khata payment',
+  money_account: 'Money account',
+  account_entry: 'Money entry',
+  expense: 'Expense',
+  cash_count: 'Cash count',
 });
 
 // Fields stored in paisa.
@@ -59,6 +72,8 @@ const MONEY_FIELDS = new Set([
   'receivedTotal',
   'creditLimit',
   'payment',
+  'openingBalance',
+  'handedOver',
 ]);
 
 const FIELD_LABELS = Object.freeze({
@@ -105,6 +120,7 @@ export function formatValue(field, value, currencyLabel, unitType) {
     return value ? yes : no;
   }
   if (field === 'units') return value.map((unit) => unit.label).join(', ') || '-';
+  if (field === 'expenseCategories') return value.join(', ');
   if (field === 'taxes') {
     return value
       .map((tax) => `${tax.name} ${formatTaxRate(tax, currencyLabel)}: ${formatMoney(tax.amount, currencyLabel)}`)

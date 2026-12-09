@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom';
 import { configure } from '@testing-library/react';
+import { toast } from 'sonner';
 import { setAccessToken } from '@/lib/api-client';
 import { resetIdb } from '@/test/idb.mock';
 
@@ -7,6 +8,8 @@ import { resetIdb } from '@/test/idb.mock';
 configure({ asyncUtilTimeout: 3000 });
 
 afterEach(() => {
+  // Sonner replays still-active toasts to the next Toaster, so one test would see the last one's.
+  toast.dismiss();
   setAccessToken(null);
   jest.restoreAllMocks();
   delete globalThis.fetch;

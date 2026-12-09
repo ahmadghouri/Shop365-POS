@@ -54,15 +54,24 @@ describe('backup and restore', () => {
     const owner = await User.findOne({ email: 'owner@example.com' });
     await sessionService.createSession({ userId: owner._id });
     const before = { users: await rawDocs('users'), extras: await rawDocs('extras') };
+    const uploadsDir = path.join(dir, 'uploads');
+    await fs.mkdir(uploadsDir);
+    await fs.writeFile(path.join(uploadsDir, 'slip.webp'), 'slip bytes');
 
-    const { folder, manifest } = await createBackup({ dir, now: new Date('2026-12-06T10:00:00Z') });
+    const { folder, manifest } = await createBackup({
+      dir,
+      now: new Date('2026-12-06T10:00:00Z'),
+      uploadsDir,
+    });
     expect(path.basename(folder)).toBe('backup-2026-12-06T10-00-00-000Z');
     expect(manifest).toMatchObject({
       createdAt: '2026-12-06T10:00:00.000Z',
       database: mongoose.connection.db.databaseName,
       appVersion: expect.any(String),
       collections: { users: 1, categories: 2, extras: 1 },
+      uploads: 1,
     });
+    expect(await fs.readFile(path.join(folder, 'uploads', 'slip.webp'), 'utf8')).toBe('slip bytes');
     expect(manifest.collections).not.toHaveProperty('sessions');
     const saved = JSON.parse(await fs.readFile(path.join(folder, MANIFEST_FILE), 'utf8'));
     expect(saved).toEqual(manifest);
@@ -77,15 +86,21 @@ describe('backup and restore', () => {
 
     await mongoose.connection.db.dropDatabase();
     await User.create({ name: 'Later', email: 'later@example.com', passwordHash: 'x' });
+    await fs.rm(path.join(uploadsDir, 'slip.webp'));
+    await fs.writeFile(path.join(uploadsDir, 'later.webp'), 'later bytes');
     const safetyBackupDir = path.join(dir, 'safety');
 
-    const { restored, safetyBackup } = await restoreBackup(folder, {
+    const { restored, uploads, safetyBackup } = await restoreBackup(folder, {
       yes: true,
       isProduction: false,
       safetyBackupDir,
+      uploadsDir,
     });
 
     expect(restored).toMatchObject({ users: 1, categories: 2, extras: 1, sessions: 1 });
+    expect(uploads).toBe(1);
+    expect(await fs.readdir(uploadsDir)).toEqual(['slip.webp']);
+    expect(await fs.readdir(path.join(safetyBackup, 'uploads'))).toEqual(['later.webp']);
     expect(await rawDocs('users')).toEqual(before.users);
     expect(await rawDocs('extras')).toEqual(before.extras);
     expect(await Category.countDocuments()).toBe(2);

@@ -66,9 +66,12 @@ async function getPurchaseOrder(purchaseOrderId) {
   return toPublicPurchaseOrder(order);
 }
 
-/** Newest first, filtered by status, supplier or a PO number fragment. */
+/**
+ * Newest first, filtered by status, supplier or a PO number fragment. Automatic drafts are left
+ * out: they wait on the auto orders page until someone orders them.
+ */
 async function listPurchaseOrders({ page, limit, status, supplierId, search }) {
-  const filter = {};
+  const filter = { $nor: [{ source: 'auto', status: 'draft' }] };
   if (status) {
     filter.status = status;
   }
@@ -351,27 +354,23 @@ async function updateProductCosts(lines, products, session) {
 }
 
 /**
- * Adds `receivedTotal - paidAmount` to what we owe. Paying more than the
- * receipt plus the previous balance is SUPPLIER_OVERPAYMENT.
+ * Adds `receivedTotal - paidAmount` to what we owe; paying more than that keeps the rest as an
+ * advance. `payment` is how it was paid.
  */
-async function settleSupplier({ order, paidAmount, userId, now }, session) {
+async function settleSupplier({ order, paidAmount, payment, userId, now }, session) {
   const supplier = await Supplier.findOneAndUpdate(
-    { _id: order.supplier, balance: { $gte: paidAmount - order.receivedTotal } },
+    { _id: order.supplier },
     { $inc: { balance: order.receivedTotal - paidAmount } },
     { session },
   );
-  if (!supplier) {
-    throw badRequest(
-      'SUPPLIER_OVERPAYMENT',
-      'The paid amount is more than this receipt plus what we already owe',
-    );
-  }
   if (paidAmount > 0) {
     await recordPayment(
       {
-        supplierId: order.supplier,
+        ...payment,
+        supplier,
         amount: paidAmount,
         paidAt: now,
+        purchaseOrderId: order._id,
         note: `Paid on receiving ${order.poNumber}`,
         userId,
       },
@@ -391,6 +390,10 @@ async function receivePurchaseOrder({
   taxes: enteredTaxes,
   supplierInvoiceNo,
   paidAmount = 0,
+  accountId,
+  paidTo,
+  reference,
+  attachmentIds,
 }) {
   const order = await runInTransaction(async (session) => {
     const now = new Date();
@@ -443,7 +446,16 @@ async function receivePurchaseOrder({
     }
     await received.save({ session });
 
-    await settleSupplier({ order: received, paidAmount, userId, now }, session);
+    await settleSupplier(
+      {
+        order: received,
+        paidAmount,
+        payment: { accountId, paidTo, reference, attachmentIds },
+        userId,
+        now,
+      },
+      session,
+    );
     await recordAudit(
       {
         actorId: userId,

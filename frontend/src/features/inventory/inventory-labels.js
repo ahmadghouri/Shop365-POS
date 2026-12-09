@@ -13,6 +13,8 @@ export const MOVEMENT_TYPE_LABELS = Object.freeze({
   convert_out: 'Converted out',
   convert_in: 'Converted in',
   supplier_return: 'Returned to supplier',
+  expense: 'Expense',
+  expense_void: 'Expense voided',
 });
 
 export const ADJUSTMENT_REASON_LABELS = Object.freeze({

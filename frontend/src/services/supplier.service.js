@@ -5,20 +5,22 @@ const supplierPath = (supplierId) => `/suppliers/${encodeURIComponent(supplierId
 
 /** Suppliers, their statement and payments. The backend allows these calls for manager+ only. */
 export const supplierService = {
-  list: ({ page, limit, search, status, hasBalance } = {}, { signal } = {}) =>
-    apiRequest(`/suppliers${toQueryString({ page, limit, search, status, hasBalance })}`, {
+  /** `balance`: 'unpaid', 'advance' or 'paid_up'. */
+  list: ({ page, limit, search, status, balance } = {}, { signal } = {}) =>
+    apiRequest(`/suppliers${toQueryString({ page, limit, search, status, balance })}`, {
       signal,
     }),
 
   get: (supplierId, { signal } = {}) => apiRequest(supplierPath(supplierId), { signal }),
 
-  create: ({ name, phone, address, notes, openingBalance }) =>
+  /** `bankAccounts` is `[{ bankName, accountTitle, accountNumber }]`, at most 5. */
+  create: ({ name, phone, address, notes, bankAccounts, openingBalance }) =>
     apiRequest('/suppliers', {
       method: 'POST',
-      body: { name, phone, address, notes, openingBalance },
+      body: { name, phone, address, notes, bankAccounts, openingBalance },
     }),
 
-  /** `changes` is any of `{ name, phone, address, notes, isActive }`. */
+  /** `changes` is any of `{ name, phone, address, notes, bankAccounts, isActive }`. */
   update: (supplierId, changes) =>
     apiRequest(supplierPath(supplierId), { method: 'PATCH', body: changes }),
 
@@ -32,11 +34,41 @@ export const supplierService = {
       signal,
     }),
 
+  /** Every supplier's payments, filtered by supplier, account and days (YYYY-MM-DD). */
+  listAllPayments: ({ supplierId, accountId, dateFrom, dateTo, page } = {}, { signal } = {}) =>
+    apiRequest(
+      `/supplier-payments${toQueryString({ supplierId, accountId, dateFrom, dateTo, page })}`,
+      { signal },
+    ),
+
   /** `clientRequestId` makes a retried request return the same payment. */
-  createPayment: (supplierId, { clientRequestId, amount, paidAt, note }) =>
+  createPayment: (
+    supplierId,
+    {
+      clientRequestId,
+      accountId,
+      amount,
+      paidAt,
+      paidTo,
+      reference,
+      purchaseOrderId,
+      note,
+      attachmentIds,
+    },
+  ) =>
     apiRequest(`${supplierPath(supplierId)}/payments`, {
       method: 'POST',
-      body: { clientRequestId, amount, paidAt, note },
+      body: {
+        clientRequestId,
+        accountId,
+        amount,
+        paidAt,
+        paidTo,
+        reference,
+        purchaseOrderId,
+        note,
+        attachmentIds,
+      },
     }),
 
   voidPayment: (supplierId, paymentId, reason) =>

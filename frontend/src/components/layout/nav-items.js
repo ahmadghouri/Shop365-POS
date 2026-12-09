@@ -1,14 +1,19 @@
 import {
   ArrowRightLeft,
+  BellRing,
   BookUser,
   CalendarClock,
   ClipboardList,
+  Coins,
+  HandCoins,
   History,
+  Landmark,
   LayoutDashboard,
   ListChecks,
   Package,
   PackagePlus,
   ReceiptText,
+  Scale,
   ScrollText,
   Settings,
   ShoppingCart,
@@ -18,15 +23,19 @@ import {
   Truck,
   UserRound,
   Users,
+  Wallet,
   Warehouse,
 } from 'lucide-react';
-import { MANAGEMENT_ROLES, ROLES } from '@/features/auth/roles';
+import { PAGE_ACCESS, ROLES } from '@/features/auth/roles';
+import { useAutoOrderCount } from '@/features/purchase-orders/use-purchase-orders';
 
 /**
- * Sidebar links, one line per page: `{ to, label, icon, roles, permission?, group?, shortcut? }`.
- * `roles` lists who sees the link, and `permission` must also be on. `shortcut` is its Alt+digit
- * key. Links with the same `group` share a heading; links without one come in the first,
- * unlabeled section. Sections keep the order of their first link.
+ * Sidebar links, one line per page: `{ to, label, icon, roles?, permission?, access?, group?,
+ * shortcut?, badge? }`. Who sees the link follows `canAccess`: `roles` (default all), a
+ * `permission` that must be on, and `access` keys that open a management page to a cashier.
+ * `shortcut` is its Alt+digit key. `badge` is a hook returning a count to show next to the link.
+ * Links with the same `group` share a heading; links without one come in the first, unlabeled
+ * section. Sections keep the order of their first link.
  */
 export const NAV_ITEMS = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, roles: ROLES, shortcut: 'Alt+1' },
@@ -47,28 +56,27 @@ export const NAV_ITEMS = [
     permission: 'sell',
     shortcut: 'Alt+4',
   },
-  {
-    to: '/reports',
-    label: 'Reports',
-    icon: TrendingUp,
-    roles: MANAGEMENT_ROLES,
-    permission: 'reports',
-    shortcut: 'Alt+5',
-  },
+  { to: '/reports', label: 'Reports', icon: TrendingUp, permission: 'reports', shortcut: 'Alt+5' },
+  { to: '/cash-counts', label: 'Cash counts', icon: Coins, access: ['reports'] },
   {
     to: '/products',
     label: 'Products',
     icon: Package,
-    roles: MANAGEMENT_ROLES,
+    access: PAGE_ACCESS.products,
     group: 'Catalog',
     shortcut: 'Alt+6',
   },
-  { to: '/categories', label: 'Categories', icon: Tags, roles: MANAGEMENT_ROLES, group: 'Catalog' },
+  {
+    to: '/categories',
+    label: 'Categories',
+    icon: Tags,
+    access: PAGE_ACCESS.categories,
+    group: 'Catalog',
+  },
   {
     to: '/inventory/stock',
     label: 'Stock overview',
     icon: Warehouse,
-    roles: MANAGEMENT_ROLES,
     permission: 'reports',
     group: 'Inventory',
   },
@@ -76,7 +84,7 @@ export const NAV_ITEMS = [
     to: '/inventory/transfers',
     label: 'Transfers',
     icon: ArrowRightLeft,
-    roles: MANAGEMENT_ROLES,
+    access: PAGE_ACCESS.transfers,
     group: 'Inventory',
     shortcut: 'Alt+8',
   },
@@ -84,52 +92,87 @@ export const NAV_ITEMS = [
     to: '/inventory/movements',
     label: 'Stock movements',
     icon: History,
-    roles: MANAGEMENT_ROLES,
+    access: PAGE_ACCESS.stock,
     group: 'Inventory',
   },
   {
     to: '/inventory/expiry',
     label: 'Expiry',
     icon: CalendarClock,
-    roles: MANAGEMENT_ROLES,
+    access: PAGE_ACCESS.stock,
     group: 'Inventory',
   },
   {
     to: '/inventory/counts',
     label: 'Stock counts',
     icon: ListChecks,
-    roles: MANAGEMENT_ROLES,
+    access: PAGE_ACCESS.stock,
     group: 'Inventory',
   },
   {
     to: '/inventory/conversions',
     label: 'Conversions',
     icon: Shuffle,
-    roles: MANAGEMENT_ROLES,
+    access: PAGE_ACCESS.stock,
     group: 'Inventory',
   },
   {
     to: '/purchase-orders',
     label: 'Purchase orders',
     icon: ClipboardList,
-    roles: MANAGEMENT_ROLES,
+    access: PAGE_ACCESS.purchaseOrders,
     group: 'Purchasing',
     shortcut: 'Alt+7',
+  },
+  {
+    to: '/purchase-orders/auto',
+    label: 'Auto orders',
+    icon: BellRing,
+    access: PAGE_ACCESS.autoOrders,
+    group: 'Purchasing',
+    badge: useAutoOrderCount,
   },
   {
     to: '/suppliers',
     label: 'Suppliers',
     icon: Truck,
-    roles: MANAGEMENT_ROLES,
+    access: PAGE_ACCESS.suppliers,
     group: 'Purchasing',
   },
   {
     to: '/reorder',
     label: 'Reorder',
     icon: PackagePlus,
-    roles: MANAGEMENT_ROLES,
     permission: 'reports',
     group: 'Purchasing',
+  },
+  {
+    to: '/finance',
+    label: 'Overview',
+    icon: Scale,
+    access: PAGE_ACCESS.accounts,
+    group: 'Finance',
+  },
+  {
+    to: '/finance/accounts',
+    label: 'Accounts',
+    icon: Landmark,
+    access: PAGE_ACCESS.accounts,
+    group: 'Finance',
+  },
+  {
+    to: '/finance/payments',
+    label: 'Supplier payments',
+    icon: HandCoins,
+    access: PAGE_ACCESS.supplierPayments,
+    group: 'Finance',
+  },
+  {
+    to: '/finance/expenses',
+    label: 'Expenses',
+    icon: Wallet,
+    access: PAGE_ACCESS.accounts,
+    group: 'Finance',
   },
   { to: '/staff', label: 'Staff', icon: Users, roles: ['super_admin'], group: 'Admin' },
   { to: '/settings', label: 'Settings', icon: Settings, roles: ['super_admin'], group: 'Admin' },

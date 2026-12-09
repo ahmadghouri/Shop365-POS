@@ -16,12 +16,18 @@ const { createProfileRouter, createAvatarRouter } = require('./routes/profile.ro
 const { createSettingsRouter } = require('./routes/settings.routes');
 const { createSaleRouter } = require('./routes/sale.routes');
 const { createCustomerRouter } = require('./routes/customer.routes');
+const { createCashCountRouter } = require('./routes/cash-count.routes');
 const { createReportRouter } = require('./routes/report.routes');
 const { createSupplierRouter } = require('./routes/supplier.routes');
+const { createSupplierPaymentRouter } = require('./routes/supplier-payment.routes');
 const { createPurchaseOrderRouter } = require('./routes/purchase-order.routes');
 const { createInventoryRouter } = require('./routes/inventory.routes');
 const { createCategoryRouter } = require('./routes/category.routes');
 const { createProductRouter } = require('./routes/product.routes');
+const { createAttachmentRouter } = require('./routes/attachment.routes');
+const { createMoneyAccountRouter } = require('./routes/money-account.routes');
+const { createExpenseRouter } = require('./routes/expense.routes');
+const { createFinanceRouter } = require('./routes/finance.routes');
 const { healthRouter } = require('./routes/health.routes');
 
 const REQUEST_ID_PATTERN = /^[\w-]{1,64}$/;
@@ -102,12 +108,18 @@ function createApp({ rateLimit = config.rateLimit } = {}) {
   app.use('/api/settings', createSettingsRouter());
   app.use('/api/sales', createSaleRouter());
   app.use('/api/customers', createCustomerRouter());
+  app.use('/api/cash-counts', createCashCountRouter());
   app.use('/api/reports', createReportRouter());
   app.use('/api/suppliers', createSupplierRouter());
+  app.use('/api/supplier-payments', createSupplierPaymentRouter());
   app.use('/api/purchase-orders', createPurchaseOrderRouter());
   app.use('/api/inventory', createInventoryRouter());
   app.use('/api/categories', createCategoryRouter());
   app.use('/api/products', createProductRouter());
+  app.use('/api/attachments', createAttachmentRouter());
+  app.use('/api/money-accounts', createMoneyAccountRouter());
+  app.use('/api/expenses', createExpenseRouter());
+  app.use('/api/finance', createFinanceRouter());
 
   app.use(notFoundHandler);
   app.use(errorHandler);

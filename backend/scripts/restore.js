@@ -7,8 +7,9 @@
  * - Stop the API first, so no sale is written during the restore.
  * - Reads and checks every backup file first; a bad backup changes nothing.
  * - Backs up the current data into BACKUP_DIR first (skip with --no-backup).
- * - Drops every collection, inserts the documents from the backup, rebuilds the indexes from
- *   the Mongoose models and signs everyone out.
+ * - Drops every collection, inserts the documents from the backup, replaces the photos folder
+ *   (UPLOADS_DIR) with the backup's copy, rebuilds the indexes from the Mongoose models and
+ *   signs everyone out.
  * - Refuses without --yes, in production without --force-production, and for a backup of a
  *   different database without --force-database.
  */
@@ -18,7 +19,7 @@ const readline = require('node:readline');
 const mongoose = require('mongoose');
 const { config } = require('../src/config/env');
 const { Session } = require('../src/models/Session');
-const { createBackup, resolveBackupOptions, MANIFEST_FILE } = require('./backup');
+const { createBackup, resolveBackupOptions, MANIFEST_FILE, UPLOADS_FOLDER } = require('./backup');
 
 const { EJSON } = mongoose.mongo.BSON;
 const MODELS_DIR = path.resolve(__dirname, '../src/models');
@@ -83,9 +84,21 @@ async function currentCounts(connection = mongoose.connection) {
   return counts;
 }
 
+/** Replaces the uploads folder with the backup's copy. A backup without one leaves it alone. */
+async function restoreUploads(folder, uploadsDir) {
+  const source = path.join(folder, UPLOADS_FOLDER);
+  if (!fs.existsSync(source)) {
+    return null;
+  }
+  await fs.promises.rm(uploadsDir, { recursive: true, force: true });
+  await fs.promises.cp(source, uploadsDir, { recursive: true });
+  return (await fs.promises.readdir(uploadsDir)).length;
+}
+
 /**
  * Checks the backup and the guards, saves a safety backup when `safetyBackupDir` is set, then
- * drops every collection, reloads the backup, rebuilds indexes and revokes every session.
+ * drops every collection, reloads the backup and its photos, rebuilds indexes and revokes every
+ * session.
  */
 async function restoreBackup(
   folder,
@@ -96,6 +109,7 @@ async function restoreBackup(
     isProduction = config.isProduction,
     safetyBackupDir = null,
     connection = mongoose.connection,
+    uploadsDir = config.uploadsDir,
   } = {},
 ) {
   if (!yes) {
@@ -116,7 +130,7 @@ async function restoreBackup(
 
   // No pruning, so the backup being restored is never deleted to make room.
   const safetyBackup = safetyBackupDir
-    ? (await createBackup({ dir: safetyBackupDir, keep: Infinity, connection })).folder
+    ? (await createBackup({ dir: safetyBackupDir, keep: Infinity, connection, uploadsDir })).folder
     : null;
 
   for (const name of Object.keys(await currentCounts(connection))) {
@@ -129,6 +143,7 @@ async function restoreBackup(
       collection.insertMany(batch, { ordered: true }),
     );
   }
+  const uploads = await restoreUploads(folder, uploadsDir);
 
   // Every model must be registered so syncIndexes rebuilds all of their indexes.
   for (const file of fs.readdirSync(MODELS_DIR)) {
@@ -140,7 +155,7 @@ async function restoreBackup(
     { revokedAt: null },
     { $set: { revokedAt: new Date(), revokedReason: 'admin_revoked' } },
   );
-  return { restored, safetyBackup };
+  return { restored, uploads, safetyBackup };
 }
 
 async function main() {
@@ -160,7 +175,7 @@ async function main() {
     console.log('[restore] Current data that will be DELETED:', await currentCounts());
     console.log('[restore] Documents that will be restored:', manifest.collections);
 
-    const { restored, safetyBackup } = await restoreBackup(source, {
+    const { restored, uploads, safetyBackup } = await restoreBackup(source, {
       yes,
       forceProduction,
       forceDatabase,
@@ -171,6 +186,11 @@ async function main() {
     }
     const total = Object.values(restored).reduce((sum, count) => sum + count, 0);
     console.log(`[restore] Done: ${total} documents restored, indexes rebuilt, everyone signed out.`);
+    console.log(
+      uploads === null
+        ? '[restore] The backup has no photos folder; the current photos were left as they are.'
+        : `[restore] ${uploads} photos restored.`,
+    );
   } finally {
     await mongoose.disconnect();
   }

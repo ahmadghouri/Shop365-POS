@@ -75,9 +75,12 @@ export function onPermissionDenied(listener) {
   return () => permissionDeniedListeners.delete(listener);
 }
 
-async function parseResponse(response) {
+async function parseResponse(response, responseType) {
   if (response.status === 204) {
     return null;
+  }
+  if (response.ok && responseType === 'blob') {
+    return response.blob();
   }
 
   const body = await response.json().catch(() => null);
@@ -94,7 +97,8 @@ async function parseResponse(response) {
   return body?.data ?? null;
 }
 
-async function send(path, { method = 'GET', body, auth = true, signal } = {}) {
+/** `responseType: 'blob'` resolves to the response bytes (for example a photo) instead of `data`. */
+async function send(path, { method = 'GET', body, auth = true, signal, responseType } = {}) {
   const headers = { Accept: 'application/json' };
   // Blobs (for example images) are sent as-is with their own type; everything else as JSON.
   const isBlob = typeof Blob !== 'undefined' && body instanceof Blob;
@@ -123,7 +127,7 @@ async function send(path, { method = 'GET', body, auth = true, signal } = {}) {
   }
 
   setServerReachable(true);
-  return parseResponse(response);
+  return parseResponse(response, responseType);
 }
 
 /** Exchanges the refresh cookie for a new access token. Resolves to `{ user, accessToken }`. */

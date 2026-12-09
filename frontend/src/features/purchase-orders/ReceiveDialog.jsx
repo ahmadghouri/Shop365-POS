@@ -15,6 +15,7 @@ import { DatePicker } from '@/components/form/DatePicker';
 import { FormField } from '@/components/form/FormField';
 import { MoneyInput } from '@/components/form/MoneyInput';
 import { QuantityInput } from '@/components/form/QuantityInput';
+import { PhotoPicker } from '@/features/attachments/PhotoPicker';
 import { useAuth } from '@/features/auth/auth-context';
 import { can } from '@/features/auth/roles';
 import { LOCATION_LABELS } from '@/features/inventory/inventory-labels';
@@ -22,6 +23,8 @@ import { formatRate } from '@/features/pos/pos-format';
 import { usePosCatalog } from '@/features/pos/use-pos';
 import { PRICE_UNIT_LABELS, lineLabel } from '@/features/products/product-labels';
 import { useSettings } from '@/features/settings/use-settings';
+import { paymentDetailsBody, usePaymentDetails } from '@/features/suppliers/payment-details';
+import { PaymentDetailsFields } from '@/features/suppliers/PaymentDetailsFields';
 import { formatMoney, formatQuantity } from '@/lib/format';
 import { linesTotal } from '@/features/products/form-rows';
 import { lineErrorMessage, lineFieldError } from '@/features/products/line-errors';
@@ -54,7 +57,8 @@ function KaatField({ line, error, onChange }) {
 
 /**
  * Receives `order` in one step: stock goes in (shop-only products to the shop, the rest to the
- * warehouse), costs update and the supplier balance grows. Mounted only while open.
+ * warehouse), costs update and the supplier balance grows. Money paid now comes out of an
+ * account. Mounted only while open.
  */
 export function ReceiveDialog({ order, onClose }) {
   const { user } = useAuth();
@@ -67,6 +71,7 @@ export function ReceiveDialog({ order, onClose }) {
   );
   const [supplierInvoiceNo, setSupplierInvoiceNo] = useState('');
   const [paidAmount, setPaidAmount] = useState(0);
+  const [payment, setPayment] = usePaymentDetails();
   // Starts with the order's taxes; the final bill may differ.
   const [taxRows, setTaxRows] = useState(() => order.taxes.map(toTaxRow));
   const [message, setMessage] = useState(null);
@@ -103,6 +108,10 @@ export function ReceiveDialog({ order, onClose }) {
       setMessage('Enter the amount paid now (0 if nothing was paid).');
       return;
     }
+    if (paidAmount > 0 && !payment.accountId) {
+      setMessage('Choose the account the payment comes from.');
+      return;
+    }
     const taxMessage = taxesError(taxRows);
     if (taxMessage) {
       setMessage(taxMessage);
@@ -122,6 +131,7 @@ export function ReceiveDialog({ order, onClose }) {
         })),
         ...(supplierInvoiceNo.trim() ? { supplierInvoiceNo: supplierInvoiceNo.trim() } : {}),
         paidAmount,
+        ...(paidAmount > 0 ? paymentDetailsBody(payment) : {}),
         taxes: taxesFromRows(taxRows),
       });
       toast.success(`${order.poNumber} was received into stock.`);
@@ -233,9 +243,19 @@ export function ReceiveDialog({ order, onClose }) {
         </FormField>
         {/* Paying now records a supplier payment; without that switch it stays 0. */}
         {can(user, 'supplierPayments') && (
-          <FormField label="Paid now" hint="The rest is added to what you owe the supplier.">
+          <FormField label="Paid now" hint="The rest is added to what you owe; paying more keeps the extra as an advance.">
             <MoneyInput currencyLabel={currencyLabel} value={paidAmount} onChange={setPaidAmount} />
           </FormField>
+        )}
+        {paidAmount > 0 && (
+          <>
+            <PaymentDetailsFields details={payment} onChange={setPayment} />
+            <PhotoPicker
+              value={payment.photos}
+              onChange={(photos) => setPayment({ photos })}
+              disabled={receiveOrder.isPending}
+            />
+          </>
         )}
       </div>
     </FormDialog>

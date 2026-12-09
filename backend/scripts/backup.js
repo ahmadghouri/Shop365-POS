@@ -5,7 +5,8 @@
  *
  * - One file per collection: one MongoDB Extended JSON (EJSON) document per line, so
  *   ObjectIds, dates and decimals survive. A manifest.json lists the time, database,
- *   document counts and app version.
+ *   document counts, photo count and app version.
+ * - Copies the photo uploads folder (UPLOADS_DIR) into `uploads/`.
  * - Safe on a live database: it only reads, from one snapshot, while the app keeps running.
  * - Skips sign-in sessions and password reset tokens. The rest (password hashes, customers)
  *   is private: the folder and files are owner-only where the OS supports it.
@@ -24,6 +25,8 @@ const DEFAULT_DIR = 'backups';
 const DEFAULT_KEEP = 14;
 const FOLDER_PATTERN = /^backup-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z$/;
 const MANIFEST_FILE = 'manifest.json';
+// Receipt and bank slip photos live on disk (UPLOADS_DIR), not in the database.
+const UPLOADS_FOLDER = 'uploads';
 // Sign-in sessions and reset tokens are short-lived secrets, never worth restoring.
 const SKIPPED_COLLECTIONS = new Set(['sessions', 'passwordresettokens']);
 
@@ -71,12 +74,26 @@ async function pruneBackups(dir, keep) {
   return removed;
 }
 
-/** Dumps every collection into a new folder in `dir`, then prunes old backups. */
+/** Copies the uploads folder into the backup. Returns its file count, 0 when it is missing. */
+async function copyUploads(from, to) {
+  try {
+    await fs.cp(from, to, { recursive: true, errorOnExist: true, force: false });
+  } catch (error) {
+    if (error.code === 'ENOENT') {
+      return 0;
+    }
+    throw error;
+  }
+  return (await fs.readdir(to)).length;
+}
+
+/** Dumps every collection and the uploads folder into a new folder in `dir`, then prunes. */
 async function createBackup({
   dir,
   keep = DEFAULT_KEEP,
   connection = mongoose.connection,
   now = new Date(),
+  uploadsDir = config.uploadsDir,
 }) {
   const folder = path.join(dir, folderName(now));
   // Written under a temporary name, so an interrupted backup is never mistaken for a full one.
@@ -103,12 +120,14 @@ async function createBackup({
   } finally {
     await session.endSession();
   }
+  const uploads = await copyUploads(uploadsDir, path.join(partial, UPLOADS_FOLDER));
 
   const manifest = {
     createdAt: now.toISOString(),
     database: connection.db.databaseName,
     appVersion: version,
     collections: counts,
+    uploads,
   };
   await fs.writeFile(path.join(partial, MANIFEST_FILE), `${JSON.stringify(manifest, null, 2)}\n`, {
     mode: 0o600,
@@ -128,7 +147,7 @@ async function main() {
     const total = Object.values(manifest.collections).reduce((sum, count) => sum + count, 0);
     console.log(
       `[backup] Saved ${total} documents from ${Object.keys(manifest.collections).length} ` +
-        `collections to ${folder}`,
+        `collections and ${manifest.uploads} photos to ${folder}`,
     );
     if (removed.length > 0) {
       console.log(`[backup] Removed ${removed.length} old backup(s), keeping the newest ${keep}.`);
@@ -145,4 +164,10 @@ if (require.main === module) {
   });
 }
 
-module.exports = { createBackup, pruneBackups, resolveBackupOptions, MANIFEST_FILE };
+module.exports = {
+  createBackup,
+  pruneBackups,
+  resolveBackupOptions,
+  MANIFEST_FILE,
+  UPLOADS_FOLDER,
+};

@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { supplierService } from '@/services/supplier.service';
 import { reportKeys } from '@/features/reports/use-reports';
 import { inventoryKeys } from '@/features/inventory/use-inventory';
+import { moneyAccountKeys } from '@/features/money-accounts/use-money-accounts';
 import { productKeys } from '@/features/products/use-products';
 
 export const supplierKeys = {
@@ -11,6 +12,7 @@ export const supplierKeys = {
   statement: (supplierId, range) => ['suppliers', 'detail', supplierId, 'statement', range],
   payments: (supplierId, params) => ['suppliers', 'detail', supplierId, 'payments', params],
   returns: (supplierId, params) => ['suppliers', 'detail', supplierId, 'returns', params],
+  allPayments: (params) => ['suppliers', 'payments', params],
 };
 
 /** One page of suppliers. The previous page stays visible while the next one loads. */
@@ -48,16 +50,29 @@ export function useSupplierPayments(supplierId, params) {
   });
 }
 
-/** Any supplier change can move the lists, its detail (statement, payments) and the payables report. */
-function useSupplierMutation(mutationFn) {
+/** `params`: `{ supplierId, accountId, dateFrom, dateTo, page }`, every supplier's payments. */
+export function useAllSupplierPayments(params) {
+  return useQuery({
+    queryKey: supplierKeys.allPayments(params),
+    queryFn: ({ signal }) => supplierService.listAllPayments(params, { signal }),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * Any supplier change can move the lists, its detail (statement, payments) and the payables
+ * report. `otherKeys` are refreshed too.
+ */
+function useSupplierMutation(mutationFn, otherKeys = []) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn,
     onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: supplierKeys.all }),
-        queryClient.invalidateQueries({ queryKey: reportKeys.supplierPayables }),
-      ]),
+      Promise.all(
+        [supplierKeys.all, reportKeys.supplierPayables, ...otherKeys].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
+      ),
   });
 }
 
@@ -71,15 +86,18 @@ export function useUpdateSupplier() {
   );
 }
 
+/** Paying and voiding move a money account balance too. */
 export function useRecordSupplierPayment() {
-  return useSupplierMutation(({ supplierId, ...payment }) =>
-    supplierService.createPayment(supplierId, payment),
+  return useSupplierMutation(
+    ({ supplierId, ...payment }) => supplierService.createPayment(supplierId, payment),
+    [moneyAccountKeys.all],
   );
 }
 
 export function useVoidSupplierPayment() {
-  return useSupplierMutation(({ supplierId, paymentId, reason }) =>
-    supplierService.voidPayment(supplierId, paymentId, reason),
+  return useSupplierMutation(
+    ({ supplierId, paymentId, reason }) => supplierService.voidPayment(supplierId, paymentId, reason),
+    [moneyAccountKeys.all],
   );
 }
 

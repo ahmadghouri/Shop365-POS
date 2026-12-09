@@ -1,4 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/react';
+import { resizeImage } from '@/lib/image';
 import { mockApi, permissionsWith } from '@/test/mock-api';
 import {
   apiError,
@@ -11,6 +12,31 @@ import {
   signedInAs,
 } from '@/test/pos-fixtures';
 import { renderApp } from '@/test/render';
+
+// jsdom has no canvas, so photo resizing is mocked.
+jest.mock('@/lib/image', () => ({
+  ...jest.requireActual('@/lib/image'),
+  resizeImage: jest.fn(),
+}));
+
+beforeEach(() => {
+  resizeImage.mockResolvedValue(new Blob(['webp-bytes'], { type: 'image/webp' }));
+  URL.createObjectURL = jest.fn(() => 'blob:photo');
+  URL.revokeObjectURL = jest.fn();
+});
+
+const cashAccount = {
+  id: 'account-cash',
+  name: 'Cash in shop',
+  type: 'cash',
+  bankName: '',
+  accountTitle: '',
+  accountNumber: '',
+  openingBalance: 0,
+  balance: 500_000,
+  isActive: true,
+  createdAt: '2026-11-01T05:00:00.000Z',
+};
 
 const supplier = { id: 'supplier-1', name: 'Karachi Traders', isActive: true, balance: 0 };
 
@@ -54,6 +80,7 @@ const routes = {
   ...catalogRoute([daal, biscuits]),
   'GET /api/suppliers?limit=100&status=active': ok({ suppliers: [supplier] }),
   'GET /api/purchase-orders/po-1': ok({ purchaseOrder: order }),
+  'GET /api/money-accounts?status=active': ok({ accounts: [cashAccount] }),
 };
 
 describe('PurchaseOrderFormPage', () => {
@@ -150,6 +177,10 @@ describe('PurchaseOrderDetailPage', () => {
     const received = { ...order, status: 'received' };
     const fetchMock = mockApi({
       ...routes,
+      'POST /api/attachments': ok(
+        { attachment: { id: 'photo-1', contentType: 'image/webp', size: 10 } },
+        201,
+      ),
       'POST /api/purchase-orders/po-1/receive': ok({ purchaseOrder: received, supplier }),
     });
     const { user } = renderApp('/purchase-orders/po-1');
@@ -165,9 +196,19 @@ describe('PurchaseOrderDetailPage', () => {
     await user.selectOptions(screen.getByRole('combobox', { name: 'Choose the Month' }), '2');
     await user.click(screen.getByRole('button', { name: /March 31st, 2027/ }));
     await user.type(within(dialog).getByLabelText('Supplier invoice number (optional)'), 'INV-77');
+    expect(within(dialog).queryByRole('combobox', { name: 'From account' })).not.toBeInTheDocument();
     const paid = within(dialog).getByLabelText('Paid now');
     await user.clear(paid);
     await user.type(paid, '100');
+    const account = within(dialog).getByRole('combobox', { name: 'From account' });
+    expect(await within(account).findByText('Cash in shop (Cash, Rs 5,000)')).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText('Paid to (optional)'), 'Driver Aslam');
+    await user.type(within(dialog).getByLabelText('Reference (optional)'), 'Slip 12');
+    await user.upload(
+      within(dialog).getByLabelText('Photos (receipt, bank slip)'),
+      new File(['raw'], 'bill.jpg', { type: 'image/jpeg' }),
+    );
+    expect(await within(dialog).findByRole('img', { name: 'Photo 1' })).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Receive Rs 360' }));
 
     expect(await screen.findByText('PO-000001 was received into stock.')).toBeInTheDocument();
@@ -175,8 +216,35 @@ describe('PurchaseOrderDetailPage', () => {
       items: [{ lineId: 'line-1', quantity: 8, unitCost: 4500, expiryDate: '2027-03-31' }],
       supplierInvoiceNo: 'INV-77',
       paidAmount: 10000,
+      accountId: 'account-cash',
+      paidTo: 'Driver Aslam',
+      reference: 'Slip 12',
+      attachmentIds: ['photo-1'],
       taxes: [],
     });
+  });
+
+  it('asks for the account a payment comes from', async () => {
+    const fetchMock = mockApi({
+      ...routes,
+      'GET /api/money-accounts?status=active': ok({ accounts: [] }),
+    });
+    const { user } = renderApp('/purchase-orders/po-1');
+
+    await user.click(await screen.findByRole('button', { name: 'Receive' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Receive PO-000001' });
+    const paid = within(dialog).getByLabelText('Paid now');
+    await user.clear(paid);
+    await user.type(paid, '100');
+    await user.click(within(dialog).getByRole('button', { name: 'Receive Rs 720' }));
+
+    expect(
+      await within(dialog).findByText('Choose the account the payment comes from.'),
+    ).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      '/api/purchase-orders/po-1/receive',
+      expect.anything(),
+    );
   });
 
   it('receives with kaat and shows what goes into stock', async () => {
@@ -606,6 +674,24 @@ describe('purchase order pack lines', () => {
         notes: '',
       }),
     );
+  });
+
+  it('sets the pack whose barcode was typed when the product is picked from the list', async () => {
+    mockApi(packRoutes);
+    const { user } = renderApp('/purchase-orders/new');
+
+    // A scanner that sends no Enter leaves the code in the box; the result is then clicked.
+    const search = await screen.findByRole('combobox', { name: 'Search products' });
+    await user.type(search, '8961000000028');
+    await user.click(await screen.findByRole('option', { name: /Surf Excel/ }));
+    await user.type(search, '8961000000011');
+    await user.click(await screen.findByRole('option', { name: /Surf Excel/ }));
+    await user.type(search, 'surf');
+    await user.click(await screen.findByRole('option', { name: /Surf Excel/ }));
+
+    expect(screen.getByLabelText('Quantity of Surf Excel · Offer')).toHaveValue('1');
+    expect(screen.getByLabelText('Quantity of Surf Excel · Regular')).toHaveValue('1');
+    expect(screen.getByLabelText('Quantity of Surf Excel')).toHaveValue('');
   });
 
   it('names the pack the server no longer has', async () => {
