@@ -62,6 +62,7 @@ describe('syncQueue', () => {
       ['reports'],
       ['products'],
       ['inventory'],
+      ['cash-counts'],
     ]);
   });
 

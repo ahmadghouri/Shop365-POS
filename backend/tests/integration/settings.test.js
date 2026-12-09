@@ -1,5 +1,6 @@
 const request = require('supertest');
 const { createApp } = require('../../src/app');
+const { MoneyAccount } = require('../../src/models/MoneyAccount');
 const { Settings } = require('../../src/models/Settings');
 const settingsService = require('../../src/services/settings.service');
 const { useTestDatabase } = require('../helpers/db');
@@ -18,7 +19,10 @@ const DEFAULT_SETTINGS = Object.freeze({
   timezone: 'Asia/Karachi',
   receiptFooter: 'Thank you for shopping!',
   maxCashierDiscountPercent: 0,
+  reorderExtraPercent: 20,
   scaleBarcode: { enabled: false, prefix: '27', codeDigits: 5, valueType: 'weight' },
+  expenseCategories: ['Office', 'Staff', 'Rent', 'Electricity and bills', 'Transport', 'Other'],
+  salesAccounts: { cash: null, jazzcash: null, easypaisa: null, bank: null, card: null },
 });
 
 const CHANGES = Object.freeze({
@@ -30,6 +34,7 @@ const CHANGES = Object.freeze({
   receiptFooter: 'See you again!',
   maxCashierDiscountPercent: 5,
   scaleBarcode: { enabled: true, prefix: '28', codeDigits: 4, valueType: 'weight' },
+  expenseCategories: ['Office', 'Salaries'],
 });
 
 const scale = Object.freeze({ enabled: true, prefix: '27', codeDigits: 5 });
@@ -75,6 +80,13 @@ describe('GET /api/settings', () => {
     results.forEach((settings) => expect(settings).toMatchObject(DEFAULT_SETTINGS));
     expect(await Settings.countDocuments()).toBe(1);
   });
+
+  it('fills in the reorder extra percent for older documents', async () => {
+    await settingsService.getSettings();
+    await Settings.updateOne({}, { $unset: { reorderExtraPercent: 1 } });
+
+    expect((await settingsService.getSettings()).reorderExtraPercent).toBe(20);
+  });
 });
 
 describe('PATCH /api/settings', () => {
@@ -98,6 +110,8 @@ describe('PATCH /api/settings', () => {
     const response = await authed('patch', admin.accessToken).send(CHANGES).expect(200);
     expect(response.body.data.settings).toEqual({
       ...CHANGES,
+      reorderExtraPercent: DEFAULT_SETTINGS.reorderExtraPercent,
+      salesAccounts: DEFAULT_SETTINGS.salesAccounts,
       updatedAt: expect.any(String),
     });
 
@@ -156,6 +170,51 @@ describe('PATCH /api/settings', () => {
     await authed('patch', accessToken).send({ scaleBarcode: scale }).expect(200);
   });
 
+  it('saves trimmed expense categories, and fills in the defaults for older documents', async () => {
+    const { accessToken } = await loginAs('super_admin');
+    await settingsService.getSettings();
+    await Settings.updateOne({}, { $unset: { expenseCategories: 1 } });
+    expect((await settingsService.getSettings()).expenseCategories).toEqual(
+      DEFAULT_SETTINGS.expenseCategories,
+    );
+
+    const response = await authed('patch', accessToken)
+      .send({ expenseCategories: ['  Office ', 'Staff salaries', 'Tea'] })
+      .expect(200);
+
+    expect(response.body.data.settings.expenseCategories).toEqual(['Office', 'Staff salaries', 'Tea']);
+  });
+
+  it('saves the active account each payment method sends its sales to', async () => {
+    const { accessToken } = await loginAs('super_admin');
+    const cash = await MoneyAccount.create({ name: 'Cash in shop', type: 'cash' });
+    const wallet = await MoneyAccount.create({ name: 'JazzCash', type: 'wallet' });
+    const closed = await MoneyAccount.create({ name: 'Old bank', type: 'bank', isActive: false });
+    const salesAccounts = {
+      ...DEFAULT_SETTINGS.salesAccounts,
+      cash: String(cash._id),
+      jazzcash: String(wallet._id),
+    };
+
+    const response = await authed('patch', accessToken).send({ salesAccounts }).expect(200);
+    expect(response.body.data.settings.salesAccounts).toEqual(salesAccounts);
+
+    for (const bank of [String(closed._id), '0123456789abcdef01234567']) {
+      const refused = await authed('patch', accessToken)
+        .send({ salesAccounts: { ...salesAccounts, bank } })
+        .expect(400);
+      expect(refused.body.error).toMatchObject({
+        code: 'ACCOUNT_INVALID',
+        details: [{ field: 'salesAccounts' }],
+      });
+    }
+    expect((await settingsService.getSettings()).salesAccounts).toEqual(salesAccounts);
+
+    // An account closed after it was chosen can stay while other settings are saved.
+    await MoneyAccount.updateOne({ _id: wallet._id }, { isActive: false });
+    await authed('patch', accessToken).send({ salesAccounts, shopName: 'Corner Store' }).expect(200);
+  });
+
   it('trims text, clears optional text, and stores the canonical time zone name', async () => {
     const { accessToken } = await loginAs('super_admin');
     await authed('patch', accessToken).send({ address: 'Old address' }).expect(200);
@@ -194,6 +253,22 @@ describe('PATCH /api/settings', () => {
     ['too many code digits', { scaleBarcode: { ...scale, codeDigits: 7 } }, 'scaleBarcode.codeDigits'],
     ['a price scale label', { scaleBarcode: { ...scale, valueType: 'price' } }, 'scaleBarcode.valueType'],
     ['a missing scale switch', { scaleBarcode: { prefix: '27', codeDigits: 5 } }, 'scaleBarcode.enabled'],
+    ['no expense categories', { expenseCategories: [] }, 'expenseCategories'],
+    ['an empty expense category', { expenseCategories: ['Office', '  '] }, 'expenseCategories.1'],
+    ['a too long expense category', { expenseCategories: ['a'.repeat(41)] }, 'expenseCategories.0'],
+    ['the same category twice', { expenseCategories: ['Office', 'office '] }, 'expenseCategories'],
+    [
+      'more than 30 expense categories',
+      { expenseCategories: Array.from({ length: 31 }, (_, index) => `Category ${index}`) },
+      'expenseCategories',
+    ],
+    ['expense categories that are not a list', { expenseCategories: 'Office' }, 'expenseCategories'],
+    ['sales accounts without every method', { salesAccounts: { cash: null } }, 'salesAccounts.card'],
+    [
+      'a sales account that is not an id',
+      { salesAccounts: { ...DEFAULT_SETTINGS.salesAccounts, cash: 'drawer' } },
+      'salesAccounts.cash',
+    ],
   ])('rejects %s', async (_label, body, field) => {
     const { accessToken } = await loginAs('super_admin');
 

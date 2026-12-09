@@ -1,6 +1,13 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { SUPER_ADMIN, apiClientAs, createStaffViaApi, loginViaUi, openTill } from './helpers.js';
+import {
+  SUPER_ADMIN,
+  apiClientAs,
+  createStaffViaApi,
+  loginViaUi,
+  openTill,
+  signOutViaUi,
+} from './helpers.js';
 
 // Data is set up through the API; each test drives the UI only for the feature it covers.
 
@@ -219,6 +226,66 @@ test('the super_admin switches a manager’s Catalog permission off and on again
   expect(allowed.status()).toBe(201);
 
   await adminContext.close();
+});
+
+test('a cashier given Voids and returns takes back an item from another staff member’s sale', async ({
+  browser,
+  page,
+  request,
+}) => {
+  const id = uniqueId();
+  const manager = await createStaffViaApi(request, { role: 'manager' });
+  const api = await apiClientAs(request, manager);
+  const { categoryId } = await createCategoryAndSupplier(api, id);
+  const name = `E2E Ghee ${id}`;
+  const product = await createProduct(api, {
+    name,
+    categoryId,
+    unitType: 'piece',
+    salePrice: 50_000,
+  });
+  await stockIn(api, product.id, 'shop', 5, 40_000);
+  const { sale } = await api.post('/api/sales', {
+    clientRequestId: randomUUID(),
+    items: [{ productId: product.id, quantity: 2 }],
+    cashReceived: 100_000,
+    expectedTotal: 100_000,
+  });
+  const cashier = await createStaffViaApi(request, { role: 'cashier' });
+
+  await loginViaUi(page, cashier);
+  await expect(page.getByRole('heading', { name: `Welcome, ${cashier.name}` })).toBeVisible();
+  await openTill(page);
+  await expect(page.getByRole('button', { name: 'Return (Alt+T)' })).toHaveCount(0);
+
+  const adminContext = await browser.newContext();
+  const admin = await adminContext.newPage();
+  await loginViaUi(admin, SUPER_ADMIN);
+  await expect(admin.getByRole('heading', { name: /^Welcome,/ })).toBeVisible();
+  await admin.goto('/staff');
+  await admin.getByRole('searchbox', { name: 'Search staff' }).fill(cashier.email);
+  const row = admin.getByRole('row').filter({ hasText: cashier.email });
+  await expect(row).toHaveCount(1);
+  await row.getByRole('button', { name: `Actions for ${cashier.email}` }).click();
+  await admin.getByRole('menuitem', { name: 'Permissions' }).click();
+  const dialog = admin.getByRole('dialog', { name: `Permissions for ${cashier.name}` });
+  await expect(dialog.getByRole('switch', { name: 'Sell' })).toBeChecked();
+  const refunds = dialog.getByRole('switch', { name: 'Voids and returns' });
+  await expect(refunds).not.toBeChecked();
+  await refunds.click();
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(admin.getByText(`Permissions saved for ${cashier.name}.`)).toBeVisible();
+  await adminContext.close();
+
+  await page.reload();
+  await page.getByRole('button', { name: 'Return (Alt+T)' }).click();
+  await scan(page.getByRole('dialog', { name: 'Return items' }), sale.invoiceNo);
+  const saleReturn = page.getByRole('dialog', { name: `Return items from ${sale.invoiceNo}` });
+  await saleReturn.getByLabel(`Quantity of ${name} returned`).fill('1');
+  await saleReturn.getByLabel('Reason').fill('Wrong size');
+  await saleReturn.getByRole('button', { name: 'Record return' }).click();
+  await expect(page.getByText(`Return recorded for ${sale.invoiceNo}.`)).toBeVisible();
+  expect((await stockOf(api, product.id)).shop).toBe(4);
 });
 
 test('a stock count corrects the stock to the counted quantity', async ({ page, request }) => {
@@ -534,4 +601,180 @@ test('a cashier sells offline on a temporary slip that syncs to an invoice', asy
   expect(sales[0].invoiceNo).toMatch(/^INV-\d{6}$/);
   await expect(page.getByRole('button', { name: /to sync$/ })).toBeHidden();
   expect(await stockOf(api, product.id)).toEqual({ warehouse: 0, shop: 8 });
+});
+
+test('a cashier closes two counting periods and a manager approves the cash handed over', async ({
+  page,
+  request,
+}) => {
+  const id = uniqueId();
+  const manager = await createStaffViaApi(request, { role: 'manager' });
+  const api = await apiClientAs(request, manager);
+  const { categoryId } = await createCategoryAndSupplier(api, id);
+  // Rs 350 a packet.
+  const product = await createProduct(api, {
+    name: `E2E Tea ${id}`,
+    categoryId,
+    unitType: 'piece',
+    salePrice: 35_000,
+  });
+  await stockIn(api, product.id, 'shop', 10, 30_000);
+  const cashier = await createStaffViaApi(request, { role: 'cashier' });
+  const till = await apiClientAs(request, cashier);
+  const sellTea = (quantity) =>
+    till.post('/api/sales', {
+      clientRequestId: randomUUID(),
+      items: [{ productId: product.id, quantity }],
+      cashReceived: 35_000 * quantity,
+      expectedTotal: 35_000 * quantity,
+    });
+  const countsOfCashier = async () =>
+    (await api.get('/api/cash-counts')).cashCounts.filter(
+      (count) => count.cashier.name === cashier.name,
+    );
+  // Two packets in cash: the drawer should hold Rs 700.
+  await sellTea(2);
+
+  await loginViaUi(page, cashier);
+  await expect(
+    page.getByText('Not counted yet today. Your drawer should hold Rs 700.'),
+  ).toBeVisible();
+  await expect(
+    page.getByText('This is your first count, so it covers all your sales so far.'),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Count cash' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Count cash' });
+  await dialog.getByLabel('Rs 500', { exact: true }).fill('1');
+  await dialog.getByLabel('Rs 100', { exact: true }).fill('1');
+  await dialog.getByLabel('Coins (total)').fill('50');
+  await expect(dialog.getByText('Short by Rs 50')).toBeVisible();
+  // Rs 100 stays in the drawer as change for the next period.
+  await dialog.getByLabel('Keep in drawer (float)').fill('100');
+  await dialog.getByRole('button', { name: 'Save count' }).click();
+
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText('Short by Rs 50')).toBeVisible();
+  await expect(
+    page.getByText('Your last count is waiting for approval. Count again after it is reviewed.'),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Count cash' })).toBeDisabled();
+  expect(await countsOfCashier()).toEqual([
+    expect.objectContaining({
+      counted: 65_000,
+      expected: { openingFloat: 0, cashSales: 70_000, cashRefunds: 0, khataPayments: 0, total: 70_000 },
+      difference: -5_000,
+      shortage: 5_000,
+      retained: 10_000,
+      handedOver: 55_000,
+      status: 'pending',
+      postings: [],
+    }),
+  ]);
+  // A sale made while the count waits belongs to the next period.
+  await sellTea(1);
+
+  // The owner sends cash sales to a new drawer account; nothing moves until the approval.
+  const { account } = await api.post('/api/money-accounts', { name: `E2E Drawer ${id}`, type: 'cash' });
+  const owner = await apiClientAs(request, SUPER_ADMIN);
+  const { settings } = await owner.get('/api/settings');
+  await owner.patch('/api/settings', {
+    salesAccounts: { ...settings.salesAccounts, cash: account.id },
+  });
+  await signOutViaUi(page);
+  await loginViaUi(page, manager);
+  await expect(page.getByRole('heading', { name: `Welcome, ${manager.name}` })).toBeVisible();
+  await page.goto('/cash-counts');
+  const row = page.getByRole('row', { name: new RegExp(cashier.name) });
+  await row.getByRole('button', { name: 'Approve' }).click();
+  const confirm = page.getByRole('alertdialog', { name: 'Approve this cash count?' });
+  await confirm.getByRole('button', { name: 'Approve' }).click();
+
+  await expect(row.getByText(`Cash to ${account.name}`)).toBeVisible();
+  const { accounts } = await api.get('/api/money-accounts');
+  expect(accounts.find((item) => item.id === account.id)).toMatchObject({ balance: 55_000 });
+
+  // The next period opens with the Rs 100 kept back plus the Rs 350 sold meanwhile.
+  await signOutViaUi(page);
+  await loginViaUi(page, cashier);
+  await expect(page.getByText('Your drawer should now hold Rs 450.')).toBeVisible();
+  await expect(page.getByText(/^Your next count covers everything since /)).toBeVisible();
+  await page.getByRole('button', { name: 'Count cash' }).click();
+  await dialog.getByLabel('Rs 100', { exact: true }).fill('4');
+  await dialog.getByLabel('Coins (total)').fill('50');
+  await expect(dialog.getByText('Matches')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Save count' }).click();
+
+  await expect(dialog).toBeHidden();
+  const [second, first] = await countsOfCashier();
+  expect(first.status).toBe('approved');
+  expect(second).toMatchObject({
+    period: { since: first.createdAt },
+    expected: { openingFloat: 10_000, cashSales: 35_000, cashRefunds: 0, khataPayments: 0, total: 45_000 },
+    difference: 0,
+    handedOver: 45_000,
+    status: 'pending',
+  });
+});
+
+test('low warehouse stock drafts a reorder that the manager marks as ordered', async ({
+  page,
+  request,
+}) => {
+  const id = uniqueId();
+  const manager = await createStaffViaApi(request, { role: 'manager' });
+  const api = await apiClientAs(request, manager);
+  const { categoryId, supplierId, supplierName } = await createCategoryAndSupplier(api, id);
+  const name = `E2E Ghee ${id}`;
+  // Low at 5 or fewer in the warehouse.
+  const product = await createProduct(api, {
+    name,
+    categoryId,
+    unitType: 'piece',
+    salePrice: 50_000,
+    lowStockThreshold: { warehouse: 5 },
+  });
+  const toShop = (quantity) =>
+    api.post('/api/inventory/transfers', {
+      clientRequestId: randomUUID(),
+      from: 'warehouse',
+      to: 'shop',
+      items: [{ productId: product.id, quantity }],
+    });
+  // 20 bought from the supplier at Rs 400; 10 moved to the shop and sold.
+  const bought = await createOrderedPurchaseOrder(api, supplierId, [
+    { productId: product.id, quantity: 20, unitCost: 40_000 },
+  ]);
+  await api.post(`/api/purchase-orders/${bought.id}/receive`, {});
+  await toShop(10);
+  const cashier = await createStaffViaApi(request, { role: 'cashier' });
+  const till = await apiClientAs(request, cashier);
+  await till.post('/api/sales', {
+    clientRequestId: randomUUID(),
+    items: [{ productId: product.id, quantity: 10 }],
+    cashReceived: 500_000,
+    expectedTotal: 500_000,
+  });
+  // 6 more to the shop leave 4 in the warehouse: low, so 10 sold + 20% = 12 are drafted.
+  await toShop(6);
+
+  await loginViaUi(page, manager);
+  await expect(page.getByRole('heading', { name: `Welcome, ${manager.name}` })).toBeVisible();
+  await page.goto('/purchase-orders/auto');
+  const card = page
+    .locator('[data-slot="card"]')
+    .filter({ has: page.getByRole('heading', { name: supplierName }) });
+  await expect(card.getByRole('row', { name: new RegExp(name) })).toContainText('12 pcs');
+  await card.getByRole('button', { name: 'Mark as ordered' }).click();
+  await page
+    .getByRole('alertdialog', { name: 'Mark as ordered?' })
+    .getByRole('button', { name: 'Mark as ordered' })
+    .click();
+
+  await expect(card).toBeHidden();
+  const { purchaseOrders } = await api.get(
+    `/api/purchase-orders?status=ordered&supplierId=${supplierId}`,
+  );
+  expect(purchaseOrders).toEqual([
+    expect.objectContaining({ source: 'auto', orderTotal: 12 * 40_000 }),
+  ]);
 });

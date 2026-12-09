@@ -7,6 +7,7 @@ const { nextNumber } = require('../models/Counter');
 const { Customer } = require('../models/Customer');
 const { CustomerPayment, toPublicCustomerPayment } = require('../models/CustomerPayment');
 const { getCustomer } = require('./customer.service');
+const { recordDrawerEntry } = require('./drawer.service');
 
 async function toPublicPayments(payments) {
   await CustomerPayment.populate(payments, { path: 'createdBy', select: 'name' });
@@ -68,6 +69,16 @@ async function createPayment({ actor, customerId, clientRequestId, amount, note 
           ],
           { session },
         );
+        await recordDrawerEntry(
+          {
+            cashier: userId,
+            method: 'cash',
+            amount,
+            kind: 'khata_payment',
+            ref: { kind: 'customer_payment', id: payment._id, label: paymentNumber },
+          },
+          session,
+        );
         await recordAudit(
           {
             actorId: userId,
@@ -112,6 +123,17 @@ async function voidPayment({ userId, customerId, paymentId, reason }) {
       { _id: customerId },
       { $inc: { balance: payment.amount } },
       { session, lean: true },
+    );
+    // The cash goes back out of the drawer of whoever took it.
+    await recordDrawerEntry(
+      {
+        cashier: payment.createdBy,
+        method: 'cash',
+        amount: -payment.amount,
+        kind: 'khata_payment_void',
+        ref: { kind: 'customer_payment', id: payment._id, label: payment.paymentNumber },
+      },
+      session,
     );
     await recordAudit(
       {

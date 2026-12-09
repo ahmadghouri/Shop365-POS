@@ -1,6 +1,7 @@
 import { useCallback, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/features/auth/auth-context';
+import { cashCountKeys } from '@/features/cash-counts/use-cash-counts';
 import { inventoryKeys } from '@/features/inventory/use-inventory';
 import { useChangeShopStock } from '@/features/pos/use-pos';
 import { productKeys } from '@/features/products/use-products';
@@ -45,8 +46,8 @@ async function sendPending(queryClient, userId) {
   await queryClient.invalidateQueries({ queryKey: queueKey });
   if (synced) {
     await Promise.all(
-      [saleKeys.all, reportKeys.all, productKeys.all, inventoryKeys.all].map((queryKey) =>
-        queryClient.invalidateQueries({ queryKey }),
+      [saleKeys.all, reportKeys.all, productKeys.all, inventoryKeys.all, cashCountKeys.all].map(
+        (queryKey) => queryClient.invalidateQueries({ queryKey }),
       ),
     );
   }

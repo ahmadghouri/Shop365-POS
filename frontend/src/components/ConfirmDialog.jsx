@@ -14,12 +14,15 @@ import { buttonVariants } from '@/components/ui/button';
 /**
  * Asks for confirmation before `onConfirm` runs. Either wraps a trigger
  * (`children`, a single button element) or is controlled with `open` and
- * `onOpenChange`, for example when opened from a menu item.
+ * `onOpenChange`, for example when opened from a menu item. `details` shows under the
+ * description, such as a warning; `confirmDisabled` blocks confirming.
  */
 export function ConfirmDialog({
   title,
   description,
+  details,
   confirmLabel = 'Confirm',
+  confirmDisabled = false,
   cancelLabel = 'Cancel',
   destructive = false,
   onConfirm,
@@ -35,10 +38,12 @@ export function ConfirmDialog({
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
+        {details}
         <AlertDialogFooter>
           <AlertDialogCancel>{cancelLabel}</AlertDialogCancel>
           <AlertDialogAction
             className={destructive ? buttonVariants({ variant: 'destructive' }) : undefined}
+            disabled={confirmDisabled}
             onClick={onConfirm}
           >
             {confirmLabel}

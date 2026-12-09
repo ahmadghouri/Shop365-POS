@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { authResponse, mockApi, testUser } from '@/test/mock-api';
 import { renderApp } from '@/test/render';
 
@@ -13,22 +13,33 @@ const values = Object.freeze({
   timezone: 'Asia/Karachi',
   receiptFooter: 'Thank you for shopping!',
   maxCashierDiscountPercent: 5,
+  expenseCategories: ['Office', 'Staff', 'Rent'],
 });
 
 const scaleBarcode = Object.freeze({ enabled: false, prefix: '27', codeDigits: 5 });
+
+const noSalesAccounts = Object.freeze({ cash: null, jazzcash: null, easypaisa: null, bank: null, card: null });
 
 const settings = Object.freeze({
   ...values,
   scaleBarcode: { ...scaleBarcode, valueType: 'weight' },
   purchaseTaxes: [],
+  salesAccounts: noSalesAccounts,
   updatedAt: '2026-01-01T00:00:00.000Z',
 });
+
+const cashAccount = { id: 'account-cash', name: 'Cash in shop', type: 'cash', balance: 1_250_000, isActive: true };
+const walletAccount = { ...cashAccount, id: 'account-wallet', name: 'Shop JazzCash', type: 'wallet', balance: 0 };
 
 const settingsResponse = (value = settings) => ({ status: 200, body: { data: { settings: value } } });
 
 const routes = {
   'POST /api/auth/refresh': authResponse(superAdmin),
   'GET /api/settings': settingsResponse(),
+  'GET /api/money-accounts?status=active': {
+    status: 200,
+    body: { data: { accounts: [cashAccount, walletAccount] } },
+  },
 };
 
 async function replaceValue(user, label, value) {
@@ -87,6 +98,7 @@ describe('SettingsPage', () => {
       timezone: 'asia/dubai',
       maxCashierDiscountPercent: 10,
       scaleBarcode,
+      salesAccounts: noSalesAccounts,
     };
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/settings',
@@ -178,6 +190,124 @@ describe('SettingsPage', () => {
 
     expect(await screen.findByText('Prefix rejected by the server')).toBeInTheDocument();
     expect(screen.getByLabelText('Scale prefix')).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('renames, removes and adds expense categories', async () => {
+    const fetchMock = mockApi({ ...routes, 'PATCH /api/settings': settingsResponse() });
+    const { user } = renderApp('/settings');
+
+    await replaceValue(user, 'Expense category 2', 'Staff salaries');
+    await user.click(screen.getByRole('button', { name: 'Remove expense category 3' }));
+    await user.click(screen.getByRole('button', { name: 'Add category' }));
+    await user.type(screen.getByLabelText('Expense category 3'), 'Tea');
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+
+    expect(await screen.findByText('Settings saved.')).toBeInTheDocument();
+    const patch = fetchMock.mock.calls.find(([, options]) => options?.method === 'PATCH');
+    expect(JSON.parse(patch[1].body).expenseCategories).toEqual(['Office', 'Staff salaries', 'Tea']);
+  });
+
+  it('checks expense categories before sending, and shows server errors on them', async () => {
+    const fetchMock = mockApi({
+      ...routes,
+      'PATCH /api/settings': {
+        status: 400,
+        body: {
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Please check the highlighted fields',
+            details: [{ field: 'expenseCategories.1', message: 'Category is too long' }],
+          },
+        },
+      },
+    });
+    const { user } = renderApp('/settings');
+
+    await replaceValue(user, 'Expense category 2', ' office ');
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    expect(await screen.findByText('Each expense category must be different')).toBeInTheDocument();
+
+    await replaceValue(user, 'Expense category 2', '');
+    expect(screen.queryByText('Each expense category must be different')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    expect(await screen.findByText('A category cannot be empty')).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/settings', expect.objectContaining({ method: 'PATCH' }));
+
+    await replaceValue(user, 'Expense category 2', 'Staff');
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    expect(await screen.findByText('Category is too long')).toBeInTheDocument();
+  });
+
+  it('keeps at least one expense category', async () => {
+    mockApi({ ...routes, 'GET /api/settings': settingsResponse({ ...settings, expenseCategories: ['Office'] }) });
+    renderApp('/settings');
+
+    expect(await screen.findByRole('button', { name: 'Remove expense category 1' })).toBeDisabled();
+  });
+
+  it('sends each kind of sales money to its chosen account', async () => {
+    const chosen = { ...noSalesAccounts, cash: cashAccount.id, jazzcash: walletAccount.id };
+    const fetchMock = mockApi({
+      ...routes,
+      'PATCH /api/settings': settingsResponse({ ...settings, salesAccounts: chosen }),
+    });
+    const { user } = renderApp('/settings');
+
+    const cash = await screen.findByRole('combobox', { name: 'Cash' });
+    expect(cash).toHaveTextContent('No account');
+    expect(
+      screen.getByText(
+        'Each kind of payment goes to its account when a manager approves a cash count. A count with money of a method that has no account cannot be approved.',
+      ),
+    ).toBeInTheDocument();
+    await user.click(cash);
+    await user.click(await screen.findByRole('option', { name: /Cash in shop/ }));
+    await user.click(screen.getByRole('combobox', { name: 'JazzCash' }));
+    await user.click(await screen.findByRole('option', { name: /Shop JazzCash/ }));
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+
+    expect(await screen.findByText('Settings saved.')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'JazzCash' })).toHaveTextContent('Shop JazzCash');
+    const patch = fetchMock.mock.calls.find(([, options]) => options?.method === 'PATCH');
+    expect(JSON.parse(patch[1].body).salesAccounts).toEqual(chosen);
+  });
+
+  it('keeps a sales account that was closed after it was chosen', async () => {
+    const kept = { ...noSalesAccounts, bank: 'account-closed' };
+    const fetchMock = mockApi({
+      ...routes,
+      'GET /api/settings': settingsResponse({ ...settings, salesAccounts: kept }),
+      'PATCH /api/settings': settingsResponse({ ...settings, salesAccounts: kept }),
+    });
+    const { user } = renderApp('/settings');
+
+    const hint = 'This account is closed, so a cash count with this money cannot be approved.';
+    expect(await screen.findByText(hint)).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Bank transfer' })).toHaveAccessibleDescription(hint);
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+
+    expect(await screen.findByText('Settings saved.')).toBeInTheDocument();
+    const patch = fetchMock.mock.calls.find(([, options]) => options?.method === 'PATCH');
+    expect(JSON.parse(patch[1].body).salesAccounts).toEqual(kept);
+  });
+
+  it('shows the server error when a sales account cannot be used', async () => {
+    const message = 'Choose active accounts for sales money';
+    mockApi({
+      ...routes,
+      'PATCH /api/settings': {
+        status: 400,
+        body: { error: { code: 'ACCOUNT_INVALID', message, details: [{ field: 'salesAccounts', message }] } },
+      },
+    });
+    const { user } = renderApp('/settings');
+
+    await user.click(await screen.findByRole('combobox', { name: 'Card' }));
+    await user.click(await screen.findByRole('option', { name: /Cash in shop/ }));
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+
+    const salesMoney = screen.getByRole('group', { name: 'Sales money' });
+    expect(await within(salesMoney).findByText(message)).toBeInTheDocument();
   });
 
   it.each(['manager', 'cashier'])('redirects the %s role away from the page', async (role) => {

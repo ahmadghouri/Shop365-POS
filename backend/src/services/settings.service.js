@@ -1,5 +1,6 @@
 const { recordAudit, diffChanges } = require('../lib/audit');
-const { conflict } = require('../lib/errors');
+const { badRequest, conflict } = require('../lib/errors');
+const { MoneyAccount } = require('../models/MoneyAccount');
 const { Product } = require('../models/Product');
 const { Settings, SETTINGS_KEY, toPublicSettings } = require('../models/Settings');
 
@@ -33,12 +34,31 @@ async function assertScaleCodesFit(codeDigits) {
   }
 }
 
+/** Each newly chosen sales account must exist and be active; unchanged ones may have closed since. */
+async function assertSalesAccounts(salesAccounts, current) {
+  const ids = [
+    ...new Set(
+      Object.entries(salesAccounts)
+        .filter(([method, id]) => id && id !== current[method])
+        .map(([, id]) => id),
+    ),
+  ];
+  const active = await MoneyAccount.countDocuments({ _id: { $in: ids }, isActive: true });
+  if (active !== ids.length) {
+    const message = 'Choose active accounts for sales money';
+    throw badRequest('ACCOUNT_INVALID', message, [{ field: 'salesAccounts', message }]);
+  }
+}
+
 /** Applies a validated partial update and audits it. Unset fields keep their value (or default). */
 async function updateSettings(changes, actorId) {
   if (changes.scaleBarcode) {
     await assertScaleCodesFit(changes.scaleBarcode.codeDigits);
   }
   const before = await getSettings();
+  if (changes.salesAccounts) {
+    await assertSalesAccounts(changes.salesAccounts, before.salesAccounts);
+  }
   const settings = await Settings.findOneAndUpdate(SINGLETON, { $set: changes }, {
     upsert: true,
     new: true,

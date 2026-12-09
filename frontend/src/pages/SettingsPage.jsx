@@ -1,14 +1,18 @@
 import { useId } from 'react';
-import { Save } from 'lucide-react';
+import { Plus, Save, Trash2 } from 'lucide-react';
 import { FormAlert } from '@/components/form/FormAlert';
 import { FormField } from '@/components/form/FormField';
 import { SubmitButton } from '@/components/form/SubmitButton';
 import { PageHeader } from '@/components/PageHeader';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
+import { AccountSelect } from '@/features/money-accounts/AccountSelect';
+import { useMoneyAccounts } from '@/features/money-accounts/use-money-accounts';
+import { PAYMENT_METHOD_LABELS } from '@/features/sales/payment-methods';
 import { useSettings, useUpdateSettings } from '@/features/settings/use-settings';
 import { useFormState } from '@/hooks/use-form-state';
 import { collectErrors, fieldErrorsFromApi } from '@/lib/validation';
@@ -24,13 +28,124 @@ const toFormValues = (settings) => ({
   scaleEnabled: settings.scaleBarcode.enabled,
   scalePrefix: settings.scaleBarcode.prefix,
   scaleCodeDigits: String(settings.scaleBarcode.codeDigits),
+  expenseCategories: settings.expenseCategories ?? [],
+  // '' is "not sent to an account" (null on the server).
+  salesAccounts: Object.fromEntries(
+    Object.keys(PAYMENT_METHOD_LABELS).map((method) => [
+      method,
+      settings.salesAccounts?.[method] ?? '',
+    ]),
+  ),
 });
+
+const MAX_EXPENSE_CATEGORIES = 30;
 
 // The form keeps the scale settings flat, the server reports them under `scaleBarcode`.
 const SCALE_FIELDS = {
   'scaleBarcode.prefix': 'scalePrefix',
   'scaleBarcode.codeDigits': 'scaleCodeDigits',
 };
+
+/** A server error field as a form field; `expenseCategories.2` belongs to the whole list. */
+const formField = (field) => SCALE_FIELDS[field] ?? field.split('.')[0];
+
+function expenseCategoriesError(names) {
+  const keys = names.map((name) => name.trim().toLowerCase());
+  if (keys.includes('')) return 'A category cannot be empty';
+  return new Set(keys).size === keys.length ? null : 'Each expense category must be different';
+}
+
+/** Rows of category names to rename, remove (one must stay) or add (up to 30). */
+function ExpenseCategoriesEditor({ names, error, onChange }) {
+  return (
+    <fieldset className="grid gap-3 border-t pt-4">
+      <legend className="pr-2 font-medium">Expense categories</legend>
+      <p className="text-sm text-muted-foreground">
+        Offered when adding an expense. A rename or removal does not change saved expenses.
+      </p>
+      <ul className="grid gap-2 sm:max-w-md">
+        {names.map((name, index) => (
+          <li key={index} className="flex gap-2">
+            <Input
+              aria-label={`Expense category ${index + 1}`}
+              aria-invalid={error ? true : undefined}
+              maxLength={40}
+              autoComplete="off"
+              value={name}
+              onChange={(event) =>
+                onChange(names.map((current, at) => (at === index ? event.target.value : current)))
+              }
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={`Remove expense category ${index + 1}`}
+              disabled={names.length === 1}
+              onClick={() => onChange(names.filter((_, at) => at !== index))}
+            >
+              <Trash2 aria-hidden="true" />
+            </Button>
+          </li>
+        ))}
+      </ul>
+      {error && <p className="text-sm text-destructive">{error}</p>}
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="w-fit"
+        disabled={names.length >= MAX_EXPENSE_CATEGORIES}
+        onClick={() => onChange([...names, ''])}
+      >
+        <Plus aria-hidden="true" />
+        Add category
+      </Button>
+    </fieldset>
+  );
+}
+
+/** The account each kind of payment goes to when a manager approves a cash count. */
+function SalesAccountsFields({ accountIds, error, onChange }) {
+  const { data: activeAccounts } = useMoneyAccounts({ status: 'active' });
+
+  return (
+    <fieldset className="grid gap-4 border-t pt-4">
+      <legend className="pr-2 font-medium">Sales money</legend>
+      <p className="text-sm text-muted-foreground">
+        Each kind of payment goes to its account when a manager approves a cash count. A count
+        with money of a method that has no account cannot be approved.
+      </p>
+      <div className="grid gap-4 sm:grid-cols-2">
+        {Object.entries(PAYMENT_METHOD_LABELS).map(([method, label]) => {
+          const accountId = accountIds[method];
+          // AccountSelect lists active accounts only, so a closed account shows blank.
+          const closed =
+            accountId && activeAccounts && !activeAccounts.some(({ id }) => id === accountId);
+          return (
+            <FormField
+              key={method}
+              label={label}
+              hint={
+                closed
+                  ? 'This account is closed, so a cash count with this money cannot be approved.'
+                  : undefined
+              }
+            >
+              <AccountSelect
+                className="w-full"
+                allLabel="No account"
+                value={accountId}
+                onChange={(next) => onChange({ ...accountIds, [method]: next })}
+              />
+            </FormField>
+          );
+        })}
+      </div>
+      {error && <p className="text-sm text-destructive">{error}</p>}
+    </fieldset>
+  );
+}
 
 // Mirrors the backend rules for fast feedback (lengths are capped by `maxLength`).
 // Only the backend can check the time zone name.
@@ -49,6 +164,7 @@ function validateSettings(values) {
     maxCashierDiscountPercent: percentValid ? null : 'Enter a whole number from 0 to 100',
     scalePrefix: /^2[1-9]$/.test(values.scalePrefix) ? null : 'Enter 2 digits from 21 to 29',
     scaleCodeDigits: ['4', '5', '6'].includes(values.scaleCodeDigits) ? null : 'Enter 4, 5 or 6',
+    expenseCategories: expenseCategoriesError(values.expenseCategories),
   };
 }
 
@@ -67,7 +183,7 @@ function SettingsForm({ settings }) {
       return;
     }
 
-    const { scaleEnabled, scalePrefix, scaleCodeDigits, ...values } = form.values;
+    const { scaleEnabled, scalePrefix, scaleCodeDigits, salesAccounts, ...values } = form.values;
     try {
       const saved = await updateSettings.mutateAsync({
         ...values,
@@ -77,6 +193,9 @@ function SettingsForm({ settings }) {
           prefix: scalePrefix,
           codeDigits: Number(scaleCodeDigits),
         },
+        salesAccounts: Object.fromEntries(
+          Object.entries(salesAccounts).map(([method, accountId]) => [method, accountId || null]),
+        ),
       });
       // The server trims text and normalizes the time zone name.
       form.setValues(toFormValues(saved));
@@ -84,7 +203,7 @@ function SettingsForm({ settings }) {
       form.setErrors(
         Object.fromEntries(
           Object.entries(fieldErrorsFromApi(error)).map(([field, message]) => [
-            SCALE_FIELDS[field] ?? field,
+            formField(field),
             message,
           ]),
         ),
@@ -195,6 +314,22 @@ function SettingsForm({ settings }) {
           </FormField>
         </div>
       </fieldset>
+      <ExpenseCategoriesEditor
+        names={form.values.expenseCategories}
+        error={form.errors.expenseCategories}
+        onChange={(expenseCategories) => {
+          form.setValues((current) => ({ ...current, expenseCategories }));
+          form.setErrors((current) => ({ ...current, expenseCategories: undefined }));
+        }}
+      />
+      <SalesAccountsFields
+        accountIds={form.values.salesAccounts}
+        error={form.errors.salesAccounts}
+        onChange={(salesAccounts) => {
+          form.setValues((current) => ({ ...current, salesAccounts }));
+          form.setErrors((current) => ({ ...current, salesAccounts: undefined }));
+        }}
+      />
 
       <SubmitButton
         pending={updateSettings.isPending}
@@ -225,7 +360,7 @@ export function SettingsPage() {
     <div className="grid gap-6">
       <PageHeader
         title="Settings"
-        description="Shop details for receipts, the time zone for reports, and the cashier discount limit."
+        description="Shop details for receipts, the time zone for reports, the cashier discount limit, expense categories and the accounts sales money goes to."
       />
       <Card>
         <CardContent>

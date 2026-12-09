@@ -1,4 +1,6 @@
 const { z } = require('zod');
+const { PAYMENT_METHODS } = require('../models/Sale');
+const { objectId } = require('./common.validators');
 
 /** Canonical time zone name ("asia/karachi" -> "Asia/Karachi"), or null when `Intl` does not know it. */
 function resolveTimeZone(timeZone) {
@@ -44,6 +46,26 @@ const scaleBarcode = z
   })
   .strict();
 
+const MAX_EXPENSE_CATEGORIES = 30;
+
+const expenseCategories = z
+  .array(text('Category', 40).min(1, 'A category cannot be empty'), {
+    error: 'Expense categories must be a list',
+  })
+  .min(1, 'Keep at least one expense category')
+  .max(MAX_EXPENSE_CATEGORIES, `At most ${MAX_EXPENSE_CATEGORIES} expense categories`)
+  .refine(
+    (names) => new Set(names.map((name) => name.toLowerCase())).size === names.length,
+    { message: 'Each expense category must be different' },
+  );
+
+// Every payment method with its account id, or null to keep its sales out of the accounts.
+const salesAccounts = z
+  .object(
+    Object.fromEntries(PAYMENT_METHODS.map((method) => [method, objectId('account id').nullable()])),
+  )
+  .strict();
+
 const updateSettingsBody = z
   .object({
     shopName: text('Shop name', 80).min(1, 'Shop name is required').optional(),
@@ -54,6 +76,8 @@ const updateSettingsBody = z
     receiptFooter: text('Receipt footer', 200).optional(),
     maxCashierDiscountPercent: maxCashierDiscountPercent.optional(),
     scaleBarcode: scaleBarcode.optional(),
+    expenseCategories: expenseCategories.optional(),
+    salesAccounts: salesAccounts.optional(),
   })
   .strict()
   .refine((value) => Object.keys(value).length > 0, {

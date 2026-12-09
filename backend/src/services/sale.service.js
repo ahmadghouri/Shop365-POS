@@ -10,18 +10,28 @@ const { zonedDayRange } = require('../lib/dates');
 const { nextNumber } = require('../models/Counter');
 const { Product } = require('../models/Product');
 const { Sale, toPublicSale, toPublicReturn, toPublicSaleSummary } = require('../models/Sale');
-const { User, MANAGEMENT_ROLES, canSeeCost } = require('../models/User');
+const { User, MANAGEMENT_ROLES, canSeeCost, hasAccess } = require('../models/User');
 const { applyStockChanges, getStockLevels } = require('./stock.service');
 const { getSettings } = require('./settings.service');
 const { chargeCredit, reverseCredit } = require('./customer.service');
+const { recordDrawerEntry } = require('./drawer.service');
 
 const MAX_LINE_QUANTITY = 1_000_000;
 const NO_RECEIPT_REASON = 'Returned without a receipt';
 const PRODUCT_FIELDS = 'name unitType shopOnly salePrice units avgCost isActive';
 
 const isManagement = (actor) => MANAGEMENT_ROLES.includes(actor.role);
+// Management, and a cashier given refunds or reports, see every cashier's sales on any day.
+const seesAllSales = (actor) => hasAccess(actor, ['voidsAndReturns', 'reports']);
 
 const saleNotFound = () => notFound('SALE_NOT_FOUND', 'Sale not found');
+
+/** Whole local days `dateFrom`..`dateTo` (today when both are missing) as a `createdAt` filter. */
+async function daysFilter({ dateFrom, dateTo } = {}) {
+  const { timezone } = await getSettings();
+  const { start, end } = zonedDayRange({ dateFrom, dateTo, timeZone: timezone });
+  return { $gte: start, $lt: end };
+}
 
 // Offline the till's prices stand, so another total is the till's arithmetic, not a price change.
 const totalMismatch = (total) =>
@@ -330,6 +340,16 @@ async function recordSale({
       ],
       { session },
     );
+    await recordDrawerEntry(
+      {
+        cashier: actor.userId,
+        method: paymentMethod,
+        amount: total - creditAmount,
+        kind: 'sale',
+        ref: { kind: 'sale', id: saleId, label: invoiceNo },
+      },
+      session,
+    );
     if (offline) {
       await auditOfflinePrices({ actor, sale, lines, products }, session);
     }
@@ -390,7 +410,7 @@ async function createOfflineSale({ actor, offlineNo, soldAt, ...cart }) {
   }
 }
 
-/** Sales list, newest first. Cashiers only ever see their own sales. */
+/** Sales list, newest first. Other cashiers only ever see their own sales from today. */
 async function listSales({
   actor,
   page,
@@ -403,7 +423,8 @@ async function listSales({
   search,
 }) {
   const filter = {};
-  const cashier = isManagement(actor) ? cashierId : actor.userId;
+  const allSales = await seesAllSales(actor);
+  const cashier = allSales ? cashierId : actor.userId;
   if (cashier) {
     filter.cashier = cashier;
   }
@@ -421,10 +442,11 @@ async function listSales({
       { offlineNo: search.toUpperCase() },
     ];
   }
-  if (dateFrom || dateTo) {
-    const { timezone } = await getSettings();
-    const { start, end } = zonedDayRange({ dateFrom, dateTo, timeZone: timezone });
-    filter.createdAt = { $gte: start, $lt: end };
+  // Such a cashier sees only today's sales, whatever dates are asked for.
+  if (!allSales) {
+    filter.createdAt = await daysFilter();
+  } else if (dateFrom || dateTo) {
+    filter.createdAt = await daysFilter({ dateFrom, dateTo });
   }
 
   const { items, pagination } = await paginate(Sale, filter, {
@@ -435,11 +457,19 @@ async function listSales({
   return { sales: items.map(toPublicSaleSummary), pagination };
 }
 
-/** One sale. Another cashier's sale looks missing to a cashier. */
+/** One sale. To a cashier limited to their own, another's sale or one from before today looks missing. */
 async function getSale({ actor, saleId }) {
   const sale = await Sale.findById(saleId).lean();
-  if (!sale || (!isManagement(actor) && String(sale.cashier) !== actor.userId)) {
+  if (!sale) {
     throw saleNotFound();
+  }
+  if (!(await seesAllSales(actor))) {
+    const today = await daysFilter();
+    const ownToday =
+      String(sale.cashier) === actor.userId && sale.createdAt >= today.$gte && sale.createdAt < today.$lt;
+    if (!ownToday) {
+      throw saleNotFound();
+    }
   }
   return toPublicSale(sale, { includeCost: await canSeeCost(actor) });
 }
@@ -474,6 +504,17 @@ async function voidSale({ actor, saleId, reason }) {
         { session },
       );
     }
+    // The money taken for the bill goes back out of its cashier's drawer; khata was reversed above.
+    await recordDrawerEntry(
+      {
+        cashier: voided.cashier,
+        method: voided.paymentMethod ?? 'cash',
+        amount: -(voided.total - (voided.creditAmount ?? 0)),
+        kind: 'sale_void',
+        ref: { kind: 'sale', id: voided._id, label: voided.invoiceNo },
+      },
+      session,
+    );
     const fromWarehouse = (item) => item.warehouseQuantity ?? 0;
     const changes = [
       ...stockChanges(
@@ -640,6 +681,17 @@ async function createReturn({ actor, saleId, items, reason }) {
     if (!updated) {
       throw badRequest('RETURN_EXCEEDS_SOLD', 'You cannot return more than was sold');
     }
+    // The refund leaves the drawer of the bill's cashier, by the bill's payment method.
+    await recordDrawerEntry(
+      {
+        cashier: current.cashier,
+        method: current.paymentMethod ?? 'cash',
+        amount: -(refundTotal - creditRefund),
+        kind: 'refund',
+        ref: { kind: 'sale', id: current._id, label: current.invoiceNo },
+      },
+      session,
+    );
 
     const restocked = entries
       .filter(({ returnItem }) => returnItem.restock)
@@ -745,6 +797,16 @@ async function recordReturnWithoutReceipt({
         },
       ],
       { session },
+    );
+    await recordDrawerEntry(
+      {
+        cashier: actor.userId,
+        method: 'cash',
+        amount: -total,
+        kind: 'refund',
+        ref: { kind: 'sale', id: saleId, label: invoiceNo },
+      },
+      session,
     );
     await recordAudit({ actorId: actor.userId, action: 'sale.return', entityType: 'sale', entityId: saleId, entityLabel: invoiceNo, changes: [{ field: 'refund', from: null, to: total }, refundMethodChange(sale)] }, { session });
     return sale;
