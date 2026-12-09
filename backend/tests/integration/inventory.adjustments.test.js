@@ -50,7 +50,7 @@ describe('inventory access control', () => {
   it.each(routes)('rejects a cashier on %s %s with 403', async (method, path) => {
     const { accessToken } = await loginAs('cashier');
     const response = await authed(method, path, accessToken).send({}).expect(403);
-    expect(response.body.error.code).toBe('FORBIDDEN');
+    expect(response.body.error.code).toBe('PERMISSION_DENIED');
   });
 
   it('does not change stock for a cashier', async () => {

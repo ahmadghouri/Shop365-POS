@@ -82,7 +82,7 @@ describe('stock overview access', () => {
     const forCashier = await authed(path, cashier.accessToken).expect(403);
     const forManager = await authed(path, manager.accessToken).expect(403);
 
-    expect(forCashier.body.error.code).toBe('FORBIDDEN');
+    expect(forCashier.body.error.code).toBe('PERMISSION_DENIED');
     expect(forManager.body.error.code).toBe('PERMISSION_DENIED');
   });
 

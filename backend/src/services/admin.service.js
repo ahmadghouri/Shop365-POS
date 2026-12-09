@@ -2,7 +2,7 @@ const { recordAudit, diffChanges } = require('../lib/audit');
 const { badRequest, conflict, notFound, isDuplicateKeyError } = require('../lib/errors');
 const { paginate } = require('../lib/pagination');
 const { escapeRegex } = require('../lib/search');
-const { User, USER_ROLES, PERMISSIONS, toPublicUser } = require('../models/User');
+const { User, USER_ROLES, PERMISSIONS, ROLE_PERMISSIONS, toPublicUser } = require('../models/User');
 const { Session } = require('../models/Session');
 const sessionService = require('./session.service');
 const { hashPassword } = require('./auth.service');
@@ -165,8 +165,9 @@ async function updateUserRole({ actorId, userId, role }) {
   if (user.role !== role) {
     const changes = [{ field: 'role', from: user.role, to: role }];
     user.role = role;
-    // A new role starts with every permission switch ON.
+    // A new role starts with its default permissions.
     user.deniedPermissions = [];
+    user.grantedPermissions = [];
     await user.save();
     await auditUser(actorId, 'user.role', user, changes);
     await sessionService.revokeAllUserSessions(user._id, 'role_changed');
@@ -175,15 +176,17 @@ async function updateUserRole({ actorId, userId, role }) {
   return toPublicUser(user);
 }
 
-/** Sets a manager's permission switches. They apply on the next request, without sign-out. */
+/** Sets a manager's or cashier's permission switches. They apply on the next request, without sign-out. */
 async function updateUserPermissions({ actorId, userId, permissions }) {
   const user = await findUserOrFail(userId);
-  if (user.role !== 'manager') {
-    throw conflict('NOT_A_MANAGER', 'Permissions can only be changed for managers');
+  if (user.role === 'super_admin') {
+    throw conflict('PERMISSIONS_FIXED', 'A super admin always has every permission');
   }
 
   const before = toPublicUser(user).permissions;
-  user.deniedPermissions = PERMISSIONS.filter((key) => !permissions[key]);
+  const defaults = ROLE_PERMISSIONS[user.role];
+  user.deniedPermissions = defaults.filter((key) => !permissions[key]);
+  user.grantedPermissions = PERMISSIONS.filter((key) => permissions[key] && !defaults.includes(key));
   await user.save();
   const changes = diffChanges(before, permissions, PERMISSIONS).map((change) => ({
     ...change,

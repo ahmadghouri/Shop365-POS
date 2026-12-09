@@ -105,7 +105,7 @@ function StaffActions({ member }) {
             <KeyRound aria-hidden="true" />
             Set password
           </DropdownMenuItem>
-          {member.role === 'manager' && (
+          {member.role !== 'super_admin' && (
             <DropdownMenuItem onSelect={() => setDialog('permissions')}>
               <SlidersHorizontal aria-hidden="true" />
               Permissions

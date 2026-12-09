@@ -1,8 +1,7 @@
 const { Router } = require('express');
 const controller = require('../controllers/report.controller');
-const { authenticate, requireRole, requirePermission } = require('../middleware/authenticate');
+const { authenticate, requirePermission } = require('../middleware/authenticate');
 const { validate } = require('../middleware/validate');
-const { MANAGEMENT_ROLES } = require('../models/User');
 const {
   salesSummaryQuery,
   salesByDayQuery,
@@ -22,7 +21,7 @@ const { productIdParams } = require('../validators/product.validators');
 /** Dashboard reports. Without the `reports` permission a user only gets their own sales summary. */
 function createReportRouter() {
   const router = Router();
-  const fullReports = [requireRole(...MANAGEMENT_ROLES), requirePermission('reports')];
+  const fullReports = requirePermission('reports');
 
   router.use(authenticate);
 

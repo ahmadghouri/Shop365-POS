@@ -1,8 +1,7 @@
 const { Router } = require('express');
 const controller = require('../controllers/supplier.controller');
-const { authenticate, requireRole, requirePermission } = require('../middleware/authenticate');
+const { authenticate, requireAccess, requirePermission } = require('../middleware/authenticate');
 const { validate } = require('../middleware/validate');
-const { MANAGEMENT_ROLES } = require('../models/User');
 const {
   listSuppliersQuery,
   supplierIdParams,
@@ -21,11 +20,14 @@ const {
   createReturnBody,
 } = require('../validators/supplier-return.validators');
 
-/** Suppliers, their statements, payments and returns. Manager and super_admin only. */
+/** Suppliers, their statements, payments and returns. Management, and cashiers given a supplier or PO permission. */
 function createSupplierRouter() {
   const router = Router();
 
-  router.use(authenticate, requireRole(...MANAGEMENT_ROLES));
+  router.use(
+    authenticate,
+    requireAccess('suppliers', 'supplierPayments', 'purchaseOrders', 'receivePurchaseOrders'),
+  );
 
   router.get('/', validate({ query: listSuppliersQuery }), controller.listSuppliers);
   router.post(
@@ -59,7 +61,7 @@ function createSupplierRouter() {
   );
   router.post(
     '/:supplierId/payments/:paymentId/void',
-    requirePermission('supplierPayments'),
+    requirePermission('voidSupplierPayments'),
     validate({ params: paymentIdParams, body: voidPaymentBody }),
     controller.voidPayment,
   );

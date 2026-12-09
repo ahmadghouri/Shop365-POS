@@ -1,9 +1,9 @@
 const { Router } = require('express');
 const controller = require('../controllers/customer.controller');
 const { forbidden } = require('../lib/errors');
-const { authenticate, requireRole, requirePermission } = require('../middleware/authenticate');
+const { authenticate, requirePermission } = require('../middleware/authenticate');
 const { validate } = require('../middleware/validate');
-const { MANAGEMENT_ROLES, checkPermission } = require('../models/User');
+const { checkPermission } = require('../models/User');
 const {
   listCustomersQuery,
   customerIdParams,
@@ -46,7 +46,6 @@ function createCustomerRouter() {
   router.get('/:customerId', validate({ params: customerIdParams }), controller.getCustomer);
   router.patch(
     '/:customerId',
-    requireRole(...MANAGEMENT_ROLES),
     requirePermission('customers'),
     validate({ params: customerIdParams, body: updateCustomerBody }),
     controller.updateCustomer,
@@ -69,7 +68,6 @@ function createCustomerRouter() {
   );
   router.post(
     '/:customerId/payments/:paymentId/void',
-    requireRole(...MANAGEMENT_ROLES),
     requirePermission('customers'),
     validate({ params: paymentIdParams, body: voidPaymentBody }),
     controller.voidPayment,

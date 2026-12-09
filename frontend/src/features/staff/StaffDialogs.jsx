@@ -202,7 +202,12 @@ const PERMISSIONS = [
   ['stock', 'Stock', 'Adjust, count and convert stock, and remove expired batches.'],
   ['transfers', 'Transfers', 'Move stock between the warehouse and the shop.'],
   ['suppliers', 'Suppliers', 'Add and edit suppliers.'],
-  ['supplierPayments', 'Supplier payments', 'Record and void payments to suppliers.'],
+  ['supplierPayments', 'Supplier payments', 'Record payments to suppliers.'],
+  [
+    'voidSupplierPayments',
+    'Void supplier payments',
+    'Cancel a payment made to a supplier. Off until the owner turns it on.',
+  ],
   ['purchaseOrders', 'Purchase orders', 'Create, edit, order and cancel purchase orders.'],
   ['receivePurchaseOrders', 'Receive stock', 'Receive purchase orders into stock.'],
   ['voidsAndReturns', 'Voids and returns', 'Void sales and take returns.'],
@@ -212,6 +217,11 @@ const PERMISSIONS = [
     'reports',
     'Reports',
     'See shop-wide sales, profit, stock value and supplier balances, and cost prices (average and last cost, margins, count and conversion values).',
+  ],
+  [
+    'accounts',
+    'Accounts and expenses',
+    'Add money accounts, record money in, moves between accounts and expenses.',
   ],
 ];
 
@@ -236,7 +246,11 @@ export function PermissionsDialog({ member, onClose }) {
       open
       onOpenChange={onClose}
       title={`Permissions for ${member.name}`}
-      description="Turn off what this manager should not do."
+      description={
+        member.role === 'cashier'
+          ? 'Turn on what this cashier may do besides selling. Each switch also opens its pages, and voids and returns or reports show every sale.'
+          : 'Turn off what this manager should not do. Void supplier payments stays off until you turn it on.'
+      }
       pendingLabel="Saving..."
       pending={updatePermissions.isPending}
       error={updatePermissions.error}

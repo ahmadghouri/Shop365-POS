@@ -3,6 +3,8 @@ import { Link } from 'react-router';
 import { DataTable } from '@/components/data-table/DataTable';
 import { StatusBadge } from '@/components/StatusBadge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useAuth } from '@/features/auth/auth-context';
+import { hasAccess, PAGE_ACCESS } from '@/features/auth/roles';
 import { LOCATION_LABELS, movementLabel } from '@/features/inventory/inventory-labels';
 import { useMovements } from '@/features/inventory/use-inventory';
 import { formatRate, formatSoldAmount } from '@/features/pos/pos-format';
@@ -19,6 +21,7 @@ const REF_PATHS = Object.freeze({
   sale: '/sales',
   purchase_order: '/purchase-orders',
   stock_count: '/inventory/counts',
+  expense: '/finance/expenses',
 });
 const CHANGE_LABELS = Object.freeze({
   salePrice: 'Sale price',
@@ -256,23 +259,31 @@ function PriceChanges({ product, currencyLabel, timeZone }) {
 
 /** A product's whole history: stock movements, purchases, sale lines and price edits. */
 export function ProductHistoryTabs({ product }) {
+  const { user } = useAuth();
   const { data: settings } = useSettings();
   const props = { product, currencyLabel: settings?.currencyLabel, timeZone: settings?.timezone };
+  // A cashier with only reports cannot open stock movements or purchase orders.
+  const showStock = hasAccess(user, PAGE_ACCESS.stock);
+  const showPurchases = hasAccess(user, PAGE_ACCESS.purchaseOrders);
 
   return (
-    <Tabs defaultValue="stock">
+    <Tabs defaultValue={showStock ? 'stock' : 'sales'}>
       <TabsList>
-        <TabsTrigger value="stock">Stock history</TabsTrigger>
-        <TabsTrigger value="purchases">Purchases</TabsTrigger>
+        {showStock && <TabsTrigger value="stock">Stock history</TabsTrigger>}
+        {showPurchases && <TabsTrigger value="purchases">Purchases</TabsTrigger>}
         <TabsTrigger value="sales">Sales</TabsTrigger>
         <TabsTrigger value="prices">Price changes</TabsTrigger>
       </TabsList>
-      <TabsContent value="stock" className="pt-4">
-        <StockHistory {...props} />
-      </TabsContent>
-      <TabsContent value="purchases" className="pt-4">
-        <Purchases {...props} />
-      </TabsContent>
+      {showStock && (
+        <TabsContent value="stock" className="pt-4">
+          <StockHistory {...props} />
+        </TabsContent>
+      )}
+      {showPurchases && (
+        <TabsContent value="purchases" className="pt-4">
+          <Purchases {...props} />
+        </TabsContent>
+      )}
       <TabsContent value="sales" className="pt-4">
         <Sales {...props} />
       </TabsContent>

@@ -1,8 +1,7 @@
 const { Router } = require('express');
 const controller = require('../controllers/product.controller');
-const { authenticate, requireRole, requirePermission } = require('../middleware/authenticate');
+const { authenticate, requireAccess, requirePermission } = require('../middleware/authenticate');
 const { validate } = require('../middleware/validate');
-const { MANAGEMENT_ROLES } = require('../models/User');
 const {
   listProductsQuery,
   productIdParams,
@@ -12,14 +11,16 @@ const {
 // The reports' `?dateFrom&dateTo` range.
 const { kaatQuery: packsQuery } = require('../validators/report.validators');
 
-/** Products. Every signed-in role reads the till catalog; everything else is management only. */
+/** Products. Every signed-in role reads the till catalog; the rest needs a product-related permission. */
 function createProductRouter() {
   const router = Router();
 
   router.use(authenticate);
   router.get('/catalog', controller.getCatalog);
 
-  router.use(requireRole(...MANAGEMENT_ROLES));
+  router.use(
+    requireAccess('catalog', 'stock', 'transfers', 'purchaseOrders', 'receivePurchaseOrders', 'reports'),
+  );
   router.get('/', validate({ query: listProductsQuery }), controller.listProducts);
   router.post(
     '/',

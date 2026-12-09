@@ -29,8 +29,8 @@ export const SHORTCUT_GROUPS = [
 ];
 
 /**
- * Every shortcut, as `{ id, keys, label, group, roles?, permission? }`. `keys` is an `event.key`
- * name, or `Alt+<letter or digit>`. Handlers and the help dialog both read this list.
+ * Every shortcut, as `{ id, keys, label, group, roles?, permission?, access? }`. `keys` is an
+ * `event.key` name, or `Alt+<letter or digit>`. Handlers and the help dialog both read this list.
  */
 export const SHORTCUTS = [
   { id: 'search', keys: 'F2', label: 'Go to the search box', group: 'till' },
@@ -78,6 +78,7 @@ export const SHORTCUTS = [
       group: 'navigation',
       roles: item.roles,
       permission: item.permission,
+      access: item.access,
     })),
   { id: 'help', keys: '?', label: 'Show keyboard shortcuts', group: 'general' },
 ].map((shortcut) =>

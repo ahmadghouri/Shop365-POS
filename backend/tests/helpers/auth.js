@@ -16,25 +16,30 @@ const ALL_PERMISSIONS = Object.freeze({
   transfers: true,
   suppliers: true,
   supplierPayments: true,
+  voidSupplierPayments: true,
   purchaseOrders: true,
   receivePurchaseOrders: true,
   voidsAndReturns: true,
   sell: true,
   customers: true,
   reports: true,
+  accounts: true,
 });
+const MANAGER_PERMISSIONS = Object.freeze({ ...ALL_PERMISSIONS, voidSupplierPayments: false });
 const CASHIER_PERMISSIONS = Object.freeze({
   catalog: false,
   stock: false,
   transfers: false,
   suppliers: false,
   supplierPayments: false,
+  voidSupplierPayments: false,
   purchaseOrders: false,
   receivePurchaseOrders: false,
   voidsAndReturns: false,
   sell: true,
   customers: false,
   reports: false,
+  accounts: false,
 });
 
 /** Returns the raw `name=value` pair of the refresh cookie, if set. */
@@ -61,6 +66,7 @@ async function createUserAndLogin(app, { role = 'cashier', ...overrides } = {}) 
 module.exports = {
   VALID_USER,
   ALL_PERMISSIONS,
+  MANAGER_PERMISSIONS,
   CASHIER_PERMISSIONS,
   getRefreshCookie,
   createUserAndLogin,

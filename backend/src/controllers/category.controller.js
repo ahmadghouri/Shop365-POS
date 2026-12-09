@@ -3,7 +3,7 @@ const categoryService = require('../services/category.service');
 async function listCategories(req, res) {
   const categories = await categoryService.listCategories({
     status: req.validated.query.status,
-    role: req.auth.role,
+    actor: req.auth,
   });
   res.json({ data: { categories } });
 }

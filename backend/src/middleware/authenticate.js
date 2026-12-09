@@ -1,6 +1,6 @@
 const { unauthorized, forbidden } = require('../lib/errors');
 const { verifyAccessToken } = require('../lib/tokens');
-const { checkPermission } = require('../models/User');
+const { checkPermission, hasAccess } = require('../models/User');
 const sessionService = require('../services/session.service');
 
 function readBearerToken(req) {
@@ -52,14 +52,17 @@ function requireRole(...roles) {
   };
 }
 
+const permissionDenied = () =>
+  forbidden('PERMISSION_DENIED', 'The owner has turned this off for your account.');
+
 /** Throws 403 PERMISSION_DENIED when `key` is switched off for this user. */
 async function assertPermission(auth, key) {
   if (!(await checkPermission(auth, key))) {
-    throw forbidden('PERMISSION_DENIED', 'The owner has turned this off for your account.');
+    throw permissionDenied();
   }
 }
 
-/** Use after `authenticate` and any role guard. Applies a manager's switches on every request. */
+/** Use after `authenticate` and any role guard. Applies the user's switches on every request. */
 function requirePermission(key) {
   return async (req, res, next) => {
     await assertPermission(req.auth, key);
@@ -67,4 +70,14 @@ function requirePermission(key) {
   };
 }
 
-module.exports = { authenticate, requireRole, requirePermission, assertPermission };
+/** Use after `authenticate`. Opens an area to management, and to a cashier with any of `keys` on. */
+function requireAccess(...keys) {
+  return async (req, res, next) => {
+    if (!(await hasAccess(req.auth, keys))) {
+      throw permissionDenied();
+    }
+    next();
+  };
+}
+
+module.exports = { authenticate, requireRole, requirePermission, requireAccess, assertPermission };

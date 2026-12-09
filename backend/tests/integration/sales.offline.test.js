@@ -114,7 +114,7 @@ describe('offline sync access', () => {
       expectedTotal: 30_000,
     }).expect(403);
 
-    expect(refused.body.error.code).toBe('FORBIDDEN');
+    expect(refused.body.error.code).toBe('PERMISSION_DENIED');
     expect(await stockAt(surf, 'shop')).toBe(19);
   });
 });

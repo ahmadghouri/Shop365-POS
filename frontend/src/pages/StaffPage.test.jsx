@@ -320,20 +320,20 @@ describe('StaffPage', () => {
     expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument();
   });
 
-  describe('manager permissions', () => {
+  describe('staff permissions', () => {
     const mona = {
       ...sara,
       id: 'user-3',
       name: 'Mona Manager',
       email: 'mona@example.com',
       role: 'manager',
-      permissions: permissionsWith(true),
+      permissions: permissionsWith(true, { voidSupplierPayments: false }),
     };
     const otherAdmin = { ...superAdmin, id: 'admin-2', email: 'owner2@example.com' };
     const team = [{ ...superAdmin, activeSessions: 2 }, sara, mona, otherAdmin];
 
-    it('turns switches off and saves every permission', async () => {
-      // Every key, in the backend's order, with the two switched off.
+    it('turns switches off and on and saves every permission', async () => {
+      // Every key, in the backend's order, with two switched off and voiding turned on.
       const saved = permissionsWith(true, { stock: false, reports: false });
       const { fetchMock, user } = await openStaffPage({
         [LIST]: listResponse(team),
@@ -342,6 +342,12 @@ describe('StaffPage', () => {
 
       await openRowAction(user, mona.email, 'Permissions');
       const dialog = await screen.findByRole('dialog', { name: 'Permissions for Mona Manager' });
+      const voiding = within(dialog).getByRole('switch', { name: 'Void supplier payments' });
+      expect(voiding).not.toBeChecked();
+      expect(voiding).toHaveAccessibleDescription(
+        'Cancel a payment made to a supplier. Off until the owner turns it on.',
+      );
+      await user.click(voiding);
       await user.click(within(dialog).getByRole('switch', { name: 'Stock' }));
       await user.click(within(dialog).getByRole('switch', { name: 'Reports' }));
       await user.click(within(dialog).getByRole('button', { name: 'Save' }));
@@ -356,10 +362,32 @@ describe('StaffPage', () => {
       );
     });
 
-    it.each([sara.email, 'owner2@example.com'])('has no Permissions for %s', async (email) => {
+    it("turns a cashier's extra switches on", async () => {
+      const cashier = { ...sara, permissions: permissionsWith(false, { sell: true }) };
+      const saved = permissionsWith(false, { sell: true, voidsAndReturns: true });
+      const { fetchMock, user } = await openStaffPage({
+        [LIST]: listResponse([{ ...superAdmin, activeSessions: 2 }, cashier]),
+        'PUT /api/admin/users/user-2/permissions': ok({ user: { ...cashier, permissions: saved } }),
+      });
+
+      await openRowAction(user, sara.email, 'Permissions');
+      const dialog = await screen.findByRole('dialog', { name: 'Permissions for Sara Khan' });
+      expect(within(dialog).getByText(/Turn on what this cashier may do/)).toBeInTheDocument();
+      expect(within(dialog).getByRole('switch', { name: 'Sell' })).toBeChecked();
+      await user.click(within(dialog).getByRole('switch', { name: 'Voids and returns' }));
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+      expect(await screen.findByText('Permissions saved for Sara Khan.')).toBeInTheDocument();
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/admin/users/user-2/permissions',
+        expect.objectContaining({ method: 'PUT', body: JSON.stringify({ permissions: saved }) }),
+      );
+    });
+
+    it('has no Permissions for a super admin', async () => {
       const { user } = await openStaffPage({ [LIST]: listResponse(team) });
 
-      await user.click(screen.getByRole('button', { name: `Actions for ${email}` }));
+      await user.click(screen.getByRole('button', { name: 'Actions for owner2@example.com' }));
 
       expect(await screen.findByRole('menuitem', { name: 'Set password' })).toBeInTheDocument();
       expect(screen.queryByRole('menuitem', { name: 'Permissions' })).not.toBeInTheDocument();

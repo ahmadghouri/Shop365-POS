@@ -2,8 +2,9 @@ const crypto = require('node:crypto');
 const request = require('supertest');
 const { createApp } = require('../../src/app');
 const { AuditLog } = require('../../src/models/AuditLog');
+const { MoneyAccount } = require('../../src/models/MoneyAccount');
 const { useTestDatabase } = require('../helpers/db');
-const { ALL_PERMISSIONS, createUserAndLogin } = require('../helpers/auth');
+const { MANAGER_PERMISSIONS, createUserAndLogin } = require('../helpers/auth');
 const { createCategory, createProduct, createSupplier } = require('../helpers/fixtures');
 
 useTestDatabase();
@@ -100,6 +101,7 @@ describe('audited actions', () => {
     const { accessToken } = await loginAs('super_admin');
     const supplier = await createSupplier({ name: 'Ahmed Traders' });
     const oil = await createProduct({ name: 'Oil', unitType: 'piece', salePrice: 60_000 });
+    const cash = await MoneyAccount.create({ name: 'Cash in shop', type: 'cash' });
 
     const draft = await authed('post', '/api/purchase-orders', accessToken)
       .send({
@@ -112,7 +114,7 @@ describe('audited actions', () => {
       .send({})
       .expect(200);
     const paid = await authed('post', `/api/suppliers/${supplier._id}/payments`, accessToken)
-      .send({ clientRequestId: crypto.randomUUID(), amount: 100_000 })
+      .send({ clientRequestId: crypto.randomUUID(), accountId: String(cash._id), amount: 100_000 })
       .expect(201);
     const { payment } = paid.body.data;
     await authed('post', `/api/suppliers/${supplier._id}/payments/${payment.id}/void`, accessToken)
@@ -185,7 +187,7 @@ describe('audited actions', () => {
     const userPath = `/api/admin/users/${created.body.data.user.id}`;
     await authed('patch', `${userPath}/role`, accessToken).send({ role: 'manager' }).expect(200);
     await authed('put', `${userPath}/permissions`, accessToken)
-      .send({ permissions: { ...ALL_PERMISSIONS, reports: false } })
+      .send({ permissions: { ...MANAGER_PERMISSIONS, reports: false } })
       .expect(200);
     await authed('put', `${userPath}/password`, accessToken)
       .send({ password: 'NewPassword456' })

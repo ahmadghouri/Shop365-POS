@@ -8,7 +8,8 @@ export const manager = Object.freeze({
   name: 'Mona Manager',
   email: 'manager@example.com',
   role: 'manager',
-  permissions: permissionsWith(true),
+  // The backend's manager defaults: voiding supplier payments starts off.
+  permissions: permissionsWith(true, { voidSupplierPayments: false }),
 });
 
 export const superAdmin = Object.freeze({

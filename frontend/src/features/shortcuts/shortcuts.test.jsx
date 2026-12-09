@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { mockApi, testUser } from '@/test/mock-api';
 import { biscuits, catalogRoute, manager, ok, signedInAs } from '@/test/pos-fixtures';
 import { renderApp } from '@/test/render';
@@ -105,6 +105,21 @@ describe('keyboard shortcuts', () => {
     expect(within(dialog).getByRole('region', { name: 'Till' })).toHaveTextContent('Complete sale');
     expect(within(dialog).queryByText('Back to the dashboard')).not.toBeInTheDocument();
     expect(within(dialog).queryByText(/shift/i)).not.toBeInTheDocument();
+  });
+
+  it('opens the pages of a permission given to a cashier, and only those', async () => {
+    const cashier = { ...testUser, permissions: { ...testUser.permissions, stock: true } };
+    mockApi(signedInAs(cashier));
+    renderApp('/inventory/transfers');
+
+    const navigation = await screen.findByRole('navigation', { name: 'Main' });
+    await waitFor(() => expect(sidebarLink('Dashboard')).toHaveAttribute('aria-current', 'page'));
+    for (const name of ['Products', 'Stock movements', 'Expiry', 'Stock counts', 'Conversions']) {
+      expect(sidebarLink(name)).toBeInTheDocument();
+    }
+    for (const name of ['Categories', 'Transfers', 'Purchase orders', 'Suppliers', 'Reports']) {
+      expect(within(navigation).queryByRole('link', { name })).not.toBeInTheDocument();
+    }
   });
 
   it('shows the manager the till button back to the dashboard', async () => {

@@ -1,8 +1,7 @@
 const { Router } = require('express');
 const controller = require('../controllers/inventory.controller');
-const { authenticate, requireRole, requirePermission } = require('../middleware/authenticate');
+const { authenticate, requireAccess, requirePermission } = require('../middleware/authenticate');
 const { validate } = require('../middleware/validate');
-const { MANAGEMENT_ROLES } = require('../models/User');
 const {
   listMovementsQuery,
   createAdjustmentBody,
@@ -26,12 +25,12 @@ const {
 
 /**
  * Stock movements, adjustments, expiry batches, transfers, counts and conversions.
- * Manager and super_admin only.
+ * Management, and cashiers given stock or transfers.
  */
 function createInventoryRouter() {
   const router = Router();
 
-  router.use(authenticate, requireRole(...MANAGEMENT_ROLES));
+  router.use(authenticate, requireAccess('stock', 'transfers'));
 
   router.get('/movements', validate({ query: listMovementsQuery }), controller.listMovements);
   router.post(

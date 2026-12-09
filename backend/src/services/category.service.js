@@ -1,13 +1,13 @@
 const { recordAudit, diffChanges } = require('../lib/audit');
 const { conflict, notFound, isDuplicateKeyError } = require('../lib/errors');
 const { Category, toPublicCategory } = require('../models/Category');
-const { MANAGEMENT_ROLES } = require('../models/User');
+const { hasAccess } = require('../models/User');
 
 const MAX_CATEGORIES = 500;
 
-/** Categories sorted by name. Only management can see inactive ones. */
-async function listCategories({ status, role }) {
-  const visibleStatus = MANAGEMENT_ROLES.includes(role) ? status : 'active';
+/** Categories sorted by name. Only management and a cashier given catalog see inactive ones. */
+async function listCategories({ status, actor }) {
+  const visibleStatus = (await hasAccess(actor, ['catalog'])) ? status : 'active';
   const filter = visibleStatus === 'all' ? {} : { isActive: visibleStatus === 'active' };
 
   const categories = await Category.find(filter).sort({ name: 1 }).limit(MAX_CATEGORIES).lean();

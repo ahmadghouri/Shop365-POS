@@ -3,20 +3,28 @@ const { Schema, model } = require('mongoose');
 const USER_ROLES = Object.freeze(['super_admin', 'manager', 'cashier']);
 // Roles that manage the catalog, stock, suppliers and sales.
 const MANAGEMENT_ROLES = Object.freeze(['super_admin', 'manager']);
-// Shop actions the super_admin can switch off per manager.
+// Shop actions the super_admin can switch on or off per manager and per cashier.
 const PERMISSIONS = Object.freeze([
   'catalog',
   'stock',
   'transfers',
   'suppliers',
   'supplierPayments',
+  'voidSupplierPayments',
   'purchaseOrders',
   'receivePurchaseOrders',
   'voidsAndReturns',
   'sell',
   'customers',
   'reports',
+  'accounts',
 ]);
+// Each switchable role's permissions before any switch. A super_admin always has all.
+const ROLE_PERMISSIONS = Object.freeze({
+  // Voiding a supplier payment stays off until the owner turns it on.
+  manager: Object.freeze(PERMISSIONS.filter((key) => key !== 'voidSupplierPayments')),
+  cashier: Object.freeze(['sell']),
+});
 
 const userSchema = new Schema(
   {
@@ -36,18 +44,22 @@ const userSchema = new Schema(
     passwordChangedAt: { type: Date },
     // Set when a profile picture exists. Also used as a cache-busting version.
     avatarUpdatedAt: { type: Date, default: null },
-    // A manager's switched-off permissions. Only OFF is stored, so new keys start ON.
+    // Only changes from the role defaults are stored, so a new key starts at its default.
     deniedPermissions: [{ type: String, enum: PERMISSIONS }],
+    grantedPermissions: [{ type: String, enum: PERMISSIONS }],
   },
   { timestamps: true },
 );
 
-/** Effective permission: a super_admin has all, a cashier only sells, a manager all but denied. */
+/** Effective permission: the role defaults plus granted, minus denied. A super_admin has all. */
 function hasPermission(user, key) {
-  if (user.role === 'manager') {
-    return !user.deniedPermissions?.includes(key);
+  if (user.role === 'super_admin') {
+    return true;
   }
-  return user.role === 'super_admin' || key === 'sell';
+  if (user.deniedPermissions?.includes(key)) {
+    return false;
+  }
+  return ROLE_PERMISSIONS[user.role].includes(key) || Boolean(user.grantedPermissions?.includes(key));
 }
 
 /** Public representation. Never includes the password hash. */
@@ -66,14 +78,29 @@ function toPublicUser(user) {
 
 const User = model('User', userSchema);
 
-/** Checks a signed-in user's permission. A manager's switches are read fresh on every call. */
-async function checkPermission({ userId, role }, key) {
-  const user =
-    role === 'manager' ? await User.findById(userId, 'role deniedPermissions').lean() : { role };
+/** A signed-in user's switches, read fresh so a change applies on the next request. */
+function loadSwitches({ userId, role }) {
+  return role === 'super_admin'
+    ? { role }
+    : User.findById(userId, 'role deniedPermissions grantedPermissions').lean();
+}
+
+/** Checks a signed-in user's permission. */
+async function checkPermission(auth, key) {
+  const user = await loadSwitches(auth);
   return Boolean(user) && hasPermission(user, key);
 }
 
-/** Cost prices, margins and profit follow the `reports` permission; cashiers never see them. */
+/** Opens a management area: always to management, to a cashier with any of `keys` on. */
+async function hasAccess(auth, keys) {
+  if (MANAGEMENT_ROLES.includes(auth.role)) {
+    return true;
+  }
+  const user = await loadSwitches(auth);
+  return Boolean(user) && keys.some((key) => hasPermission(user, key));
+}
+
+/** Cost prices, margins and profit follow the `reports` permission. */
 function canSeeCost(auth) {
   return checkPermission(auth, 'reports');
 }
@@ -83,7 +110,9 @@ module.exports = {
   USER_ROLES,
   MANAGEMENT_ROLES,
   PERMISSIONS,
+  ROLE_PERMISSIONS,
   toPublicUser,
   checkPermission,
+  hasAccess,
   canSeeCost,
 };

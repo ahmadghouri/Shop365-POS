@@ -1,5 +1,5 @@
 import { screen, within } from '@testing-library/react';
-import { mockApi } from '@/test/mock-api';
+import { mockApi, testUser } from '@/test/mock-api';
 import { daal, manager, ok, onePage, signedInAs } from '@/test/pos-fixtures';
 import { renderApp } from '@/test/render';
 
@@ -240,5 +240,16 @@ describe('ProductReportPage', () => {
     expect(salePrice.getByText('Rs 480/kg')).toBeInTheDocument();
     expect(salePrice.getByText('Rs 500/kg')).toBeInTheDocument();
     expect(salePrice.getByText(manager.name)).toBeInTheDocument();
+  });
+
+  it('opens on the sales tab for a cashier given only reports', async () => {
+    const cashier = { ...testUser, permissions: { ...testUser.permissions, reports: true } };
+    mockApi({ ...routes, ...signedInAs(cashier) });
+    renderApp(`/inventory/stock/product-daal?${RANGE}`);
+
+    expect(await screen.findByRole('table', { name: 'Sales' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Price changes' })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Stock history' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Purchases' })).not.toBeInTheDocument();
   });
 });

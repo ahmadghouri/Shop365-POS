@@ -2,18 +2,18 @@ import { useState } from 'react';
 import { Ban, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DataTable } from '@/components/data-table/DataTable';
-import { StatusBadge } from '@/components/StatusBadge';
 import { useAuth } from '@/features/auth/auth-context';
 import { can } from '@/features/auth/roles';
 import { useSettings } from '@/features/settings/use-settings';
-import { formatDateTime, formatMoney } from '@/lib/format';
+import { paymentColumns } from './payment-columns';
 import { RecordPaymentDialog, VoidPaymentDialog } from './PaymentDialogs';
 import { useSupplierPayments } from './use-suppliers';
 
-/** Payments made to `supplier`, with record and void for users allowed to pay suppliers. */
+/** Payments made to `supplier`, with record and void for users allowed each. */
 export function SupplierPayments({ supplier }) {
   const { user } = useAuth();
   const canPay = can(user, 'supplierPayments');
+  const canVoid = can(user, 'voidSupplierPayments');
   const { data: settings } = useSettings();
   const [page, setPage] = useState(1);
   const paymentsQuery = useSupplierPayments(supplier.id, { page });
@@ -21,28 +21,16 @@ export function SupplierPayments({ supplier }) {
   const [voiding, setVoiding] = useState(null);
 
   const columns = [
-    { id: 'number', header: 'Payment', cell: (payment) => payment.paymentNumber },
-    {
-      id: 'paidAt',
-      header: 'Paid on',
-      cell: (payment) => formatDateTime(payment.paidAt, settings?.timezone),
-    },
-    {
-      id: 'amount',
-      header: 'Amount',
-      className: 'text-right tabular-nums',
-      cell: (payment) => formatMoney(payment.amount, settings?.currencyLabel),
-    },
+    ...paymentColumns(settings, user),
     {
       id: 'note',
       header: 'Note',
-      className: 'hidden pl-6 whitespace-normal md:table-cell',
+      className: 'hidden whitespace-normal md:table-cell',
       cell: (payment) =>
         payment.status === 'voided' ? `Voided: ${payment.voidReason}` : payment.note || '-',
     },
-    { id: 'status', header: 'Status', cell: (payment) => <StatusBadge status={payment.status} /> },
   ];
-  if (canPay) {
+  if (canVoid) {
     columns.push({
       id: 'actions',
       header: <span className="sr-only">Actions</span>,

@@ -2,7 +2,12 @@ const request = require('supertest');
 const { createApp } = require('../../src/app');
 const { User } = require('../../src/models/User');
 const { useTestDatabase } = require('../helpers/db');
-const { ALL_PERMISSIONS, CASHIER_PERMISSIONS, createUserAndLogin } = require('../helpers/auth');
+const {
+  ALL_PERMISSIONS,
+  MANAGER_PERMISSIONS,
+  CASHIER_PERMISSIONS,
+  createUserAndLogin,
+} = require('../helpers/auth');
 
 useTestDatabase();
 
@@ -38,24 +43,24 @@ const permissionsOf = async (token) =>
   (await authed('get', '/api/auth/me', token).expect(200)).body.data.user.permissions;
 
 describe('manager permissions', () => {
-  it('gives managers and super_admins every permission and cashiers only sell', async () => {
+  it('gives super_admins all, managers all but voidSupplierPayments, cashiers sell', async () => {
     const manager = await loginAs('manager');
     const admin = await loginAs('super_admin');
     const cashier = await loginAs('cashier');
 
-    expect(await permissionsOf(manager.accessToken)).toEqual(ALL_PERMISSIONS);
+    expect(await permissionsOf(manager.accessToken)).toEqual(MANAGER_PERMISSIONS);
     expect(await permissionsOf(admin.accessToken)).toEqual(ALL_PERMISSIONS);
     expect(await permissionsOf(cashier.accessToken)).toEqual(CASHIER_PERMISSIONS);
   });
 
-  it('treats a manager stored before permissions existed as all ON', async () => {
+  it('treats a manager stored before permissions existed as the manager defaults', async () => {
     const admin = await loginAs('super_admin');
     const manager = await loginAs('manager');
     await User.collection.updateOne({ role: 'manager' }, { $unset: { deniedPermissions: 1 } });
 
-    expect(await permissionsOf(manager.accessToken)).toEqual(ALL_PERMISSIONS);
+    expect(await permissionsOf(manager.accessToken)).toEqual(MANAGER_PERMISSIONS);
     const { body } = await authed('get', '/api/admin/users?role=manager', admin.accessToken);
-    expect(body.data.users[0].permissions).toEqual(ALL_PERMISSIONS);
+    expect(body.data.users[0].permissions).toEqual(MANAGER_PERMISSIONS);
     await authed('post', '/api/categories', manager.accessToken).send({ name: 'Ghee' }).expect(201);
   });
 
@@ -63,7 +68,7 @@ describe('manager permissions', () => {
     const admin = await loginAs('super_admin');
     const manager = await loginAs('manager');
     const other = await loginAs('manager', 'other.manager@example.com');
-    await setPermissions(admin.accessToken, manager.user.id, { ...ALL_PERMISSIONS, [key]: false })
+    await setPermissions(admin.accessToken, manager.user.id, { ...MANAGER_PERMISSIONS, [key]: false })
       .expect(200);
 
     const denied = await authed(method, path, manager.accessToken).send({}).expect(403);
@@ -82,7 +87,7 @@ describe('manager permissions', () => {
     const admin = await loginAs('super_admin');
     const manager = await loginAs('manager');
     const cashier = await loginAs('cashier');
-    await setPermissions(admin.accessToken, manager.user.id, { ...ALL_PERMISSIONS, sell: false })
+    await setPermissions(admin.accessToken, manager.user.id, { ...MANAGER_PERMISSIONS, sell: false })
       .expect(200);
 
     await authed('post', '/api/sales', manager.accessToken).send({}).expect(403);
@@ -96,12 +101,12 @@ describe('manager permissions', () => {
     const addCategory = () =>
       authed('post', '/api/categories', manager.accessToken).send({ name: 'Ghee' });
 
-    await setPermissions(admin.accessToken, manager.user.id, { ...ALL_PERMISSIONS, catalog: false })
+    await setPermissions(admin.accessToken, manager.user.id, { ...MANAGER_PERMISSIONS, catalog: false })
       .expect(200);
     await addCategory().expect(403);
     expect((await permissionsOf(manager.accessToken)).catalog).toBe(false);
 
-    await setPermissions(admin.accessToken, manager.user.id, ALL_PERMISSIONS).expect(200);
+    await setPermissions(admin.accessToken, manager.user.id, MANAGER_PERMISSIONS).expect(200);
     await addCategory().expect(201);
     expect((await permissionsOf(manager.accessToken)).catalog).toBe(true);
   });
@@ -113,14 +118,14 @@ describe('PUT /api/admin/users/:userId/permissions', () => {
     const manager = await loginAs('manager');
 
     const response = await setPermissions(admin.accessToken, manager.user.id, {
-      ...ALL_PERMISSIONS,
+      ...MANAGER_PERMISSIONS,
       stock: false,
       reports: false,
     }).expect(200);
 
     expect(response.body.data.user).toEqual({
       ...manager.user,
-      permissions: { ...ALL_PERMISSIONS, stock: false, reports: false },
+      permissions: { ...MANAGER_PERMISSIONS, stock: false, reports: false },
     });
     const stored = await User.findById(manager.user.id).lean();
     expect(stored.deniedPermissions).toEqual(['stock', 'reports']);
@@ -143,14 +148,29 @@ describe('PUT /api/admin/users/:userId/permissions', () => {
     }
   });
 
-  it.each(['cashier', 'super_admin'])('refuses a %s target with 409', async (role) => {
+  it('stores a cashier\'s switched-on extras and switched-off defaults', async () => {
+    const admin = await loginAs('super_admin');
+    const cashier = await loginAs('cashier');
+    const permissions = { ...CASHIER_PERMISSIONS, voidsAndReturns: true, reports: true, sell: false };
+
+    const response = await setPermissions(admin.accessToken, cashier.user.id, permissions)
+      .expect(200);
+
+    expect(response.body.data.user.permissions).toEqual(permissions);
+    expect(await permissionsOf(cashier.accessToken)).toEqual(permissions);
+    const stored = await User.findById(cashier.user.id).lean();
+    expect(stored.grantedPermissions).toEqual(['voidsAndReturns', 'reports']);
+    expect(stored.deniedPermissions).toEqual(['sell']);
+  });
+
+  it('refuses a super_admin target with 409', async () => {
     const admin = await loginAs('super_admin', 'owner@example.com');
-    const target = await loginAs(role);
+    const target = await loginAs('super_admin');
 
     const response = await setPermissions(admin.accessToken, target.user.id, ALL_PERMISSIONS)
       .expect(409);
 
-    expect(response.body.error.code).toBe('NOT_A_MANAGER');
+    expect(response.body.error.code).toBe('PERMISSIONS_FIXED');
   });
 
   it.each(['manager', 'cashier'])('rejects a %s caller with 403', async (role) => {
@@ -163,7 +183,7 @@ describe('PUT /api/admin/users/:userId/permissions', () => {
     }).expect(403);
 
     expect(response.body.error.code).toBe('FORBIDDEN');
-    expect(await permissionsOf(manager.accessToken)).toEqual(ALL_PERMISSIONS);
+    expect(await permissionsOf(manager.accessToken)).toEqual(MANAGER_PERMISSIONS);
   });
 
   it('returns 404 for an unknown user and 400 for an invalid id', async () => {
@@ -174,17 +194,85 @@ describe('PUT /api/admin/users/:userId/permissions', () => {
     await setPermissions(admin.accessToken, 'not-an-id', ALL_PERMISSIONS).expect(400);
   });
 
-  it('starts a cashier promoted to manager with every permission ON', async () => {
+  it('starts a cashier promoted to manager with the manager defaults', async () => {
     const admin = await loginAs('super_admin');
     const manager = await loginAs('manager');
     const changeRole = (role) =>
       authed('patch', `/api/admin/users/${manager.user.id}/role`, admin.accessToken)
         .send({ role })
         .expect(200);
-    await setPermissions(admin.accessToken, manager.user.id, { ...ALL_PERMISSIONS, sell: false })
+    await setPermissions(admin.accessToken, manager.user.id, { ...MANAGER_PERMISSIONS, sell: false })
       .expect(200);
 
     expect((await changeRole('cashier')).body.data.user.permissions).toEqual(CASHIER_PERMISSIONS);
-    expect((await changeRole('manager')).body.data.user.permissions).toEqual(ALL_PERMISSIONS);
+    expect((await changeRole('manager')).body.data.user.permissions).toEqual(MANAGER_PERMISSIONS);
+  });
+
+  it("drops a cashier's extra permissions when the role changes", async () => {
+    const admin = await loginAs('super_admin');
+    const cashier = await loginAs('cashier');
+    const changeRole = (role) =>
+      authed('patch', `/api/admin/users/${cashier.user.id}/role`, admin.accessToken)
+        .send({ role })
+        .expect(200);
+    await setPermissions(admin.accessToken, cashier.user.id, { ...CASHIER_PERMISSIONS, stock: true })
+      .expect(200);
+
+    await changeRole('manager');
+    expect((await changeRole('cashier')).body.data.user.permissions).toEqual(CASHIER_PERMISSIONS);
+  });
+});
+
+describe('cashier permissions', () => {
+  it.each(GUARDED_ROUTES.filter(([key]) => key !== 'sell'))(
+    'turning on %s opens it to only that cashier',
+    async (key, method, path) => {
+      const admin = await loginAs('super_admin');
+      const cashier = await loginAs('cashier');
+      const other = await loginAs('cashier', 'other.cashier@example.com');
+      await setPermissions(admin.accessToken, cashier.user.id, {
+        ...CASHIER_PERMISSIONS,
+        [key]: true,
+      }).expect(200);
+
+      const allowed = await authed(method, path, cashier.accessToken).send({});
+      const denied = await authed(method, path, other.accessToken).send({}).expect(403);
+
+      expect(allowed.status).not.toBe(403);
+      expect(denied.body.error.code).toBe('PERMISSION_DENIED');
+    },
+  );
+
+  it('opens only the areas of the permissions given', async () => {
+    const admin = await loginAs('super_admin');
+    const cashier = await loginAs('cashier');
+    await setPermissions(admin.accessToken, cashier.user.id, { ...CASHIER_PERMISSIONS, stock: true })
+      .expect(200);
+    const get = (path) => authed('get', path, cashier.accessToken);
+
+    await get('/api/inventory/movements').expect(200);
+    await get('/api/inventory/counts').expect(200);
+    await get('/api/products').expect(200);
+    await get('/api/purchase-orders').expect(403);
+    await get('/api/suppliers').expect(403);
+    await get('/api/reports/stock-overview').expect(403);
+  });
+
+  it('shows inactive categories to a cashier given catalog', async () => {
+    const admin = await loginAs('super_admin');
+    const cashier = await loginAs('cashier');
+    await authed('post', '/api/categories', admin.accessToken).send({ name: 'Ghee' }).expect(201);
+    const { body } = await authed('get', '/api/categories', admin.accessToken).expect(200);
+    await authed('patch', `/api/categories/${body.data.categories[0].id}`, admin.accessToken)
+      .send({ isActive: false })
+      .expect(200);
+    const listAll = async () =>
+      (await authed('get', '/api/categories?status=all', cashier.accessToken).expect(200)).body.data
+        .categories;
+
+    expect(await listAll()).toEqual([]);
+    await setPermissions(admin.accessToken, cashier.user.id, { ...CASHIER_PERMISSIONS, catalog: true })
+      .expect(200);
+    expect(await listAll()).toHaveLength(1);
   });
 });
