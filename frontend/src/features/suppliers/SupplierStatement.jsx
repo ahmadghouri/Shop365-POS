@@ -3,6 +3,7 @@ import { DateRangeFilter } from '@/features/reports/DateRangeFilter';
 import { useDateRangeParams } from '@/features/reports/use-date-range-params';
 import { useSettings } from '@/features/settings/use-settings';
 import { formatDateTime, formatMoney } from '@/lib/format';
+import { balanceText } from './supplier-balance';
 import { useSupplierStatement } from './use-suppliers';
 
 const KIND_LABELS = Object.freeze({
@@ -48,7 +49,7 @@ export function SupplierStatement({ supplierId }) {
       id: 'balance',
       header: 'Balance',
       className: 'text-right tabular-nums',
-      cell: (entry) => money(entry.balance),
+      cell: (entry) => balanceText(entry.balance, settings?.currencyLabel),
     },
   ];
 
@@ -59,7 +60,7 @@ export function SupplierStatement({ supplierId }) {
         <p className="text-sm text-muted-foreground">
           Balance before these dates:{' '}
           <span className="font-medium text-foreground tabular-nums">
-            {money(statement.openingBalance)}
+            {balanceText(statement.openingBalance, settings?.currencyLabel)}
           </span>
         </p>
       )}
@@ -75,7 +76,7 @@ export function SupplierStatement({ supplierId }) {
         <p className="text-sm text-muted-foreground">
           Balance at the end:{' '}
           <span className="font-medium text-foreground tabular-nums">
-            {money(statement.closingBalance)}
+            {balanceText(statement.closingBalance, settings?.currencyLabel)}
           </span>
         </p>
       )}

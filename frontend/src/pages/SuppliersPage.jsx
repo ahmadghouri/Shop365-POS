@@ -2,9 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { Pencil, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import {
   Select,
   SelectContent,
@@ -13,21 +11,28 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { DataTable } from '@/components/data-table/DataTable';
+import { FilterSelect } from '@/components/data-table/FilterSelect';
 import { PageHeader } from '@/components/PageHeader';
 import { StatusBadge } from '@/components/StatusBadge';
 import { useAuth } from '@/features/auth/auth-context';
 import { can } from '@/features/auth/roles';
 import { useSettings } from '@/features/settings/use-settings';
+import { SupplierBalance } from '@/features/suppliers/SupplierBalance';
 import { SupplierFormDialog } from '@/features/suppliers/SupplierFormDialog';
 import { useSupplierList } from '@/features/suppliers/use-suppliers';
 import { useListParams } from '@/hooks/use-list-params';
-import { formatMoney } from '@/lib/format';
 
-const FILTER_DEFAULTS = { status: 'active', hasBalance: '' };
+const FILTER_DEFAULTS = { status: 'active', balance: '' };
 const STATUS_OPTIONS = [
   { value: 'active', label: 'Active' },
   { value: 'inactive', label: 'Inactive' },
   { value: 'all', label: 'All statuses' },
+];
+const BALANCE_OPTIONS = [
+  { value: '', label: 'All balances' },
+  { value: 'unpaid', label: 'Unpaid' },
+  { value: 'advance', label: 'Advance' },
+  { value: 'paid_up', label: 'Paid up' },
 ];
 
 export function SuppliersPage() {
@@ -63,7 +68,9 @@ export function SuppliersPage() {
       id: 'balance',
       header: 'Balance',
       className: 'text-right tabular-nums',
-      cell: (supplier) => formatMoney(supplier.balance, settings?.currencyLabel),
+      cell: (supplier) => (
+        <SupplierBalance balance={supplier.balance} currencyLabel={settings?.currencyLabel} />
+      ),
     },
     {
       id: 'status',
@@ -94,7 +101,7 @@ export function SuppliersPage() {
     <div className="grid gap-6">
       <PageHeader
         title="Suppliers"
-        description="People you buy stock from, and what you owe them."
+        description="People you buy stock from: what is still unpaid, and any advance you paid them."
         actions={
           canEdit && (
             <Button onClick={() => setDialog({})}>
@@ -127,16 +134,13 @@ export function SuppliersPage() {
             ))}
           </SelectContent>
         </Select>
-        <div className="flex items-center gap-2">
-          <Checkbox
-            id="suppliers-has-balance"
-            checked={filters.hasBalance === 'true'}
-            onCheckedChange={(checked) =>
-              setFilters({ hasBalance: checked === true ? 'true' : '' })
-            }
-          />
-          <Label htmlFor="suppliers-has-balance">Only with a balance</Label>
-        </div>
+        <FilterSelect
+          label="Filter by balance"
+          value={filters.balance}
+          options={BALANCE_OPTIONS}
+          onChange={(balance) => setFilters({ balance })}
+          className="w-40"
+        />
       </div>
 
       <DataTable

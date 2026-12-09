@@ -21,14 +21,21 @@ async function findSupplierOrFail(supplierId) {
   return supplier;
 }
 
-/** Paginated suppliers by name, with name/phone search, status and outstanding-balance filters. */
-async function listSuppliers({ page, limit, search, status, hasBalance }) {
+// `balance` filter: unpaid (we owe them), advance (they hold our money) or paid up.
+const BALANCE_FILTERS = Object.freeze({
+  unpaid: { $gt: 0 },
+  advance: { $lt: 0 },
+  paid_up: 0,
+});
+
+/** Paginated suppliers by name, with name/phone search, status and balance filters. */
+async function listSuppliers({ page, limit, search, status, balance }) {
   const filter = {};
   if (status !== 'all') {
     filter.isActive = status === 'active';
   }
-  if (hasBalance !== undefined) {
-    filter.balance = hasBalance ? { $gt: 0 } : { $lte: 0 };
+  if (balance) {
+    filter.balance = BALANCE_FILTERS[balance];
   }
   if (search) {
     const pattern = new RegExp(escapeRegex(search), 'i');
@@ -43,7 +50,7 @@ async function listSuppliers({ page, limit, search, status, hasBalance }) {
   return { suppliers: items.map(toPublicSupplier), pagination };
 }
 
-/** The starting balance (what we already owe) equals the opening balance. */
+/** The starting balance equals the opening balance: owed to them, or below zero an advance. */
 async function createSupplier({ openingBalance = 0, ...fields }) {
   const supplier = await Supplier.create({ ...fields, openingBalance, balance: openingBalance });
   return toPublicSupplier(supplier);

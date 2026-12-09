@@ -8,11 +8,13 @@ import {
   CircleX,
   Clock,
   FilePen,
+  Hourglass,
   ListChecks,
   PackageCheck,
   Send,
   TriangleAlert,
   Undo2,
+  Wallet,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
@@ -37,6 +39,14 @@ const STATUSES = Object.freeze({
   expiring: { label: 'Expiring soon', icon: CalendarClock, variant: 'outline', className: WARNING },
   pending: { label: 'Waiting', icon: Clock, variant: 'outline' },
   failed: { label: 'Failed', icon: CircleAlert, variant: 'destructive' },
+  // Supplier balances.
+  unpaid: { label: 'Unpaid', icon: Hourglass, variant: 'outline', className: WARNING },
+  advance: { label: 'Advance', icon: Wallet, variant: 'outline' },
+  paid_up: { label: 'Paid up', icon: CircleCheck, variant: 'outline', className: SUCCESS },
+  // Reviews, such as a cashier's cash count ('pending' there shows as awaiting_approval).
+  awaiting_approval: { label: 'Waiting for approval', icon: Hourglass, variant: 'outline' },
+  approved: { label: 'Approved', icon: CircleCheck, variant: 'outline', className: SUCCESS },
+  rejected: { label: 'Rejected', icon: CircleX, variant: 'destructive' },
 });
 
 /** One badge style per status (icon + text, so color is never the only signal). */
