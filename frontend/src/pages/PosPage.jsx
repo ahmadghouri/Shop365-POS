@@ -96,8 +96,11 @@ export function PosPage() {
     }
   }
 
-  function handlePick(product) {
-    if (product.units.length > 0 || product.unitType !== 'piece') {
+  // A result picked by its exact unit barcode adds that unit, like a scan.
+  function handlePick(product, unit) {
+    if (unit) {
+      addToCart(product, cart.addUnit(product, unit));
+    } else if (product.units.length > 0 || product.unitType !== 'piece') {
       setPickedProduct(product);
     } else {
       addToCart(product, cart.addQuantity(product, 1));

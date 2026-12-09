@@ -169,6 +169,24 @@ describe('PosPage', () => {
     expect(within(receipt).getByText('You saved Rs 100')).toBeInTheDocument();
   });
 
+  it('adds the unit of a barcode left in the box when its result is clicked', async () => {
+    mockApi(routes);
+    const { user } = renderApp('/pos');
+    const search = await screen.findByRole('combobox', { name: 'Search products' });
+
+    // A scanner that sends no Enter leaves the code for the cashier to click.
+    await user.type(search, '8961000000028');
+    await user.click(await screen.findByRole('option', { name: /Excel Surf/ }));
+
+    expect(screen.queryByRole('dialog', { name: 'Excel Surf' })).not.toBeInTheDocument();
+    const cart = screen.getByRole('list', { name: 'Cart' });
+    expect(within(cart).getByText('Promo · Rs 450 (Rs 50 off)')).toBeInTheDocument();
+
+    await user.type(search, 'surf');
+    await user.click(await screen.findByRole('option', { name: /Excel Surf/ }));
+    expect(await screen.findByRole('dialog', { name: 'Excel Surf' })).toBeInTheDocument();
+  });
+
   it('takes the exact amount when cash is empty, and F8 completes and prints', async () => {
     let printedText = null;
     const print = jest.spyOn(window, 'print').mockImplementation(() => {
@@ -297,6 +315,22 @@ describe('PosPage', () => {
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog', { name: 'Price check' })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Cart (0)' })).toBeInTheDocument();
+  });
+
+  it('highlights the unit of a barcode left in the price check box when its result is clicked', async () => {
+    mockApi(routes);
+    const { user } = renderApp('/pos');
+    await screen.findByRole('combobox', { name: 'Search products' });
+
+    await user.keyboard('{F6}');
+    const dialog = await screen.findByRole('dialog', { name: 'Price check' });
+    const search = within(dialog).getByRole('combobox', { name: 'Search products' });
+    await user.type(search, '8961000000028');
+    await user.click(await within(dialog).findByRole('option', { name: /Excel Surf/ }));
+
+    const price = within(dialog).getByRole('region', { name: 'Price' });
+    expect(within(price).getByText('Promo').closest('li')).toHaveClass('font-semibold');
+    expect(within(price).getByText('Regular').closest('li')).not.toHaveClass('font-semibold');
   });
 
   it('prices a typed weight in the price check', async () => {

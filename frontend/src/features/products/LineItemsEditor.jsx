@@ -26,7 +26,8 @@ const NO_UNITS = [];
 /**
  * Product lines for purchase orders, transfers and supplier returns:
  * `[{ productId, productName, unitType, quantity, unitCost }]`.
- * Scanning a unit barcode adds that unit's quantity (a "Box of 8" adds 8 pieces).
+ * Scanning a unit barcode, or picking the product that barcode found, adds that unit's quantity
+ * (a "Box of 8" adds 8 pieces).
  * `withPacks` (purchase orders) makes a scanned or chosen unit the line's pack
  * (`unitId`, `unitLabel`), so each pack of a product gets its own line.
  * `withCost` adds a cost column (cost per kg, per L or per piece); `lastCost(line)` renders a
@@ -102,7 +103,7 @@ export function LineItemsEditor({
         currencyLabel={currencyLabel}
         placeholder="Scan a barcode or search products to add"
         onScan={addProduct}
-        onPick={(product) => addProduct(product, null)}
+        onPick={addProduct}
         onNotFound={(code) => toast.error(`No active product found for "${code}".`)}
       />
       <div className="rounded-md border">

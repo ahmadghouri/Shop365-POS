@@ -32,9 +32,11 @@ function searchCatalog(products, term) {
   return [...exact, ...byName].slice(0, MAX_RESULTS);
 }
 
+// Barcodes are unique regardless of letter case, like on the server.
 function findByBarcode(products, barcode) {
+  const code = barcode.toLowerCase();
   for (const product of products) {
-    const unit = product.units.find((item) => item.barcode === barcode);
+    const unit = product.units.find((item) => item.barcode?.toLowerCase() === code);
     if (unit) {
       return { product, unit };
     }
@@ -44,7 +46,8 @@ function findByBarcode(products, barcode) {
 
 /**
  * Search over the cached catalog. Enter on an exact unit barcode adds that unit at once,
- * so a USB scanner (types the code, then Enter) works without touching the mouse.
+ * so a USB scanner (types the code, then Enter) works without touching the mouse. Picking a
+ * result found by its exact unit barcode passes that unit too: `onPick(product, unit)`.
  * With `scaleBarcode` settings, a scale label calls `onScaleScan(product, grams)`, and an unknown
  * scale code calls `onNotFound(code, message)`.
  */
@@ -121,7 +124,7 @@ export function ProductSearch({
               className="flex-wrap"
               onSelect={() => {
                 setTerm('');
-                onPick(product);
+                onPick(product, findByBarcode([product], term.trim())?.unit ?? null);
               }}
             >
               <span className="min-w-0 flex-1 wrap-break-word max-sm:basis-full">

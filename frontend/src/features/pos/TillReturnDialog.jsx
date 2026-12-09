@@ -58,8 +58,11 @@ export function TillReturnDialog({
     setMessage(added ? null : `A return can have at most ${MAX_CART_LINES} lines.`);
   }
 
-  function handlePick(product) {
-    if (product.units.length > 0 || product.unitType !== 'piece') {
+  // A result picked by its exact unit barcode adds that unit, like a scan.
+  function handlePick(product, unit) {
+    if (unit) {
+      add(cart.addUnit(product, unit));
+    } else if (product.units.length > 0 || product.unitType !== 'piece') {
       setPickedProduct(product);
     } else {
       add(cart.addQuantity(product, 1));

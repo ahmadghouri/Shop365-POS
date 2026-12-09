@@ -67,7 +67,7 @@ export function PriceCheckDialog({ open, onOpenChange, products, currencyLabel, 
           scaleBarcode={scaleBarcode}
           onScan={(match, unit) => setChecked({ product: match, unitId: unit.id })}
           onScaleScan={(match, quantity) => setChecked({ product: match, unitId: null, quantity })}
-          onPick={(match) => setChecked({ product: match, unitId: null })}
+          onPick={(match, unit) => setChecked({ product: match, unitId: unit?.id ?? null })}
           onNotFound={(code, message = `No product found for “${code}”.`) =>
             setChecked({ notFound: message })
           }

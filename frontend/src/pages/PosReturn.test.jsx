@@ -120,6 +120,23 @@ describe('PosPage returns', () => {
     });
   });
 
+  it('adds the unit of a barcode left in the box when its result is clicked', async () => {
+    mockApi(routes);
+    const { user } = renderApp('/pos');
+    const { dialog, search } = await openReturn(user);
+
+    await user.type(search, '8964000000017');
+    await user.click(await screen.findByRole('option', { name: /Biscuits/ }));
+
+    expect(screen.queryByRole('dialog', { name: 'Biscuits' })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('listitem', { name: 'Biscuits' })).toHaveTextContent(
+      'Box of 8 · Rs 400',
+    );
+    expect(within(dialog).getByRole('status', { name: 'Refund in cash' })).toHaveTextContent(
+      'Rs 400',
+    );
+  });
+
   it('keeps the items and shows why when the refund is refused', async () => {
     mockApi({
       ...routes,
