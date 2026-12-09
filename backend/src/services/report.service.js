@@ -10,7 +10,7 @@ const { Sale, PAYMENT_METHODS } = require('../models/Sale');
 const { Stock, LOCATIONS } = require('../models/Stock');
 const { StockBatch } = require('../models/StockBatch');
 const { Supplier } = require('../models/Supplier');
-const { checkPermission } = require('../models/User');
+const { checkPermission, MANAGEMENT_ROLES } = require('../models/User');
 const { getSettings } = require('./settings.service');
 
 const TOP_SUPPLIERS = 10;
@@ -110,12 +110,15 @@ function aggregateReturns(scope, range, groupId = null) {
 
 /**
  * Completed sales in the date range (today by default). Without the `reports`
- * permission a user only sees their own, without profit. Refunds count by return date.
+ * permission a user only sees their own, without profit, and a cashier only today's.
+ * A cashier given `reports` picks the dates like management.
+ * Refunds count by return date.
  * grossProfit = netSales - refunds - (cost of goods sold - cost of restocked returns).
  */
 async function salesSummary({ actor, dateFrom, dateTo, cashierId }) {
   const fullReport = await checkPermission(actor, 'reports');
-  const { range, timezone } = await dateRangeFilter({ dateFrom, dateTo });
+  const days = fullReport || MANAGEMENT_ROLES.includes(actor.role) ? { dateFrom, dateTo } : {};
+  const { range, timezone } = await dateRangeFilter(days);
   const cashier = fullReport ? cashierId : actor.userId;
   const scope = cashier ? { cashier: new Types.ObjectId(cashier) } : {};
 
@@ -645,11 +648,14 @@ async function deadStock({ days }) {
   return { days, total: rows.reduce((sum, row) => sum + row.value, 0), products: rows };
 }
 
-/** Units sold (less returns) per product since `since`. */
-async function soldQuantities(since) {
+/** Units sold (less returns) per product since `since`; only of `productIds` (ObjectIds) when given. */
+async function soldQuantities(since, productIds) {
+  const ofProducts = productIds ? [{ $match: { 'items.product': { $in: productIds } } }] : [];
   const rows = await Sale.aggregate([
     { $match: { status: 'completed', createdAt: { $gte: since } } },
+    ...ofProducts,
     { $unwind: '$items' },
+    ...ofProducts,
     {
       $group: {
         _id: '$items.product',
@@ -1128,4 +1134,8 @@ module.exports = {
   productReport,
   productSales,
   productPriceChanges,
+  // Shared with the automatic reorder.
+  stockByProduct,
+  soldQuantities,
+  lastPurchases,
 };

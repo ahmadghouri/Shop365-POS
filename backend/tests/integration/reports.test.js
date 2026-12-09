@@ -144,7 +144,7 @@ describe('reports access control', () => {
 
       const response = await authed('get', `/api/reports/${report}`, accessToken).expect(403);
 
-      expect(response.body.error.code).toBe('FORBIDDEN');
+      expect(response.body.error.code).toBe('PERMISSION_DENIED');
     },
   );
 
@@ -228,6 +228,22 @@ describe('GET /api/reports/sales-summary', () => {
     });
   });
 
+  it('gives a cashier with reports the full summary on the dates asked', async () => {
+    const { cashier, other } = await seedDataset();
+    await User.updateOne({ _id: cashier.user.id }, { grantedPermissions: ['reports'] });
+
+    const response = await authed(
+      'get',
+      `/api/reports/sales-summary?${MARCH_1_TO_2}&cashierId=${other.user.id}`,
+      cashier.accessToken,
+    ).expect(200);
+
+    expect(response.body.data.summary).toMatchObject({ saleCount: 1, grossProfit: 29_167 });
+    expect(response.body.data.byDay).toEqual([
+      { date: '2026-03-02', saleCount: 1, netSales: 170_000 },
+    ]);
+  });
+
   it('filters management by cashier', async () => {
     const { manager, other } = await seedDataset();
 
@@ -249,8 +265,12 @@ describe('GET /api/reports/sales-summary', () => {
     });
   });
 
-  it('shows a cashier only their own sales, without profit', async () => {
-    const { cashier, other } = await seedDataset();
+  it("shows a cashier only their own sales of today, whatever dates are asked", async () => {
+    const { cashier, other, surf } = await seedDataset();
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi' }).format(new Date());
+    const surfLine = { productId: String(surf._id), quantity: 2 };
+    await sell(cashier.accessToken, { items: [surfLine], expectedTotal: 60_000 });
+    await sell(other.accessToken, { items: [surfLine], expectedTotal: 60_000 });
 
     const response = await authed(
       'get',
@@ -270,7 +290,7 @@ describe('GET /api/reports/sales-summary', () => {
       byCashier: [
         { cashier: { id: cashier.user.id, name: 'Test cashier' }, saleCount: 1, netSales: 60_000 },
       ],
-      byDay: [{ date: '2026-03-01', saleCount: 1, netSales: 60_000 }],
+      byDay: [{ date: today, saleCount: 1, netSales: 60_000 }],
       byPaymentMethod: paymentRows({
         cash: { saleCount: 1, received: 60_000, refunds: 0, net: 60_000 },
       }),

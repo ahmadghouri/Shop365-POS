@@ -85,10 +85,11 @@ const today = new Intl.DateTimeFormat('en-CA', {
 }).format(new Date());
 
 describe('SalesPage', () => {
-  it("lists today's sales with a link to each one", async () => {
+  it("lists a cashier today's sales with a link to each one, and no date filter", async () => {
     mockApi({
       ...signedInAs(testUser),
-      [`GET /api/sales?page=1&dateFrom=${today}&dateTo=${today}`]: ok({
+      // The server keeps a cashier to today's sales, so no dates are sent.
+      'GET /api/sales?page=1': ok({
         sales: [saleRow],
         pagination: onePage(1),
       }),
@@ -98,12 +99,17 @@ describe('SalesPage', () => {
     const link = await screen.findByRole('link', { name: 'INV-000001' });
     expect(link).toHaveAttribute('href', '/sales/sale-1');
     expect(within(link.closest('tr')).getByText('Rs 900')).toBeInTheDocument();
+    expect(
+      screen.getByText('Your sales today. Open one to print its receipt again.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText('From')).not.toBeInTheDocument();
   });
 
   it('opens the sale with its items when any part of the row is clicked', async () => {
     mockApi({
       ...signedInAs(testUser),
-      [`GET /api/sales?page=1&dateFrom=${today}&dateTo=${today}`]: ok({
+      // The server keeps a cashier to today's sales, so no dates are sent.
+      'GET /api/sales?page=1': ok({
         sales: [saleRow],
         pagination: onePage(1),
       }),
@@ -118,6 +124,24 @@ describe('SalesPage', () => {
     expect(within(items).getByText(`${biscuits.name} Box of 8`)).toBeInTheDocument();
     const details = screen.getByText('Cash received').closest('dl');
     expect(within(details).getByText(testUser.name)).toBeInTheDocument();
+  });
+
+  it('shows a cashier given voids and returns every sale, with the date filter', async () => {
+    const cashier = { ...testUser, permissions: { ...testUser.permissions, voidsAndReturns: true } };
+    mockApi({
+      ...signedInAs(cashier),
+      [`GET /api/sales?page=1&dateFrom=${today}&dateTo=${today}`]: ok({
+        sales: [saleRow],
+        pagination: onePage(1),
+      }),
+    });
+    renderApp('/sales');
+
+    expect(await screen.findByRole('link', { name: 'INV-000001' })).toBeInTheDocument();
+    expect(
+      screen.getByText('Every sale. Open one to reprint, void or take a return.'),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('From')).toBeInTheDocument();
   });
 
   it('searches invoices from every day, not only the chosen dates', async () => {

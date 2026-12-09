@@ -71,8 +71,8 @@ const paymentsToday = {
   jazzcash: { saleCount: 1, received: 25000, net: 25000 },
 };
 
-const salesToday = (summary) => ({
-  [`GET /api/reports/sales-summary?dateFrom=${today}&dateTo=${today}`]: ok({
+const salesSummary = (summary) =>
+  ok({
     summary,
     byCashier: [],
     byDay: [],
@@ -84,7 +84,10 @@ const salesToday = (summary) => ({
       net: 0,
       ...paymentsToday[method],
     })),
-  }),
+  });
+
+const salesToday = (summary) => ({
+  [`GET /api/reports/sales-summary?dateFrom=${today}&dateTo=${today}`]: salesSummary(summary),
 });
 
 const cashierSummary = {
@@ -103,11 +106,24 @@ const stockAlertRoutes = {
     batches: [],
     pagination: onePage(4),
   }),
+  'GET /api/purchase-orders/auto': ok({
+    salesDays: 30,
+    extraPercent: 20,
+    purchaseOrders: [{ id: 'po-auto-1' }, { id: 'po-auto-2' }],
+    lowProducts: [],
+  }),
 };
 
 const signedInRoutes = {
   ...signedInAs(testUser),
   'GET /api/auth/sessions': { status: 200, body: { data: { sessions } } },
+  'GET /api/cash-counts/today': ok({
+    period: { since: null },
+    expected: { openingFloat: 0, cashSales: 125000, cashRefunds: 0, khataPayments: 0, total: 125000 },
+    salesMoney: [],
+    pending: null,
+    cashCounts: [],
+  }),
   ...salesToday(cashierSummary),
 };
 
@@ -164,6 +180,10 @@ describe('DashboardPage', () => {
       'href',
       '/inventory/expiry',
     );
+    expect(await screen.findByRole('link', { name: 'Auto orders to check 2' })).toHaveAttribute(
+      'href',
+      '/purchase-orders/auto',
+    );
     expect(await screen.findByText('Rs 300')).toBeInTheDocument();
   });
 
@@ -192,6 +212,40 @@ describe('DashboardPage', () => {
       await screen.findByRole('img', { name: 'Sales by category this month: Pulses Rs 1,500.' }),
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'All reports' })).toHaveAttribute('href', '/reports');
+  });
+
+  it('lets the owner check the sales and payments of chosen days', async () => {
+    const days = 'dateFrom=2026-12-01&dateTo=2026-12-05';
+    const fetchMock = mockApi({
+      ...signedInRoutes,
+      ...signedInAs(manager),
+      ...stockAlertRoutes,
+      ...overviewRoutes,
+      [`GET /api/reports/sales-summary?${days}`]: salesSummary(cashierSummary),
+    });
+    renderApp(`/?${days}`);
+
+    expect(
+      await screen.findByText('Sales at the shop from 01-Dec-2026 to 05-Dec-2026.'),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('From')).toHaveTextContent('01-Dec-2026');
+    expect(screen.getByLabelText('To')).toHaveTextContent('05-Dec-2026');
+    expect(await screen.findByRole('heading', { name: 'Payments' })).toBeInTheDocument();
+    expect((await screen.findByText('Cash')).parentElement).toHaveTextContent('Rs 1,250');
+    expect(fetchMock).toHaveBeenCalledWith(`/api/reports/sales-summary?${days}`, expect.anything());
+  });
+
+  it("keeps a cashier on today's sales, whatever days the address asks for", async () => {
+    const fetchMock = mockApi(signedInRoutes);
+    renderApp('/?dateFrom=2026-12-01&dateTo=2026-12-05');
+
+    expect(await screen.findByText('Your sales today.')).toBeInTheDocument();
+    expect(await screen.findByText('Cash in drawer today')).toBeInTheDocument();
+    expect(screen.queryByLabelText('From')).not.toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      '/api/reports/sales-summary?dateFrom=2026-12-01&dateTo=2026-12-05',
+      expect.anything(),
+    );
   });
 
   it('keeps the stock alerts but hides reports from a manager without them', async () => {

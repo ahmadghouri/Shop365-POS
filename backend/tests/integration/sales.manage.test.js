@@ -4,6 +4,7 @@ const request = require('supertest');
 const { createApp } = require('../../src/app');
 const { Sale } = require('../../src/models/Sale');
 const { Stock } = require('../../src/models/Stock');
+const { User } = require('../../src/models/User');
 const { StockMovement } = require('../../src/models/StockMovement');
 const { useTestDatabase } = require('../helpers/db');
 const { createUserAndLogin } = require('../helpers/auth');
@@ -81,7 +82,7 @@ describe('sales access control', () => {
     const voided = await authed('post', `/api/sales/${sale.id}/void`, accessToken)
       .send({ reason: 'Mistake' })
       .expect(403);
-    expect(voided.body.error.code).toBe('FORBIDDEN');
+    expect(voided.body.error.code).toBe('PERMISSION_DENIED');
     await authed('post', `/api/sales/${sale.id}/returns`, accessToken)
       .send({ items: [{ lineId: sale.items[0].id, quantity: 1, restock: true }], reason: 'x' })
       .expect(403);
@@ -121,7 +122,7 @@ describe('GET /api/sales', () => {
     const own = await sell(cashier.accessToken, cart(1));
     const others = await sell(other.accessToken, cart(2));
     const managers = await sell(manager.accessToken, cart(3));
-    return { cashier, other, manager, own, others, managers };
+    return { cashier, other, manager, surf, own, others, managers };
   }
 
   it('lists only the cashier their own sales, even with another cashierId', async () => {
@@ -150,6 +151,43 @@ describe('GET /api/sales', () => {
       pagination: { page: 1, limit: 20, total: 1, totalPages: 1 },
     });
   });
+
+  it("lists a cashier only today's sales, whatever dates or invoice are asked for", async () => {
+    const { cashier, manager, surf, own } = await seedSales();
+    const old = await sell(cashier.accessToken, {
+      items: [{ productId: String(surf._id), quantity: 1 }],
+      expectedTotal: 30_000,
+    });
+    await setCreatedAt(old.id, new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString());
+
+    const asked = await authed(
+      'get',
+      '/api/sales?dateFrom=2026-01-01&dateTo=2026-01-31',
+      cashier.accessToken,
+    ).expect(200);
+    expect(asked.body.data.sales.map((sale) => sale.id)).toEqual([own.id]);
+    const search = await authed('get', `/api/sales?search=${old.invoiceNo}`, cashier.accessToken);
+    expect(search.body.data.sales).toEqual([]);
+
+    const forManager = await authed('get', `/api/sales?search=${old.invoiceNo}`, manager.accessToken);
+    expect(forManager.body.data.sales.map((sale) => sale.id)).toEqual([old.id]);
+  });
+
+  it.each(['voidsAndReturns', 'reports'])(
+    'lists every sale on any day to a cashier given %s',
+    async (key) => {
+      const { cashier, others } = await seedSales();
+      await User.updateOne({ _id: cashier.user.id }, { grantedPermissions: [key] });
+      await setCreatedAt(others.id, new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString());
+
+      const found = await authed('get', `/api/sales?search=${others.invoiceNo}`, cashier.accessToken)
+        .expect(200);
+      expect(found.body.data.sales.map((sale) => sale.id)).toEqual([others.id]);
+      await authed('get', `/api/sales/${others.id}`, cashier.accessToken).expect(200);
+      const all = await authed('get', '/api/sales', cashier.accessToken).expect(200);
+      expect(all.body.data.pagination.total).toBe(3);
+    },
+  );
 
   it('lists every sale newest first for management, with filters', async () => {
     const { manager, other, own, others, managers } = await seedSales();
@@ -232,6 +270,22 @@ describe('GET /api/sales/:saleId', () => {
     const response = await authed('get', `/api/sales/${sale.id}`, cashier.accessToken).expect(404);
 
     expect(response.body.error.code).toBe('SALE_NOT_FOUND');
+  });
+
+  it("hides the cashier's own sale from before today behind a 404", async () => {
+    const cashier = await loginAs('cashier');
+    const manager = await loginAs('manager');
+    const surf = await createSurf();
+    const sale = await sell(cashier.accessToken, {
+      items: [{ productId: String(surf._id), quantity: 1 }],
+      expectedTotal: 30_000,
+    });
+    await setCreatedAt(sale.id, new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString());
+
+    const response = await authed('get', `/api/sales/${sale.id}`, cashier.accessToken).expect(404);
+
+    expect(response.body.error.code).toBe('SALE_NOT_FOUND');
+    await authed('get', `/api/sales/${sale.id}`, manager.accessToken).expect(200);
   });
 
   it('shows management any sale with line costs', async () => {

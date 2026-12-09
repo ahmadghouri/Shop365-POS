@@ -6,6 +6,7 @@ import { FilterSelect } from '@/components/data-table/FilterSelect';
 import { PageHeader } from '@/components/PageHeader';
 import { StatusBadge } from '@/components/StatusBadge';
 import { useAuth } from '@/features/auth/auth-context';
+import { hasAccess } from '@/features/auth/roles';
 import { DateRangeFilter } from '@/features/reports/DateRangeFilter';
 import { useDateRangeParams } from '@/features/reports/use-date-range-params';
 import { toInvoiceNo } from '@/features/sales/invoice-number';
@@ -26,7 +27,7 @@ const PAYMENT_OPTIONS = [
   ...Object.entries(PAYMENT_METHOD_LABELS).map(([value, label]) => ({ value, label })),
 ];
 
-/** Sales by day (today by default). Cashiers see only their own sales. */
+/** Sales by day (today by default). A cashier without refunds or reports sees only their own today. */
 export function SalesPage() {
   const { user } = useAuth();
   const { data: settings } = useSettings();
@@ -34,16 +35,13 @@ export function SalesPage() {
     status: '',
     paymentMethod: '',
   });
+  const ownToday = !hasAccess(user, ['voidsAndReturns', 'reports']);
   // An invoice search covers every day, so an older sale can still be found for a return.
   const searching = filters.search !== '';
+  const { dateFrom, dateTo, ...withoutDates } = filters;
+  // The server shows such a cashier only today, so no dates are sent.
   const salesQuery = useSales(
-    searching
-      ? {
-          page,
-          status: filters.status,
-          paymentMethod: filters.paymentMethod,
-          search: filters.search,
-        } : { page, ...filters },
+    searching || ownToday ? { page, ...withoutDates } : { page, dateFrom, dateTo, ...withoutDates },
   );
   const navigate = useNavigate();
   const findSale = useFindSaleByInvoice();
@@ -126,8 +124,8 @@ export function SalesPage() {
       <PageHeader
         title="Sales"
         description={
-          user.role === 'cashier'
-            ? 'Your sales. Open one to print its receipt again.'
+          ownToday
+            ? 'Your sales today. Open one to print its receipt again.'
             : 'Every sale. Open one to reprint, void or take a return.'
         }
       />
@@ -155,15 +153,12 @@ export function SalesPage() {
           options={PAYMENT_OPTIONS}
           onChange={(paymentMethod) => setFilters({ paymentMethod })}
         />
-        {searching ? (
-          <p className="py-2 text-sm text-muted-foreground">Searching sales from all dates.</p>
-        ) : (
-          <DateRangeFilter
-            dateFrom={filters.dateFrom}
-            dateTo={filters.dateTo}
-            onChange={setFilters}
-          />
-        )}
+        {!ownToday &&
+          (searching ? (
+            <p className="py-2 text-sm text-muted-foreground">Searching sales from all dates.</p>
+          ) : (
+            <DateRangeFilter dateFrom={dateFrom} dateTo={dateTo} onChange={setFilters} />
+          ))}
       </div>
 
       <DataTable
@@ -174,7 +169,7 @@ export function SalesPage() {
         query={salesQuery}
         pagination={salesQuery.data?.pagination}
         onPageChange={setPage}
-        emptyMessage="No sales match your filters."
+        emptyMessage={ownToday ? 'No sales today.' : 'No sales match your filters.'}
       />
     </div>
   );
