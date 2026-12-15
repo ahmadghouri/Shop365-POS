@@ -169,7 +169,7 @@ export function UnitsEditor({ units, onChange, unitType, salePrice, currencyLabe
       </div>
       {units.length === 0 && (
         <p className="text-sm text-muted-foreground">
-          No units yet. Add one for each size or barcode you sell.
+          No units yet. Add one for each size or barcode you sell. Saved without any barcode, the product gets one by itself.
         </p>
       )}
       {units.map((unit, index) => (

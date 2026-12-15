@@ -7,7 +7,8 @@ const { runInTransaction } = require('../lib/transaction');
 const { Category } = require('../models/Category');
 const { nextBarcode } = require('../models/Counter');
 const { ProcessingOrder } = require('../models/ProcessingOrder');
-const { Product, toPublicProduct, toCatalogProduct } = require('../models/Product');
+const { PRICE_UNIT_SIZE } = require('../lib/pricing');
+const { Product, MAX_UNITS, toPublicProduct, toCatalogProduct } = require('../models/Product');
 const { PurchaseOrder } = require('../models/PurchaseOrder');
 const { Sale } = require('../models/Sale');
 const { Stock, LOCATIONS } = require('../models/Stock');
@@ -274,6 +275,7 @@ async function createProduct({
   ...fields
 }) {
   const productId = new Types.ObjectId();
+  units = await withAutoBarcode(units ?? [], fields.unitType);
   const barcodes = submittedBarcodes(units);
   await assertScaleCodeAllowed(fields.unitType, fields.scaleCode);
 
@@ -302,11 +304,43 @@ async function createProduct({
   return getProduct(productId, { includeCost });
 }
 
+const PRICE_UNIT_LABEL = Object.freeze({ weight: '1 kg', volume: '1 L', piece: '1 pc' });
+
+/**
+ * A product saved without any barcode gets an in-store one, so it can be scanned and labelled
+ * straight away. It goes on the unit of one price unit (1 kg, 1 L or one piece), which is added
+ * when the product has none. Units that already carry a barcode are left as they are.
+ */
+async function withAutoBarcode(units, unitType) {
+  if (units.some((unit) => unit.barcode)) {
+    return units;
+  }
+  const size = PRICE_UNIT_SIZE[unitType];
+  const baseIndex = units.findIndex((unit) => unit.quantity === size);
+  const label = PRICE_UNIT_LABEL[unitType];
+  const labelTaken = units.some((unit) => unit.label.toLowerCase() === label.toLowerCase());
+  if (baseIndex === -1 && (labelTaken || units.length >= MAX_UNITS)) {
+    return units;
+  }
+
+  const barcode = await generateBarcode();
+  if (baseIndex === -1) {
+    return [...units, { label, quantity: size, barcode }];
+  }
+  return units.map((unit, index) => (index === baseIndex ? { ...unit, barcode } : unit));
+}
+
 /** Changes a product. A given `units` list replaces the current one. */
 async function updateProduct(
   productId,
   { userId, includeCost, categoryId, units, lowStockThreshold, ...fields },
 ) {
+  if (units !== undefined) {
+    const current = await Product.findById(productId).select('unitType').lean();
+    if (current) {
+      units = await withAutoBarcode(units, current.unitType);
+    }
+  }
   const barcodes = submittedBarcodes(units);
 
   try {

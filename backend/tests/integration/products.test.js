@@ -199,7 +199,81 @@ describe('POST /api/products', () => {
       unitType: 'piece',
       salePrice: 25_000,
     }).expect(201);
-    expect(plain.body.data.product.units).toEqual([]);
+    // Saved without a barcode: it gets a "1 pc" unit with an in-store barcode.
+    expect(plain.body.data.product.units).toEqual([
+      expect.objectContaining({ label: '1 pc', quantity: 1, barcode: expect.stringMatching(/^2\d{12}$/) }),
+    ]);
+  });
+
+  describe('automatic barcode', () => {
+    it('adds a 1 kg unit with a barcode to a weighed product saved without one', async () => {
+      const manager = await loginAs('manager');
+      const category = await createCategory();
+
+      const response = await create(manager.accessToken, {
+        name: 'Besan',
+        categoryId: category.id,
+        unitType: 'weight',
+        salePrice: 38_000,
+        units: [{ label: '500 g', quantity: 500, barcode: null }],
+      }).expect(201);
+
+      const units = response.body.data.product.units;
+      expect(units).toHaveLength(2);
+      expect(units[0]).toMatchObject({ label: '500 g', barcode: null });
+      expect(units[1]).toMatchObject({ label: '1 kg', quantity: 1000 });
+      expect(units[1].barcode).toMatch(/^2\d{12}$/);
+    });
+
+    it('puts the barcode on an existing 1 L unit instead of adding one', async () => {
+      const manager = await loginAs('manager');
+      const category = await createCategory();
+
+      const response = await create(manager.accessToken, {
+        name: 'Milk',
+        categoryId: category.id,
+        unitType: 'volume',
+        salePrice: 22_000,
+        units: [{ label: 'Litre', quantity: 1000 }],
+      }).expect(201);
+
+      const units = response.body.data.product.units;
+      expect(units).toHaveLength(1);
+      expect(units[0]).toMatchObject({ label: 'Litre', quantity: 1000 });
+      expect(units[0].barcode).toMatch(/^2\d{12}$/);
+    });
+
+    it('leaves the units alone when one already has a barcode', async () => {
+      const manager = await loginAs('manager');
+      const category = await createCategory();
+
+      const response = await create(manager.accessToken, {
+        name: 'Rice',
+        categoryId: category.id,
+        unitType: 'weight',
+        salePrice: 30_000,
+        units: [
+          { label: '1 kg', quantity: 1000 },
+          { label: '5 kg', quantity: 5000, barcode: 'RICE-5' },
+        ],
+      }).expect(201);
+
+      expect(response.body.data.product.units.map((unit) => unit.barcode)).toEqual([
+        null,
+        'RICE-5',
+      ]);
+    });
+
+    it('gives an edited product without any barcode one when it is saved', async () => {
+      const manager = await loginAs('manager');
+      const product = await createProduct({ unitType: 'piece', units: [] });
+
+      const response = await update(manager.accessToken, product._id, { units: [] }).expect(200);
+
+      expect(response.body.data.product.units).toEqual([
+        expect.objectContaining({ label: '1 pc', quantity: 1, barcode: expect.stringMatching(/^2\d{12}$/) }),
+      ]);
+    });
   });
 
   it.each([
