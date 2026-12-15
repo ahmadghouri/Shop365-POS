@@ -252,3 +252,45 @@ describe('ProcessingPage', () => {
     );
   });
 });
+
+describe('ProcessingDetailPage', () => {
+  it('opens from the list and shows what was sent, what came back and the costs', async () => {
+    openPage(manager, [atMill, receivedOrder], {
+      'GET /api/inventory/processing/processing-2': ok({ processingOrder: receivedOrder }),
+    });
+    const { user } = renderApp(PAGE);
+
+    await user.click(await screen.findByRole('link', { name: 'PRC-000002' }));
+
+    expect(await screen.findByRole('heading', { name: /PRC-000002/ })).toBeInTheDocument();
+    const details = screen.getByText('Value sent').closest('dl');
+    for (const [label, value] of [
+      ['Sent from', 'Warehouse'],
+      ['Mill', 'Rehman Mill'],
+      ['Value sent', 'Rs 2,000'],
+      ['Received', 'Besan 9.5 kg to warehouse'],
+      ['Kaat', '500 g (5%)'],
+      ['Processing charge', 'Rs 300'],
+      ['Total cost', 'Rs 2,300'],
+      ['New cost', 'Rs 242.11/kg'],
+    ]) {
+      expect(within(details).getByText(label).nextSibling).toHaveTextContent(value);
+    }
+    const items = screen.getByRole('table', { name: 'Items sent' });
+    expect(within(items).getByText('Chana Daal')).toBeInTheDocument();
+    expect(within(items).getByText('Rs 200/kg')).toBeInTheDocument();
+    expect(within(items).getByText('Rs 2,000')).toBeInTheDocument();
+    // A received order has nothing left to do.
+    expect(screen.queryByRole('button', { name: 'Receive' })).not.toBeInTheDocument();
+  });
+
+  it('receives an order still at the mill from its page', async () => {
+    openPage(manager, [atMill], {
+      'GET /api/inventory/processing/processing-1': ok({ processingOrder: atMill }),
+    });
+    const { user } = renderApp(`${PAGE}/processing-1`);
+
+    await user.click(await screen.findByRole('button', { name: 'Receive' }));
+    expect(await screen.findByRole('dialog', { name: 'Receive PRC-000001' })).toBeInTheDocument();
+  });
+});

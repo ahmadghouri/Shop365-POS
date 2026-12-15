@@ -17,6 +17,7 @@ export const inventoryKeys = {
   count: (countId) => ['inventory', 'counts', 'detail', countId],
   conversions: (params) => ['inventory', 'conversions', params],
   processing: (params) => ['inventory', 'processing', params],
+  processingOrder: (processingId) => ['inventory', 'processing-order', processingId],
 };
 
 export function useMovements(params) {
@@ -121,6 +122,16 @@ export function useProcessingOrders(params) {
     queryKey: inventoryKeys.processing(params),
     queryFn: ({ signal }) => inventoryService.listProcessing(params, { signal }),
     placeholderData: keepPreviousData,
+  });
+}
+
+export function useProcessingOrder(processingId) {
+  return useQuery({
+    queryKey: inventoryKeys.processingOrder(processingId),
+    queryFn: ({ signal }) =>
+      inventoryService
+        .getProcessing(processingId, { signal })
+        .then((data) => data.processingOrder),
   });
 }
 

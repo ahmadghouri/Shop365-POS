@@ -23,6 +23,7 @@ import { MovementsPage } from '@/pages/MovementsPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { PosPage } from '@/pages/PosPage';
 import { PriceChangePage } from '@/pages/PriceChangePage';
+import { ProcessingDetailPage } from '@/pages/ProcessingDetailPage';
 import { ProcessingPage } from '@/pages/ProcessingPage';
 import { ProductsPage } from '@/pages/ProductsPage';
 import { ProductReportPage } from '@/pages/ProductReportPage';
@@ -101,6 +102,7 @@ export function AppRoutes() {
               <Route path="/inventory/counts/:countId" element={<StockCountPage />} />
               <Route path="/inventory/conversions" element={<ConversionsPage />} />
               <Route path="/inventory/processing" element={<ProcessingPage />} />
+              <Route path="/inventory/processing/:processingId" element={<ProcessingDetailPage />} />
             </Route>
             <Route element={<RoleRoute access={PAGE_ACCESS.purchaseOrders} />}>
               <Route path="/purchase-orders" element={<PurchaseOrdersPage />} />

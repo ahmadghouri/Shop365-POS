@@ -11,6 +11,15 @@ export function totalIn(items, unitType) {
     : null;
 }
 
+/** A received order's kaat: "500 g (5%)", "Extra 200 g (2%)" when more came back, else "-". */
+export function kaatLabel({ inputs, output, received }) {
+  if (!Number.isInteger(received?.kaat)) {
+    return '-';
+  }
+  const text = kaatText(received.kaat, totalIn(inputs, output.unitType), output.unitType);
+  return received.kaat < 0 ? `Extra ${text}` : text;
+}
+
 /** Kaat as a part of what was sent, "500 g (5%)"; a negative kaat (extra weight) shows unsigned. */
 export function kaatText(kaat, sent, unitType) {
   const percent = Number(((Math.abs(kaat) * 100) / sent).toFixed(1));

@@ -1,19 +1,18 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { Factory, PackageCheck, X } from 'lucide-react';
-import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { DataTable } from '@/components/data-table/DataTable';
 import { FilterSelect } from '@/components/data-table/FilterSelect';
 import { PageHeader } from '@/components/PageHeader';
 import { StatusBadge } from '@/components/StatusBadge';
 import { useAuth } from '@/features/auth/auth-context';
 import { can } from '@/features/auth/roles';
-import { LOCATION_LABELS } from '@/features/inventory/inventory-labels';
-import { itemsText, kaatText, totalIn } from '@/features/inventory/processing-format';
+import { CancelProcessingDialog } from '@/features/inventory/CancelProcessingDialog';
+import { itemsText, kaatLabel } from '@/features/inventory/processing-format';
 import { ProcessingFormDialog } from '@/features/inventory/ProcessingFormDialog';
 import { ReceiveProcessingDialog } from '@/features/inventory/ReceiveProcessingDialog';
-import { useCancelProcessing, useProcessingOrders } from '@/features/inventory/use-inventory';
+import { useProcessingOrders } from '@/features/inventory/use-inventory';
 import { formatRate } from '@/features/pos/pos-format';
 import { useSettings } from '@/features/settings/use-settings';
 import { useListParams } from '@/hooks/use-list-params';
@@ -26,43 +25,6 @@ const STATUS_OPTIONS = [
   { value: 'received', label: 'Received' },
   { value: 'cancelled', label: 'Cancelled' },
 ];
-
-/** "500 g (5%)" lost, or "Extra 200 g (2%)" when more came back than was sent. */
-function kaatCell({ inputs, output, received }) {
-  if (!Number.isInteger(received?.kaat)) {
-    return '-';
-  }
-  const text = kaatText(received.kaat, totalIn(inputs, output.unitType), output.unitType);
-  return received.kaat < 0 ? `Extra ${text}` : text;
-}
-
-/** Puts the sent items back into stock after a confirmation. Mounted only while open. */
-function CancelProcessingDialog({ order, onClose }) {
-  const cancelProcessing = useCancelProcessing();
-  const location = LOCATION_LABELS[order.fromLocation].toLowerCase();
-
-  async function cancel() {
-    try {
-      await cancelProcessing.mutateAsync(order.id);
-      toast.success(`${order.processingNumber} was cancelled.`);
-    } catch (error) {
-      toast.error(error.message);
-    }
-  }
-
-  return (
-    <ConfirmDialog
-      open
-      onOpenChange={onClose}
-      title={`Cancel ${order.processingNumber}?`}
-      description={`${itemsText(order.inputs)} go back to the ${location} stock.`}
-      confirmLabel="Cancel processing"
-      cancelLabel="Keep it"
-      destructive
-      onConfirm={cancel}
-    />
-  );
-}
 
 /** Items sent to be ground or mixed into another product, and what came back. */
 export function ProcessingPage() {
@@ -79,8 +41,14 @@ export function ProcessingPage() {
     {
       id: 'number',
       header: 'Processing',
-      className: 'font-medium',
-      cell: (order) => order.processingNumber,
+      cell: (order) => (
+        <Link
+          to={`/inventory/processing/${order.id}`}
+          className="font-medium underline-offset-4 hover:underline"
+        >
+          {order.processingNumber}
+        </Link>
+      ),
     },
     {
       id: 'date',
@@ -104,7 +72,7 @@ export function ProcessingPage() {
           ? `${output.productName} ${formatQuantity(received.quantity, output.unitType)}`
           : output.productName,
     },
-    { id: 'kaat', header: 'Kaat', className: 'tabular-nums', cell: kaatCell },
+    { id: 'kaat', header: 'Kaat', className: 'tabular-nums', cell: kaatLabel },
     ...(can(user, 'reports')
       ? [
           {
@@ -194,6 +162,7 @@ export function ProcessingPage() {
         caption="Processing"
         columns={columns}
         rows={processingQuery.data?.processingOrders}
+        getRowHref={(order) => `/inventory/processing/${order.id}`}
         query={processingQuery}
         pagination={processingQuery.data?.pagination}
         onPageChange={setPage}

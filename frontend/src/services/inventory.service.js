@@ -62,6 +62,9 @@ export const inventoryService = {
       signal,
     }),
 
+  getProcessing: (processingId, { signal } = {}) =>
+    apiRequest(`/inventory/processing/${encodeURIComponent(processingId)}`, { signal }),
+
   /**
    * `{ clientRequestId, fromLocation, inputs: [{ productId, quantity }], outputProductId,
    * processor?, note? }`: the inputs leave stock until the order is received or cancelled.
