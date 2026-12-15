@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Barcode } from '@/components/Barcode';
-import { formatMoney } from '@/lib/format';
+import { formatDate, formatMoney } from '@/lib/format';
 import { isValidEan13 } from '@/lib/scale-barcode';
 import {
   DEFAULT_BAR_HEIGHT,
@@ -17,13 +17,26 @@ const BARCODE_TEXT_ROOM_MM = 0.8;
 const mm = (value) => `${value}mm`;
 
 /**
- * One printed sticker: product name, optional price, and the barcode with its number.
+ * One printed sticker: product name, optional price, optional manufacturing and expiry dates
+ * (`YYYY-MM-DD`, null to leave out), and the barcode with its number.
  * `size` is the sticker size in mm. The page size and page breaks come from stickerPageCss().
  */
-export function BarcodeSticker({ name, unit, size, showPrice, currencyLabel }) {
+export function BarcodeSticker({
+  name,
+  unit,
+  size,
+  showPrice,
+  currencyLabel,
+  manufacturedOn = null,
+  expiresOn = null,
+}) {
   const barcodeRef = useRef(null);
   const [fit, setFit] = useState(null);
-  const area = barcodeArea(size, { showPrice });
+  const dates = [
+    manufacturedOn && `MFG ${formatDate(manufacturedOn)}`,
+    expiresOn && `EXP ${formatDate(expiresOn)}`,
+  ].filter(Boolean);
+  const area = barcodeArea(size, { showPrice, showDates: dates.length > 0 });
   // Bar height the SVG is drawn with right now.
   const barHeight = fit?.barHeight ?? DEFAULT_BAR_HEIGHT;
 
@@ -67,6 +80,14 @@ export function BarcodeSticker({ name, unit, size, showPrice, currencyLabel }) {
       {showPrice && (
         <span className="font-bold" style={{ fontSize: '3.4mm', lineHeight: 1.2 }}>
           {formatMoney(unit.price, currencyLabel)}
+        </span>
+      )}
+      {dates.length > 0 && (
+        <span
+          className="w-full truncate font-medium whitespace-nowrap"
+          style={{ fontSize: '2.2mm', lineHeight: 1.2 }}
+        >
+          {dates.join('  ')}
         </span>
       )}
       <div

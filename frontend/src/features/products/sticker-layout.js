@@ -25,9 +25,10 @@ export const STICKER_PADDING_MM = Object.freeze({ x: 1.5, y: 1 });
  */
 export const STICKER_GAP_MM = 1;
 
-/** Space kept for the product name (up to two lines) and the optional price. */
+/** Space kept for the product name (up to two lines), the optional price and dates line. */
 const NAME_BLOCK_MM = 6.5;
 const PRICE_BLOCK_MM = 4.5;
+const DATES_BLOCK_MM = 3;
 
 const DOT_MM = 25.4 / 203;
 // components/Barcode.jsx draws one barcode module 1.6 SVG units wide.
@@ -79,7 +80,7 @@ export function saveStickerSize(size) {
 }
 
 /** Width and height (mm) left for the barcode and its quiet zones on one sticker. */
-export function barcodeArea({ width, height }, { showPrice }) {
+export function barcodeArea({ width, height }, { showPrice, showDates = false }) {
   return {
     width: width - 2 * STICKER_PADDING_MM.x,
     height:
@@ -87,6 +88,7 @@ export function barcodeArea({ width, height }, { showPrice }) {
       2 * STICKER_PADDING_MM.y -
       NAME_BLOCK_MM -
       (showPrice ? PRICE_BLOCK_MM + STICKER_GAP_MM : 0) -
+      (showDates ? DATES_BLOCK_MM + STICKER_GAP_MM : 0) -
       STICKER_GAP_MM,
   };
 }

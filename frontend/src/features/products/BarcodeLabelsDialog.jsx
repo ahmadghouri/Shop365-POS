@@ -10,9 +10,11 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Checkbox } from '@/components/ui/checkbox';
+import { DatePicker } from '@/components/form/DatePicker';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PrintArea } from '@/components/PrintArea';
+import { todayIn } from '@/features/reports/use-date-range-params';
 import { useSettings } from '@/features/settings/use-settings';
 import { formatMoney } from '@/lib/format';
 import { BarcodeSticker } from './BarcodeSticker';
@@ -29,6 +31,28 @@ const MAX_COPIES = 100;
 
 const unitKey = (product, unit) => `${product.id}:${unit.id}`;
 
+/** A ticked date option with its date picker (and its own checkbox), like "Show price". */
+function DateOption({ id, label, dateLabel, checked, onCheckedChange, date, onDateChange }) {
+  return (
+    <div className="grid gap-2">
+      <div className="flex items-center gap-2">
+        <Checkbox
+          id={id}
+          checked={checked}
+          onCheckedChange={(value) => onCheckedChange(value === true)}
+        />
+        <Label htmlFor={id}>{label}</Label>
+      </div>
+      {checked && (
+        <div className="grid gap-1 pl-6">
+          <DatePicker aria-label={dateLabel} value={date} onChange={onDateChange} />
+          {!date && <p className="text-sm text-destructive">Pick the date to print it.</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /**
  * Prints barcode stickers (price optional), one per label, for the barcoded units of `product`,
  * or of every product in `products`. Mounted while open.
@@ -43,6 +67,12 @@ export function BarcodeLabelsDialog({ product, products = [product], onClose }) 
   );
   // Off by default: prices change often, so a printed price can go stale.
   const [showPrice, setShowPrice] = useState(false);
+  // Dates are off by default too; the manufacturing date starts at today.
+  const [showManufactured, setShowManufactured] = useState(false);
+  const [manufacturedOn, setManufacturedOn] = useState(() => todayIn(settings?.timezone));
+  const [showExpiry, setShowExpiry] = useState(false);
+  const [expiresOn, setExpiresOn] = useState('');
+  const datesMissing = (showManufactured && !manufacturedOn) || (showExpiry && !expiresOn);
   // Raw input text, so typing is not clamped mid-way; `stickerSize` is the usable value.
   const [sizeInput, setSizeInput] = useState(readStickerSize);
   const stickerSize = normalizeStickerSize(sizeInput) ?? DEFAULT_STICKER_SIZE;
@@ -138,13 +168,31 @@ export function BarcodeLabelsDialog({ product, products = [product], onClose }) 
               />
               <Label htmlFor="labels-show-price">Show price on labels</Label>
             </div>
+            <DateOption
+              id="labels-show-manufactured"
+              label="Show manufacturing date on labels"
+              dateLabel="Manufacturing date"
+              checked={showManufactured}
+              onCheckedChange={setShowManufactured}
+              date={manufacturedOn}
+              onDateChange={setManufacturedOn}
+            />
+            <DateOption
+              id="labels-show-expiry"
+              label="Show expiry date on labels"
+              dateLabel="Expiry date"
+              checked={showExpiry}
+              onCheckedChange={setShowExpiry}
+              date={expiresOn}
+              onDateChange={setExpiresOn}
+            />
           </>
         )}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>
             Close
           </Button>
-          <Button type="button" disabled={labels.length === 0} onClick={print}>
+          <Button type="button" disabled={labels.length === 0 || datesMissing} onClick={print}>
             <Printer aria-hidden="true" />
             Print {labels.length} {labels.length === 1 ? 'label' : 'labels'}
           </Button>
@@ -160,6 +208,8 @@ export function BarcodeLabelsDialog({ product, products = [product], onClose }) 
                 size={stickerSize}
                 showPrice={showPrice}
                 currencyLabel={settings?.currencyLabel}
+                manufacturedOn={showManufactured ? manufacturedOn || null : null}
+                expiresOn={showExpiry ? expiresOn || null : null}
               />
             ))}
           </PrintArea>

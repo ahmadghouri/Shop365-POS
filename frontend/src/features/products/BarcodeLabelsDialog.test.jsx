@@ -1,4 +1,6 @@
 import { screen, within } from '@testing-library/react';
+import { todayIn } from '@/features/reports/use-date-range-params';
+import { formatDate } from '@/lib/format';
 import { mockApi } from '@/test/mock-api';
 import { biscuits, daal, manager, ok, onePage, signedInAs } from '@/test/pos-fixtures';
 import { renderApp } from '@/test/render';
@@ -159,6 +161,36 @@ describe('BarcodeLabelsDialog', () => {
     expect(printArea).not.toHaveTextContent('Rs');
     await user.click(within(dialog).getByRole('checkbox', { name: 'Show price on labels' }));
     expect(printArea).toHaveTextContent('Rs 250');
+  });
+
+  it('adds the manufacturing and expiry dates only when ticked', async () => {
+    mockCanvas();
+    const { user, dialog } = await openLabels('Daal Mash');
+    const printArea = document.querySelector('.print-area');
+    const printButton = within(dialog).getByRole('button', { name: 'Print 2 labels' });
+
+    expect(printArea).not.toHaveTextContent('MFG');
+    expect(printArea).not.toHaveTextContent('EXP');
+
+    // The manufacturing date starts at today.
+    await user.click(
+      within(dialog).getByRole('checkbox', { name: 'Show manufacturing date on labels' }),
+    );
+    expect(printArea).toHaveTextContent(`MFG ${formatDate(todayIn())}`);
+    expect(printButton).toBeEnabled();
+
+    // The expiry date has to be picked before printing.
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Show expiry date on labels' }));
+    expect(within(dialog).getByText('Pick the date to print it.')).toBeInTheDocument();
+    expect(printButton).toBeDisabled();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Expiry date' }));
+    await user.click(screen.getByRole('button', { name: /15th, \d{4}/ }));
+    expect(printArea).toHaveTextContent(/EXP 15-\w{3}-\d{4}/);
+    expect(printButton).toBeEnabled();
+
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Show expiry date on labels' }));
+    expect(printArea).not.toHaveTextContent('EXP');
   });
 
   it('explains when no unit has a barcode', async () => {
