@@ -226,6 +226,13 @@ only hides what a user cannot use.
 - Payment methods added (2026-12-06): backend 775 tests, frontend 308 tests,
   e2e 26 tests, lint and build passing.
 - Nothing has been committed yet.
+- Added 2026-12-16 (not committed): purchase discount (order form, Receive,
+  list column, order page columns, history), supplier name search on purchase
+  orders, cost above sale price warning, Price change adds all units of a
+  picked product, processing order page, stock overview shows one total
+  quantity, and the auto logout fix (login and refresh left out of the shared
+  API limit, the app signs out only when the session is refused). Backend 1088
+  tests, frontend 489 tests, lint passing (e2e not rerun).
 
 ## Running it
 

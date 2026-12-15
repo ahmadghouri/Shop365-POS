@@ -31,7 +31,11 @@ All responses use `{ "data": ... }` on success and
 
 Login, forgot, and reset are rate limited (`RATE_LIMIT_AUTH_MAX`, default 30, per
 15 minutes per IP). For login only failed attempts count. All other API calls
-share `RATE_LIMIT_API_MAX` (default 3000 per 15 minutes per IP).
+share `RATE_LIMIT_API_MAX` (default 3000 per 15 minutes per IP). Login and
+refresh are not counted in that shared limit (they have their own), so a busy
+till that hits the API limit can still refresh its session. Keep
+`RATE_LIMIT_API_MAX` at 3000 or more on the server; a low value such as 300
+blocked a busy shop.
 
 ## Staff accounts and roles
 
@@ -349,7 +353,13 @@ Reuse detection: if a request presents a token that matches `previousTokenHash`:
 - On app start, `AuthProvider` calls `/auth/refresh` to restore the session.
 - Any authenticated request that returns 401 triggers one refresh and one retry.
 - Concurrent refresh calls share a single request (needed because tokens rotate).
-- When the refresh fails, the app switches to signed-out state.
+- A refresh that returns `REFRESH_CONFLICT` is retried once after 300 ms.
+- Only a refused session (401 from `/auth/refresh`) signs the user out and
+  clears the token. Any other failure (429, 5xx, network) keeps the session and
+  rethrows the original error, so a busy or unreachable server does not log
+  anyone out.
+- On app start, a refresh that fails for any reason other than a refusal loads
+  the saved user in offline mode and tries again every 30 s.
 
 ## Password reset
 

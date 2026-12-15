@@ -98,6 +98,9 @@ of a product share the product's one stock.
 changes many prices in one step. The manager scans barcodes or searches names to
 build a list, types the new prices, and presses **Update N prices**.
 
+- Picking a product from the search adds its own price row plus a row for every
+  unit with its own price (for example Atta, Atta 1 kg and Atta 500 g), so many
+  items can be added in a row; a scanned barcode still adds one row.
 - A row is a product's own sale price (per kg, L or piece) or one unit's price.
   A scanned barcode of one price unit without its own price (a single item's
   barcode, or a "1 kg" unit that follows the rate) stands for the product's sale
@@ -257,6 +260,9 @@ locations is below zero.
     price change, with a `product.update` audit entry.
   - **Cancel** puts every input back at its location as `processing_return`,
     at the cost it left with.
+  - Each order has its own page (`/inventory/processing/:processingId`, from the
+    number or the row in the list) with the inputs, output, kaat, charge and
+    costs, and the Receive and Cancel buttons while it is at processing.
   Value sent, charge and costs are shown only to users who may see cost. A
   product that a processing order makes cannot be deleted. API: `GET/POST
   /api/inventory/processing` (`{ clientRequestId, fromLocation, inputs: [{
@@ -353,6 +359,24 @@ locations is below zero.
   and default the cost at the tax-inclusive received cost before kaat (the debit
   note credits back the tax paid on those goods). Reorder suggestions and the
   kaat report keep the supplier's pre-tax cost.
+- **Purchase discount**: one supplier bill discount per order, `discount: {
+  type, value }` on create, draft edit and Receive (nullable; `percent` in basis
+  points up to 10000, `fixed` in paisa up to Rs 10 lakh). The order stores `{
+  type, value, amount }`. It comes off the goods subtotal before the taxes, so
+  percent taxes apply to `subtotal - discount`. A fixed discount above the
+  subtotal is 400 `DISCOUNT_TOO_LARGE`; a percent discount is recomputed on the
+  received subtotal. On Receive the discount is split over the delivered lines
+  by weight (`splitByWeight`) and kept as each line's `discountAmount`; the
+  landed cost is (line cost + tax share - discount share) over the stocked
+  quantity (never below 0). Auto-reorder drafts, supplier returns, the reports
+  and purchase history use the cost after discount. The receive audit entry has
+  a `discount` change. The list, the order page (**Cost after discount** and
+  **Total after discount** columns) and the purchase history show it.
+- The purchase order list search (`search`) matches the PO number or the
+  supplier name.
+- **Cost above sale price**: the order form and the Receive dialog warn (never
+  block) when a line's landed cost per price unit is above the product's sale
+  price, with the loss per kg, L or piece.
 - **Direct stock-in** creates the order and opens Receive at once, for goods that
   arrive without an order (for example the daily chicken delivery).
 - Supplier detail shows the statement (purchases, payments, running balance),
@@ -969,6 +993,8 @@ average cost, the retail value at the sale price per kg, L or piece (offer and
 unit prices are not used), the expected profit (retail value less stock value)
 and its margin %, and its sales in the date range (quantity, revenue and profit,
 by the profit report's rules). Stock below zero counts as 0 in the values.
+Quantities (stock and sold) show one total in the product's base measure (for
+example "2.75 kg" or "80 pcs"), not split into units; the CSV does the same.
 Active products are listed, and inactive ones that still hold stock or sold in
 the range.
 `GET /api/reports/stock-overview?dateFrom&dateTo&search&categoryId&location&sort&page&limit`:

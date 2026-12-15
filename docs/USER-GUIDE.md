@@ -587,7 +587,10 @@ labels** to add the price (off by default, because prices change often).
 1. Open **Price change** (under Catalog).
 2. Scan each item's barcode, or search its name and pick it. It joins the list.
    A single item's barcode changes the product's own price; a promo pack or box
-   barcode changes that pack's price.
+   barcode changes that pack's price. Picking a product from the search adds
+   it with all its units that have their own price at once (for example
+   **Atta**, **Atta 1 kg** and **Atta 500 g**). Keep searching to add more
+   products; remove a row you do not need.
 3. Type the **New price** of each row. The **Change** column shows the
    difference in rupees and percent. For a loose item, the row also shows the
    sizes that follow the new rate, for example "Also changes: 500 g Rs 240 →
@@ -724,6 +727,16 @@ spread over what came back. It is mixed into the **Avg cost** and becomes the
 **Last cost**, like a purchase. To undo a sending that did not happen, press
 **Cancel** on the order: the items go back to where they came from.
 
+*Open an order.* Click a processing number (for example **PRC-000003**) or its
+row in the list to open the order's page. It shows the items sent, the product
+it was made into, what came back with the kaat, the charge and the costs (with
+**Reports**), and has the **Receive** and **Cancel** buttons while it is at
+processing.
+
+*Where "Value sent" comes from.* It is the average cost (**Avg cost**) of each
+item sent, at the moment it was sent, times the quantity. Example: 10 kg of
+chana daal at an average cost of Rs 250/kg is a value sent of Rs 2,500.
+
 ### Suppliers
 
 1. Open **Suppliers** and press **New supplier**.
@@ -780,9 +793,23 @@ ordered order can also be **Cancelled**.
    of the goods**, such as 17.5, or **Fixed amount**, such as Rs 500) and the
    value. The bin button removes a tax. The order shows the **Subtotal**, each
    tax with its amount, the **Total**, and each product's cost **with tax**.
-5. Press **Save draft**.
-6. When you send the order to the supplier, press **Mark as ordered**. After
-   that it cannot be edited (taxes included).
+5. **Discount (optional)**: if the supplier gives a discount on the bill,
+   choose the **Discount type** (**Percent of the goods**, such as 10, or
+   **Fixed amount**, such as Rs 500) and type the value. Leave it empty for no
+   discount. The discount comes off the goods first, and the taxes are worked
+   out on what is left. The totals show it as, for example, **Discount (10%)
+   -Rs 72**, and each line in the table shows its cost **After discount**. A
+   fixed discount cannot be more than the goods.
+6. Press **Save draft**.
+7. When you send the order to the supplier, press **Mark as ordered**. After
+   that it cannot be edited (taxes and discount included).
+
+**Cost above the sale price.** If a line's cost (after discount and tax) is
+more than the product's sale price, a red **Cost above sale price** box shows
+above the totals, for example "Atta 1 kg: cost Rs 310/kg is above the sale
+price Rs 300/kg, a loss of Rs 10/kg." It is only a warning: you can still save
+or receive. Raise the sale price on **Price change**, or check the cost you
+typed. The same warning shows in the Receive window.
 
 **What did we pay last time?** The **Last cost** column shows the last purchase
 of each product, for example **Rs 420/kg** with **20-Nov-2026** under it (or
@@ -802,12 +829,15 @@ bill prices, before tax.
    dust, moisture, torn packets). For example, 2 kg short on a 50 kg bag.
 4. **Taxes**: the order's taxes are already filled in. Change, add (**Add tax**)
    or remove them so they match the supplier's final bill.
-5. Type the **Supplier invoice number (optional)**.
-6. Type **Paid now** (0 if you paid nothing). The rest is added to what you owe;
+5. **Discount**: the order's discount is already filled in. Change or clear it
+   so it matches the supplier's final bill (a discount can also be added here
+   for the first time).
+6. Type the **Supplier invoice number (optional)**.
+7. Type **Paid now** (0 if you paid nothing). The rest is added to what you owe;
    paying more than the bill keeps the extra as an advance.
    When you pay now, choose the **From account** the money came from, and if
    you like type **Paid to**, the **Reference** and add photos of the slip.
-7. Press **Receive Rs ...**.
+8. Press **Receive Rs ...**.
 
 Stock goes into the warehouse (shop only items go to the shop). With kaat, the
 supplier is still owed for the full quantity, but only the rest goes into
@@ -821,14 +851,32 @@ tax. Example: 50 kg for Rs 20,000 with 20% GST is Rs 24,000, so rice costs
 Rs 480 per kg. Set the sale price from that. The order page shows the tax lines
 and a **Cost incl. tax** column (it also includes kaat).
 
+**Discount on a delivery.** A percent discount is worked out on what actually
+arrived; a fixed discount stays as typed. Each line gets its share of the
+discount (split by line value), so its cost per kg, L or piece goes down, and
+product costs and margins use the lower cost. Example: goods of Rs 720 with a
+10% discount are Rs 648; a 17% GST is then worked out on Rs 648.
+
+**Where the discount shows**
+
+- **Purchase orders** list (and a supplier's orders): a **Discount** column.
+- The order page: a **Discount** line, for example **Rs 72 (10%)** or
+  **Rs 500**, a **Cost after discount** column and a **Total after discount**
+  column (with taxes too, the columns read **Cost incl. tax** and **Total after
+  tax and discount**).
+- A product's **Purchases** history: "- Rs X discount" under the line total.
+
+**Find an order.** The search box on **Purchase orders** finds an order by its
+PO number or by the supplier's name.
+
 **Direct stock-in**
 
 For goods that arrive without an order (for example the daily chicken):
 
 1. On **Purchase orders**, press **Direct stock-in**.
 2. Choose the supplier and list what arrived.
-3. Add the bill's taxes if any, press **Continue to receive** and finish as
-   above (the taxes can still be changed there).
+3. Add the bill's taxes and discount if any, press **Continue to receive** and
+   finish as above (both can still be changed there).
 
 **Reorder**
 
@@ -1090,9 +1138,26 @@ is worth and how each product sells.
   total, **Avg cost**, **Last cost**, **Sale price**, **Stock value**, **Retail
   value**, **Expected profit**, **Margin %**, and **Sold**, **Revenue** and
   **Profit earned** in the chosen days (this month by default). The last row has
-  the totals of the listed products.
+  the totals of the listed products. Stock and **Sold** show one total in the
+  product's own measure, for example **2.75 kg** or **80 pcs** (not split into
+  bags or packs).
 - Search, choose a category or a location, sort **By stock value**, **By
   revenue** or **By name**, and press **CSV** to download the list.
+
+**How the numbers are worked out** (example: Atta, 100 kg in stock, average
+cost Rs 120/kg, sale price Rs 150/kg, 40 kg sold this month):
+
+- **Avg cost**: the weighted average of every purchase (with kaat, tax and
+  discount), for example 50 kg at Rs 110 plus 50 kg at Rs 130 is Rs 120/kg.
+- **Stock value** = stock × avg cost = 100 × 120 = Rs 12,000.
+- **Retail value** = stock × sale price = 100 × 150 = Rs 15,000.
+- **Expected profit** = retail value - stock value = Rs 3,000, and its
+  **Margin %** = 3,000 ÷ 15,000 = 20%.
+- **Revenue** = what the sales brought in after discounts and refunds, for
+  example 40 × 150 = Rs 6,000.
+- **Profit earned** = revenue - the cost of what was sold. The cost of each
+  sale is fixed at the moment it is sold (the avg cost then), for example
+  40 × 120 = Rs 4,800, so the profit is Rs 1,200 (a margin of 20%).
 
 Click a product name (or **Product report** in the Products row menu) to open
 its report:
@@ -1535,6 +1600,15 @@ again.", remove the photo and add it again.
 The browser has the new version but the server is still running the old one.
 Restart the POS server (or restart the shop PC if the server starts by itself),
 then reload the page.
+
+### You are signed out by yourself after a refresh or a few minutes
+
+This was fixed. The POS now keeps you signed in when the server is busy, slow
+or briefly unreachable, and signs you out only when the session is really
+over (for example the password was changed, or you were signed out
+everywhere). If it still happens, ask whoever runs the server to check that
+`RATE_LIMIT_API_MAX` in the server's settings file is 3000 (a low value such as
+300 blocks a busy shop), then restart the POS server.
 
 ### Forgotten password
 
