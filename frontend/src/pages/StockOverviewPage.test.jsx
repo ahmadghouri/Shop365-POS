@@ -132,10 +132,10 @@ describe('StockOverviewPage', () => {
 
     const biscuitCells = rowOf(table, 'Biscuits');
     expect(biscuitCells.getByText('Inactive')).toBeInTheDocument();
-    expect(biscuitCells.getByText('10 × Box of 8 (80 pcs)')).toBeInTheDocument();
+    expect(biscuitCells.getByText('80 pcs')).toBeInTheDocument();
     expect(biscuitCells.getByText('-3 pcs')).toBeInTheDocument();
     expect(biscuitCells.getByText('Minus stock')).toBeInTheDocument();
-    expect(biscuitCells.getByText('9 × Box of 8 + 5 pcs (77 pcs)')).toBeInTheDocument();
+    expect(biscuitCells.getByText('77 pcs')).toBeInTheDocument();
 
     const totals = rowOf(table, 'Total (2 products)');
     for (const text of ['Rs 12,000', 'Rs 15,000', 'Rs 3,000', '20%', 'Rs 700', 'Rs 100']) {

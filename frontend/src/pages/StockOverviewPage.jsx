@@ -20,7 +20,7 @@ import { monthStart, todayIn, useDateRangeParams } from '@/features/reports/use-
 import { useFetchStockOverview, useStockOverview } from '@/features/reports/use-reports';
 import { useSettings } from '@/features/settings/use-settings';
 import { downloadCsv } from '@/lib/csv';
-import { formatMoney, formatStockInUnits } from '@/lib/format';
+import { formatMoney, formatQuantity } from '@/lib/format';
 import { toQueryString } from '@/lib/query-string';
 
 const NUMBER = 'text-right tabular-nums';
@@ -94,9 +94,10 @@ export function StockOverviewPage() {
       <StockLevel
         level={{ quantity: row.quantity[key], lowStockThreshold: row.lowStockThreshold[key] ?? 0 }}
         product={row}
+        totalOnly
       />
     ),
-    text: (row) => formatStockInUnits(row.quantity[key], row),
+    text: (row) => formatQuantity(row.quantity[key], row.unitType),
   });
   const stockKeys = filters.location
     ? [filters.location]
@@ -143,7 +144,7 @@ export function StockOverviewPage() {
       id: 'sold',
       header: 'Sold',
       className: NUMBER,
-      cell: (row) => formatStockInUnits(row.sold.quantity, row),
+      cell: (row) => formatQuantity(row.sold.quantity, row.unitType),
     },
     moneyColumn('revenue', 'Revenue', (row) => row.sold.revenue),
     {
