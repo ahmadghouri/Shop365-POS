@@ -11,6 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { CostPendingAlert, CostPendingBadge } from '@/features/reports/CostPending';
 import { DateRangeFilter } from '@/features/reports/DateRangeFilter';
 import { MarginsReport } from '@/features/reports/MarginsReport';
 import { PrintReportButton, ReportSection, ReportTable } from '@/features/reports/ReportTable';
@@ -91,6 +92,19 @@ export function ReportsPage() {
     { id: 'margin', header: 'Margin', className: NUMBER, cell: (row) => formatMargin(row.margin) },
   ];
   const productColumn = { id: 'name', header: 'Product', cell: (row) => row.name };
+  // A profit row's name with its "Cost pending" badge, if any; CSV and print keep only the name.
+  const profitNameColumn = (header, badge) => ({
+    id: 'name',
+    header,
+    className: 'min-w-40 whitespace-normal',
+    cell: (row) => (
+      <span className="inline-flex flex-wrap items-center gap-2">
+        {row.name}
+        {badge(row)}
+      </span>
+    ),
+    text: (row) => row.name,
+  });
   const periodColumns = (first) => [
     first,
     { id: 'count', header: 'Bills', className: NUMBER, cell: (row) => row.saleCount },
@@ -175,7 +189,10 @@ export function ReportsPage() {
       filename: 'profit-by-category',
       query: profit,
       rows: profit.data?.categories,
-      columns: [{ id: 'name', header: 'Category', cell: (row) => row.name }, ...profitColumns],
+      columns: [
+        profitNameColumn('Category', (row) => row.costPendingLines > 0 && <CostPendingBadge />),
+        ...profitColumns,
+      ],
       emptyMessage: noSales,
     },
     profitByProduct: {
@@ -185,7 +202,13 @@ export function ReportsPage() {
       rows: profit.data?.products,
       getRowId: (row) => row.productId,
       columns: [
-        productColumn,
+        profitNameColumn(
+          'Product',
+          (row) =>
+            row.costPending > 0 && (
+              <CostPendingBadge quantity={row.costPending} unitType={row.unitType} />
+            ),
+        ),
         { id: 'category', header: 'Category', cell: (row) => row.category ?? '-' },
         quantityColumn('Sold'),
         ...profitColumns,
@@ -293,6 +316,7 @@ export function ReportsPage() {
 
       {summary.isError && <FormAlert message={summary.error.message} />}
       <SummaryCards summary={summary.data?.summary} currencyLabel={settings?.currencyLabel} />
+      <CostPendingAlert lines={totals?.costPendingLines} />
 
       <ReportSection
         title="Sales by day"

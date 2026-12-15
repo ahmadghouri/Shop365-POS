@@ -21,6 +21,7 @@ import { StatusBadge } from '@/components/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { formatRate } from '@/features/pos/pos-format';
 import { UNIT_TYPE_LABELS } from '@/features/products/product-labels';
+import { CostPendingAlert } from '@/features/reports/CostPending';
 import { DateRangeFilter } from '@/features/reports/DateRangeFilter';
 import { SalesBarChart } from '@/features/reports/LazyCharts';
 import { ProductHistoryTabs } from '@/features/reports/ProductHistoryTabs';
@@ -118,32 +119,35 @@ function ProductReport({ report, range, onRangeChange }) {
           <DateRangeFilter dateFrom={range.dateFrom} dateTo={range.dateTo} onChange={onRangeChange} />
         }
       >
-        <StatCards
-          className="md:grid-cols-3"
-          items={[
-            { label: 'Sold', icon: ShoppingBasket, value: stock(period.quantity) },
-            { label: 'Revenue', icon: Banknote, value: money(period.revenue) },
-            { label: 'Cost of goods sold', icon: Coins, value: money(period.cost) },
-            {
-              label: 'Profit',
-              icon: TrendingUp,
-              value: money(period.grossProfit),
-              note: `Margin ${formatMargin(period.margin)}`,
-            },
-            {
-              label: 'Refunds',
-              icon: Undo2,
-              value: money(period.refunds),
-              note: `${stock(period.returnedQuantity)} returned`,
-            },
-            {
-              label: 'Bought',
-              icon: Truck,
-              value: stock(period.purchased.quantity),
-              note: `${money(period.purchased.amount)} with tax`,
-            },
-          ]}
-        />
+        <div className="grid gap-4">
+          <CostPendingAlert quantity={period.costPending} unitType={product.unitType} />
+          <StatCards
+            className="md:grid-cols-3"
+            items={[
+              { label: 'Sold', icon: ShoppingBasket, value: stock(period.quantity) },
+              { label: 'Revenue', icon: Banknote, value: money(period.revenue) },
+              { label: 'Cost of goods sold', icon: Coins, value: money(period.cost) },
+              {
+                label: 'Profit',
+                icon: TrendingUp,
+                value: money(period.grossProfit),
+                note: `Margin ${formatMargin(period.margin)}`,
+              },
+              {
+                label: 'Refunds',
+                icon: Undo2,
+                value: money(period.refunds),
+                note: `${stock(period.returnedQuantity)} returned`,
+              },
+              {
+                label: 'Bought',
+                icon: Truck,
+                value: stock(period.purchased.quantity),
+                note: `${money(period.purchased.amount)} with tax`,
+              },
+            ]}
+          />
+        </div>
       </ReportSection>
 
       <ReportSection title="By month" description="Sold, revenue, profit and bought in the last 12 months.">

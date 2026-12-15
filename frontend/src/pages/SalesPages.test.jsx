@@ -35,6 +35,9 @@ const sale = {
       regularPrice: null,
       lineTotal: 50000,
       returnedQuantity: 0,
+      lineCost: 40000,
+      costAdjustment: 0,
+      costPending: 0,
     },
     {
       id: 'line-2',
@@ -50,6 +53,9 @@ const sale = {
       regularPrice: null,
       lineTotal: 40000,
       returnedQuantity: 0,
+      lineCost: 32000,
+      costAdjustment: 0,
+      costPending: 0,
     },
   ],
   subtotal: 90000,
@@ -63,7 +69,56 @@ const sale = {
   status: 'completed',
   void: null,
   returns: [],
+  costAdjustments: [],
   createdAt: '2026-12-01T06:00:00.000Z',
+};
+
+// Both lines sold before their stock arrived, at a cost of 0. Daal's 1 kg was settled at
+// Rs 270/kg when the purchase came in; 2 of the 8 biscuits came back and 6 still wait.
+const costedSale = {
+  ...sale,
+  items: [
+    { ...sale.items[0], lineCost: 0, costAdjustment: 27000 },
+    { ...sale.items[1], lineCost: 0, costPending: 6 },
+  ],
+  costAdjustments: [
+    {
+      id: 'cost-1',
+      lineId: 'line-1',
+      productName: daal.name,
+      quantity: 1000,
+      fromUnitCost: 0,
+      toUnitCost: 27000,
+      amount: 27000,
+      kind: 'settled',
+      source: { kind: 'purchase_order', label: 'PO-000007' },
+      createdAt: '2026-12-02T06:00:00.000Z',
+    },
+    {
+      id: 'cost-2',
+      lineId: 'line-2',
+      productName: biscuits.name,
+      quantity: 1,
+      fromUnitCost: 0,
+      toUnitCost: 0,
+      amount: 0,
+      kind: 'closed',
+      source: { kind: 'adjustment', label: 'Stock adjustment' },
+      createdAt: '2026-12-03T06:00:00.000Z',
+    },
+    {
+      id: 'cost-3',
+      lineId: 'line-2',
+      productName: biscuits.name,
+      quantity: 1,
+      fromUnitCost: 0,
+      toUnitCost: 0,
+      amount: 0,
+      kind: 'cancelled',
+      source: { kind: 'return', label: 'Return' },
+      createdAt: '2026-12-04T06:00:00.000Z',
+    },
+  ],
 };
 
 const saleRow = {
@@ -304,6 +359,60 @@ describe('SaleDetailPage', () => {
     // Nothing was on offer or discounted, so there is no saving to show.
     expect(screen.queryByText('Customer saved')).not.toBeInTheDocument();
     expect(document.querySelector('.print-area')).not.toHaveTextContent(/Offer:|You saved/);
+  });
+
+  const rowOf = (table, text) => within(within(table).getByText(text).closest('tr'));
+
+  it('shows a manager the cost of each item, with nothing pending', async () => {
+    mockApi({ ...signedInAs(manager), 'GET /api/sales/sale-1': ok({ sale }) });
+    renderApp('/sales/sale-1');
+
+    const table = await screen.findByRole('table', { name: 'Sold items' });
+    expect(within(table).getByRole('columnheader', { name: 'Cost' })).toBeInTheDocument();
+    expect(rowOf(table, daal.name).getByText('Rs 400')).toBeInTheDocument();
+    expect(rowOf(table, `${biscuits.name} Box of 8`).getByText('Rs 320')).toBeInTheDocument();
+    expect(screen.queryByText(/settled later|Cost pending/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Cost changes' })).not.toBeInTheDocument();
+  });
+
+  it('shows the owner costs settled later, what still waits, and every cost change', async () => {
+    mockApi({ ...signedInAs(superAdmin), 'GET /api/sales/sale-1': ok({ sale: costedSale }) });
+    renderApp('/sales/sale-1');
+
+    const table = await screen.findByRole('table', { name: 'Sold items' });
+    const daalCells = rowOf(table, daal.name);
+    expect(daalCells.getByText('Rs 270')).toBeInTheDocument();
+    expect(daalCells.getByText('(+Rs 270 settled later)')).toBeInTheDocument();
+    const biscuitCells = rowOf(table, `${biscuits.name} Box of 8`);
+    expect(biscuitCells.getByText('Rs 0')).toBeInTheDocument();
+    expect(biscuitCells.getByText('Cost pending: 6 pcs')).toBeInTheDocument();
+
+    expect(screen.getByRole('heading', { name: 'Cost changes' })).toBeInTheDocument();
+    const changes = screen.getByRole('table', { name: 'Cost changes' });
+    const settled = rowOf(changes, 'PO-000007');
+    for (const text of [
+      '02-Dec-2026, 11:00 am',
+      daal.name,
+      '1 kg',
+      'Rs 0/kg → Rs 270/kg',
+      '+Rs 270',
+    ]) {
+      expect(settled.getByText(text)).toBeInTheDocument();
+    }
+    expect(
+      within(changes).getByText('Kept the cost (stock came back) · Stock adjustment'),
+    ).toBeInTheDocument();
+    expect(within(changes).getByText('Cancelled (returned or voided) · Return')).toBeInTheDocument();
+  });
+
+  it('never shows cost or its changes to a cashier', async () => {
+    mockApi({ ...signedInAs(testUser), 'GET /api/sales/sale-1': ok({ sale: costedSale }) });
+    renderApp('/sales/sale-1');
+
+    const table = await screen.findByRole('table', { name: 'Sold items' });
+    expect(within(table).queryByRole('columnheader', { name: 'Cost' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/settled later|Cost pending/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Cost changes' })).not.toBeInTheDocument();
   });
 
   it('shows what the customer saved on offers and the discount, also on the receipt', async () => {

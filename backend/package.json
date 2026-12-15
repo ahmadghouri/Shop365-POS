@@ -21,6 +21,7 @@
     "seed": "node --env-file-if-exists=.env scripts/seed.js",
     "seed:demo": "node --env-file-if-exists=.env scripts/seed-demo.js",
     "migrate:roles": "node --env-file-if-exists=.env scripts/migrate-roles.js",
+    "backfill:pending-costs": "node --env-file-if-exists=.env scripts/backfill-pending-costs.js",
     "backup": "node --env-file-if-exists=.env scripts/backup.js",
     "restore": "node --env-file-if-exists=.env scripts/restore.js"
   },

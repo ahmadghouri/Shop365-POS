@@ -17,6 +17,12 @@ const TOP_SUPPLIERS = 10;
 const DAY_MS = 24 * 60 * 60 * 1000;
 // Sales saved before payment methods existed count as cash.
 const PAYMENT_METHOD = { $ifNull: ['$paymentMethod', 'cash'] };
+// A sale's cost: its lines' `lineCost` plus later settlements ($sum skips lines saved without one).
+const SALE_COST = { $add: [{ $sum: '$items.lineCost' }, { $sum: '$items.costAdjustment' }] };
+// Lines of a sale with pieces still waiting for a cost (sold before their stock arrived).
+const COST_PENDING_LINES = {
+  $size: { $filter: { input: '$items', cond: { $gt: ['$$this.costPending', 0] } } },
+};
 
 async function dateRangeFilter({ dateFrom, dateTo }) {
   const { timezone } = await getSettings();
@@ -39,7 +45,8 @@ function aggregateSales(match, timezone) {
               grossSales: { $sum: '$subtotal' },
               discounts: { $sum: '$discount' },
               netSales: { $sum: '$total' },
-              cost: { $sum: { $sum: '$items.lineCost' } },
+              cost: { $sum: SALE_COST },
+              costPendingLines: { $sum: COST_PENDING_LINES },
             },
           },
         ],
@@ -114,6 +121,7 @@ function aggregateReturns(scope, range, groupId = null) {
  * A cashier given `reports` picks the dates like management.
  * Refunds count by return date.
  * grossProfit = netSales - refunds - (cost of goods sold - cost of restocked returns).
+ * With profit, `costPendingLines` counts sold lines still waiting for a cost, so it is not final.
  */
 async function salesSummary({ actor, dateFrom, dateTo, cashierId }) {
   const fullReport = await checkPermission(actor, 'reports');
@@ -136,6 +144,7 @@ async function salesSummary({ actor, dateFrom, dateTo, cashierId }) {
     discounts: 0,
     netSales: 0,
     cost: 0,
+    costPendingLines: 0,
   };
 
   const summary = {
@@ -153,6 +162,7 @@ async function salesSummary({ actor, dateFrom, dateTo, cashierId }) {
 
   return {
     summary,
+    ...(fullReport ? { costPendingLines: totals.costPendingLines } : {}),
     byCashier: sales.byCashier.map((row) => ({
       cashier: { id: String(row._id), name: row.name },
       saleCount: row.saleCount,
@@ -267,7 +277,7 @@ async function salesSeries({ dateFrom, dateTo, timezone, period }) {
           _id: bucket('$createdAt'),
           saleCount: { $sum: 1 },
           netSales: { $sum: '$total' },
-          cost: { $sum: { $sum: '$items.lineCost' } },
+          cost: { $sum: SALE_COST },
         },
       },
     ]),
@@ -476,12 +486,21 @@ function withProfit(row) {
   return { ...row, grossProfit, margin };
 }
 
+// Sold totals of a profit row; `costPending` is base units still waiting for a cost.
+const NO_SALES = Object.freeze({
+  quantity: 0,
+  revenue: 0,
+  cost: 0,
+  costPending: 0,
+  costPendingLines: 0,
+});
+
 /** Adds `values` to the row for `key` in `rows`, creating it from `base` the first time. */
 function addTo(rows, key, base, values) {
-  const row = rows.get(key) ?? { ...base, quantity: 0, revenue: 0, cost: 0 };
-  row.quantity += values.quantity;
-  row.revenue += values.revenue;
-  row.cost += values.cost;
+  const row = rows.get(key) ?? { ...base, ...NO_SALES };
+  for (const field of Object.keys(NO_SALES)) {
+    row[field] += values[field];
+  }
   rows.set(key, row);
 }
 
@@ -500,9 +519,10 @@ function lineShares({ items, subtotal, total }) {
 
 /**
  * Sold lines of completed sales and returned lines (by return date) in the range, as the profit
- * report counts them: a sold line brings its share of the bill total and its `lineCost`; a return
- * takes back its refund, and its cost when restocked. `productId` keeps one product's lines.
- * Entries: `{ line, at, returned, quantity, revenue, cost }`, where `line` is the sold line.
+ * report counts them: a sold line brings its share of the bill total, its `lineCost` plus later
+ * settlements and its pieces still waiting for a cost; a return takes back its refund, and its
+ * cost when restocked. `productId` keeps one product's lines. Entries: `{ line, at, returned,
+ * quantity, revenue, cost, costPending, costPendingLines }`, where `line` is the sold line.
  */
 async function profitLines(range, productId) {
   const product = productId ? new Types.ObjectId(productId) : null;
@@ -537,21 +557,29 @@ async function profitLines(range, productId) {
     const shares = lineShares(sale);
     sale.items.forEach((line, index) => {
       if (!product || product.equals(line.product)) {
-        const values = { quantity: line.quantity, revenue: shares[index], cost: line.lineCost };
+        const values = {
+          quantity: line.quantity,
+          revenue: shares[index],
+          cost: line.lineCost + (line.costAdjustment ?? 0),
+          costPending: line.costPending ?? 0,
+          costPendingLines: line.costPending > 0 ? 1 : 0,
+        };
         lines.push({ line, at: sale.createdAt, returned: false, ...values });
       }
     });
   }
   for (const { at, item, line } of returns) {
     const cost = item.restock ? -item.cost : 0;
-    lines.push({ line, at, returned: true, quantity: -item.quantity, revenue: -item.refund, cost });
+    const values = { quantity: -item.quantity, revenue: -item.refund, cost };
+    lines.push({ ...NO_SALES, line, at, returned: true, ...values });
   }
   return lines;
 }
 
 /**
  * Profit per product and per (current) category. Revenue is each sold line's share of the bill
- * total, less refunds by return date; cost is the lines' `lineCost` less restocked returns.
+ * total, less refunds by return date; cost is the lines' `lineCost` plus later settlements, less
+ * restocked returns. `costPending` (base units) and `costPendingLines` show cost not yet final.
  */
 async function profit({ dateFrom, dateTo }) {
   const { range } = await dateRangeFilter({ dateFrom, dateTo });
@@ -581,19 +609,20 @@ async function profit({ dateFrom, dateTo }) {
       quantity: row.quantity,
       revenue: row.revenue,
       cost: row.cost,
+      costPending: row.costPending,
+      costPendingLines: row.costPendingLines,
     });
   });
-  const totals = productRows.reduce(
-    (sum, row) => ({ revenue: sum.revenue + row.revenue, cost: sum.cost + row.cost }),
-    { revenue: 0, cost: 0 },
-  );
+  const totals = sumOf(productRows, ['revenue', 'cost', 'costPendingLines']);
   const byProfit = (a, b) => b.grossProfit - a.grossProfit || a.name.localeCompare(b.name);
 
   return {
     totals: withProfit(totals),
     products: productRows.sort(byProfit),
     categories: [...categories.values()]
-      .map(({ id, name, revenue, cost }) => withProfit({ id, name, revenue, cost }))
+      .map(({ id, name, revenue, cost, costPendingLines }) =>
+        withProfit({ id, name, revenue, cost, costPendingLines }),
+      )
       .sort(byProfit),
   };
 }
@@ -837,7 +866,6 @@ const NO_STOCK = Object.freeze({
   quantity: { warehouse: 0, shop: 0, total: 0 },
   lowStockThreshold: { warehouse: 0, shop: 0 },
 });
-const NO_SALES = Object.freeze({ quantity: 0, revenue: 0, cost: 0 });
 const OVERVIEW_SORT = Object.freeze({
   value: (a, b) => b.stockValue - a.stockValue,
   revenue: (a, b) => b.sold.revenue - a.sold.revenue,
@@ -943,6 +971,7 @@ async function stockOverview({ search, categoryId, location, dateFrom, dateTo, s
   listed.sort(OVERVIEW_SORT[sort]);
   const stockValue = value.warehouse + value.shop;
   const totals = sumOf(listed, ['stockValue', 'retailValue', 'expectedProfit']);
+  const soldTotals = sumOf(listed.map((row) => row.sold), ['revenue', 'cost', 'costPendingLines']);
   const { rows, pagination } = pageOf(listed, page, limit);
   return {
     summary: {
@@ -956,7 +985,7 @@ async function stockOverview({ search, categoryId, location, dateFrom, dateTo, s
     totals: {
       ...totals,
       margin: percentOf(totals.expectedProfit, totals.retailValue),
-      sold: withProfit(sumOf(listed.map((row) => row.sold), ['revenue', 'cost'])),
+      sold: withProfit(soldTotals),
     },
     products: rows,
     pagination,
@@ -1010,7 +1039,7 @@ async function productReport({ productId, dateFrom, dateTo }) {
   const byMonth = new Map(
     monthKeys(months.dateFrom, months.dateTo).map((month) => [
       month,
-      { month, quantity: 0, revenue: 0, cost: 0, purchasedQuantity: 0 },
+      { month, ...NO_SALES, purchasedQuantity: 0 },
     ]),
   );
   for (const line of monthLines) {
@@ -1024,7 +1053,7 @@ async function productReport({ productId, dateFrom, dateTo }) {
   return {
     product: productStockRow(product, stock.get(String(product._id)) ?? NO_STOCK, LOCATIONS),
     period: {
-      ...withProfit(sumOf(lines, ['quantity', 'revenue', 'cost'])),
+      ...withProfit(sumOf(lines, ['quantity', 'revenue', 'cost', 'costPending'])),
       refunds: returned.reduce((sum, line) => sum - line.revenue, 0),
       returnedQuantity: returned.reduce((sum, line) => sum - line.quantity, 0),
       purchased: sumOf(purchases, ['quantity', 'amount']),

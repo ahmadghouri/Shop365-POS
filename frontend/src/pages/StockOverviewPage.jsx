@@ -12,6 +12,7 @@ import { useCategories } from '@/features/categories/use-categories';
 import { LOCATION_LABELS } from '@/features/inventory/inventory-labels';
 import { formatRate } from '@/features/pos/pos-format';
 import { StockLevel } from '@/features/products/StockLevel';
+import { CostPendingAlert, CostPendingBadge } from '@/features/reports/CostPending';
 import { DateRangeFilter } from '@/features/reports/DateRangeFilter';
 import { formatMargin } from '@/features/reports/report-format';
 import { StatCards } from '@/features/reports/SummaryCards';
@@ -145,7 +146,18 @@ export function StockOverviewPage() {
       cell: (row) => formatStockInUnits(row.sold.quantity, row),
     },
     moneyColumn('revenue', 'Revenue', (row) => row.sold.revenue),
-    moneyColumn('profit', 'Profit earned', (row) => row.sold.grossProfit),
+    {
+      ...moneyColumn('profit', 'Profit earned', (row) => row.sold.grossProfit),
+      cell: (row) => (
+        <span className="inline-flex items-center gap-2">
+          {row.sold.costPending > 0 && (
+            <CostPendingBadge quantity={row.sold.costPending} unitType={row.unitType} />
+          )}
+          {money(row.sold.grossProfit)}
+        </span>
+      ),
+      text: (row) => money(row.sold.grossProfit),
+    },
   ]);
   const rows = data && [...data.products, ...(data.products.length > 0 ? [totalsRow(data)] : [])];
 
@@ -195,6 +207,7 @@ export function StockOverviewPage() {
         (offer and pack prices are not used). Minus stock counts as 0. The cards cover every
         product; the totals row covers the products in the list.
       </p>
+      <CostPendingAlert lines={data?.totals.sold.costPendingLines} />
 
       <div className="flex flex-wrap items-center gap-3">
         <Input

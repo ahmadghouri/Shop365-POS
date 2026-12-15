@@ -214,6 +214,7 @@ describe('GET /api/reports/sales-summary', () => {
         // 230000 - 28333 - (187500 - 25000)
         grossProfit: 39_167,
       },
+      costPendingLines: 0,
       byCashier: [
         { cashier: { id: other.user.id, name: 'Other cashier' }, saleCount: 1, netSales: 170_000 },
         { cashier: { id: cashier.user.id, name: 'Test cashier' }, saleCount: 1, netSales: 60_000 },
@@ -315,6 +316,7 @@ describe('GET /api/reports/sales-summary', () => {
         averageBasket: 0,
         grossProfit: 0,
       },
+      costPendingLines: 0,
       byCashier: [],
       byDay: [],
       byPaymentMethod: paymentRows(),
@@ -735,7 +737,13 @@ describe('GET /api/reports/profit', () => {
 
     // S2's lines share its 170000 total: mutton 141667, surf 28333 (refunded on 2 March).
     const { totals, products, categories } = response.body.data;
-    expect(totals).toEqual({ revenue: 201_667, cost: 162_500, grossProfit: 39_167, margin: 19.4 });
+    expect(totals).toEqual({
+      revenue: 201_667,
+      cost: 162_500,
+      costPendingLines: 0,
+      grossProfit: 39_167,
+      margin: 19.4,
+    });
     expect(products).toEqual([
       {
         productId: String(meat._id),
@@ -746,6 +754,8 @@ describe('GET /api/reports/profit', () => {
         quantity: 750,
         revenue: 141_667,
         cost: 112_500,
+        costPending: 0,
+        costPendingLines: 0,
         grossProfit: 29_167,
         margin: 20.6,
       },
@@ -758,13 +768,15 @@ describe('GET /api/reports/profit', () => {
         quantity: 2,
         revenue: 60_000,
         cost: 50_000,
+        costPending: 0,
+        costPendingLines: 0,
         grossProfit: 10_000,
         margin: 16.7,
       },
     ]);
     expect(categories).toEqual([
-      { id: String(meat.category), name: products[0].category, revenue: 141_667, cost: 112_500, grossProfit: 29_167, margin: 20.6 },
-      { id: String(surf.category), name: products[1].category, revenue: 60_000, cost: 50_000, grossProfit: 10_000, margin: 16.7 },
+      { id: String(meat.category), name: products[0].category, revenue: 141_667, cost: 112_500, costPendingLines: 0, grossProfit: 29_167, margin: 20.6 },
+      { id: String(surf.category), name: products[1].category, revenue: 60_000, cost: 50_000, costPendingLines: 0, grossProfit: 10_000, margin: 16.7 },
     ]);
   });
 
@@ -774,7 +786,7 @@ describe('GET /api/reports/profit', () => {
     const response = await authed('get', '/api/reports/profit', accessToken).expect(200);
 
     expect(response.body.data).toEqual({
-      totals: { revenue: 0, cost: 0, grossProfit: 0, margin: null },
+      totals: { revenue: 0, cost: 0, costPendingLines: 0, grossProfit: 0, margin: null },
       products: [],
       categories: [],
     });

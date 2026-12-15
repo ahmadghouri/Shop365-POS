@@ -25,6 +25,10 @@ const saleItemSchema = new Schema({
   regularPrice: { type: Number },
   lineTotal: { type: Number, required: true },
   lineCost: { type: Number, required: true },
+  // Settled differences of its pending cost (see PendingCost); `lineCost` itself never changes.
+  costAdjustment: { type: Number, default: 0 },
+  // Base units sold beyond stock whose cost still waits for stock to come in.
+  costPending: { type: Number, min: 0, default: 0 },
   returnedQuantity: { type: Number, default: 0 },
   // Part of `quantity` taken from the warehouse because the shop ran short; a void puts it back there.
   warehouseQuantity: { type: Number, default: 0 },
@@ -129,7 +133,13 @@ function toPublicSaleItem(item, includeCost) {
     regularPrice: item.regularPrice ?? null,
     lineTotal: item.lineTotal,
     returnedQuantity: item.returnedQuantity,
-    ...(includeCost ? { lineCost: item.lineCost } : {}),
+    ...(includeCost
+      ? {
+          lineCost: item.lineCost,
+          costAdjustment: item.costAdjustment ?? 0,
+          costPending: item.costPending ?? 0,
+        }
+      : {}),
   };
 }
 
@@ -150,7 +160,7 @@ function toPublicReturn(saleReturn) {
   };
 }
 
-/** Full sale for the detail view and receipts. `lineCost` only for users who may see cost. */
+/** Full sale for the detail view and receipts. Line costs only for users who may see cost. */
 function toPublicSale(sale, { includeCost = false } = {}) {
   return {
     id: String(sale._id),

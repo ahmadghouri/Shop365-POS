@@ -85,15 +85,27 @@ async function recordConversion({ userId, clientRequestId, location, from, to, n
 
   const sides = {
     from: { productId: source._id, productName: source.name, quantity: from.quantity, unitCost: source.avgCost },
-    to: { productId: target._id, productName: target.name, quantity: to.quantity, unitCost },
+    to: {
+      productId: target._id,
+      productName: target.name,
+      quantity: to.quantity,
+      unitCost,
+      // A source without a cost carries none, so pending sale costs of the target are closed.
+      pendingUnitCost: source.avgCost === 0 ? null : unitCost,
+    },
   };
   const conversionId = new Types.ObjectId();
+  const conversionNumber = await nextNumber('stock_conversion', 'CNV', { session });
   const { expiryDate } = await convertStock(
     { location, ...sides },
-    { session, userId, ref: { kind: 'conversion', id: conversionId }, clientRequestId },
+    {
+      session,
+      userId,
+      ref: { kind: 'conversion', id: conversionId, label: conversionNumber },
+      clientRequestId,
+    },
   );
 
-  const conversionNumber = await nextNumber('stock_conversion', 'CNV', { session });
   const toSide = (side, product) => ({
     product: product._id,
     productName: product.name,

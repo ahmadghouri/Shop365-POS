@@ -10,7 +10,9 @@ const { zonedDayRange } = require('../lib/dates');
 const { nextNumber } = require('../models/Counter');
 const { Product } = require('../models/Product');
 const { Sale, toPublicSale, toPublicReturn, toPublicSaleSummary } = require('../models/Sale');
+const { SaleCostAdjustment, toPublicCostAdjustment } = require('../models/SaleCostAdjustment');
 const { User, MANAGEMENT_ROLES, canSeeCost, hasAccess } = require('../models/User');
+const { cancelPendingCosts, recordShortfall } = require('./cost-pending.service');
 const { applyStockChanges, getStockLevels } = require('./stock.service');
 const { getSettings } = require('./settings.service');
 const { chargeCredit, reverseCredit } = require('./customer.service');
@@ -143,6 +145,7 @@ function stockChanges(lines, sign, type, location = 'shop') {
  * Splits each product's sold quantity: the shop stock first, then the warehouse (the shop for a
  * shop-only product), even below zero. Without `allowShortStock` a product short in the shop
  * throws INSUFFICIENT_STOCK with both locations' stock, so the till can ask first.
+ * `shortBy` holds, per product, how much is sold beyond its total stock at both locations.
  */
 async function planSaleStock(lines, products, allowShortStock, session) {
   const sold = stockChanges(lines, -1, 'sale');
@@ -153,9 +156,15 @@ async function planSaleStock(lines, products, allowShortStock, session) {
   const changes = [];
   const shortages = [];
   const fromWarehouse = new Map();
+  const shortBy = new Map();
   for (const change of sold) {
     const needed = -change.quantity;
     const { shop, warehouse } = levels.get(change.productId);
+    // Stock already below zero was sold by earlier sales, so only this sale's part counts.
+    const short = Math.max(needed - Math.max(shop.quantity + warehouse.quantity, 0), 0);
+    if (short > 0) {
+      shortBy.set(change.productId, short);
+    }
     const fromShop = Math.min(needed, Math.max(shop.quantity, 0));
     const rest = needed - fromShop;
     const { shopOnly } = products.get(change.productId);
@@ -185,18 +194,21 @@ async function planSaleStock(lines, products, allowShortStock, session) {
   if (shortages.length > 0) {
     throw conflict('INSUFFICIENT_STOCK', 'Not enough stock in the shop for some items', shortages);
   }
-  return { changes, fromWarehouse };
+  return { changes, fromWarehouse, shortBy };
 }
 
-/** Marks on the last lines of each product how much came from the warehouse, for a void. */
-function withWarehouseShares(lines, fromWarehouse) {
-  const left = new Map(fromWarehouse);
+/**
+ * Sets `field` on the last lines of each product to their share of its quantity in `byProduct`:
+ * what came from the warehouse (for a void) or was sold beyond stock (a pending cost).
+ */
+function withSharesFromLast(lines, byProduct, field) {
+  const left = new Map(byProduct);
   const shared = [...lines];
   for (let index = shared.length - 1; index >= 0; index -= 1) {
     const key = String(shared[index].product);
     const share = Math.min(shared[index].quantity, left.get(key) ?? 0);
     if (share > 0) {
-      shared[index] = { ...shared[index], warehouseQuantity: share };
+      shared[index] = { ...shared[index], [field]: share };
       left.set(key, left.get(key) - share);
     }
   }
@@ -298,7 +310,7 @@ async function recordSale({
       ? await chargeCredit({ customerId, amount: creditAmount }, session)
       : null;
     const invoiceNo = await nextNumber('sale', 'INV', { session });
-    const { changes, fromWarehouse } = await planSaleStock(
+    const { changes, fromWarehouse, shortBy } = await planSaleStock(
       lines,
       products,
       allowShortStock,
@@ -318,7 +330,11 @@ async function recordSale({
           clientRequestId,
           cashier: actor.userId,
           cashierName,
-          items: withWarehouseShares(lines, fromWarehouse),
+          items: withSharesFromLast(
+            withSharesFromLast(lines, fromWarehouse, 'warehouseQuantity'),
+            shortBy,
+            'costPending',
+          ),
           subtotal,
           discount,
           roundOff,
@@ -340,6 +356,7 @@ async function recordSale({
       ],
       { session },
     );
+    await recordShortfall({ sale, products }, session);
     await recordDrawerEntry(
       {
         cashier: actor.userId,
@@ -457,7 +474,10 @@ async function listSales({
   return { sales: items.map(toPublicSaleSummary), pagination };
 }
 
-/** One sale. To a cashier limited to their own, another's sale or one from before today looks missing. */
+/**
+ * One sale. To a cashier limited to their own, another's sale or one from before today looks
+ * missing. Users who may see cost also get its cost adjustments, oldest first.
+ */
 async function getSale({ actor, saleId }) {
   const sale = await Sale.findById(saleId).lean();
   if (!sale) {
@@ -471,7 +491,16 @@ async function getSale({ actor, saleId }) {
       throw saleNotFound();
     }
   }
-  return toPublicSale(sale, { includeCost: await canSeeCost(actor) });
+  if (!(await canSeeCost(actor))) {
+    return toPublicSale(sale);
+  }
+  const adjustments = await SaleCostAdjustment.find({ sale: sale._id })
+    .sort({ createdAt: 1, _id: 1 })
+    .lean();
+  return {
+    ...toPublicSale(sale, { includeCost: true }),
+    costAdjustments: adjustments.map(toPublicCostAdjustment),
+  };
 }
 
 /** Cancels a completed sale without returns and puts its stock back where it came from. */
@@ -479,6 +508,8 @@ async function voidSale({ actor, saleId, reason }) {
   const byName = await findActorName(actor.userId);
 
   const sale = await runInTransaction(async (session) => {
+    // Its pending costs end before its stock comes back; first, so the sale read below shows it.
+    await cancelPendingCosts({ saleId, userId: actor.userId }, session);
     const voided = await Sale.findOneAndUpdate(
       { _id: saleId, status: 'completed', 'returns.0': { $exists: false } },
       {
@@ -532,7 +563,7 @@ async function voidSale({ actor, saleId, reason }) {
     await applyStockChanges(changes, {
       session,
       userId: actor.userId,
-      ref: { kind: 'sale', id: voided._id },
+      ref: { kind: 'sale', id: voided._id, label: voided.invoiceNo },
     });
     await recordAudit({ actorId: actor.userId, action: 'sale.void', entityType: 'sale', entityId: voided._id, entityLabel: voided.invoiceNo, changes: [{ field: 'status', from: 'completed', to: 'voided' }, refundMethodChange(voided)] }, { session });
     return voided;
@@ -552,16 +583,21 @@ function paidShare(sale, line, quantity) {
 
 /**
  * Refund and cost of returning `quantity` more of a line, as cumulative differences, so returns
- * in several steps add up exactly to a full return (cash rounding included).
+ * in several steps add up exactly to a full return (cash rounding included). The cost is the
+ * line's cost now (with its settled adjustments), less what earlier returns already took back.
  */
 function returnAmounts(sale, line, quantity) {
   const before = line.returnedQuantity;
   const after = before + quantity;
+  // Rounding of settlements at a near-zero cost could dip it below 0, which mulDivRound refuses.
+  const lineCost = Math.max(line.lineCost + (line.costAdjustment ?? 0), 0);
+  const returnedCost = sale.returns
+    .flatMap((saleReturn) => saleReturn.items)
+    .filter((item) => item.lineId.equals(line._id))
+    .reduce((sum, item) => sum + item.cost, 0);
   return {
     refund: paidShare(sale, line, after) - paidShare(sale, line, before),
-    cost:
-      mulDivRound(line.lineCost, after, line.quantity) -
-      mulDivRound(line.lineCost, before, line.quantity),
+    cost: mulDivRound(lineCost, after, line.quantity) - returnedCost,
   };
 }
 
@@ -642,6 +678,21 @@ async function createReturn({ actor, saleId, items, reason }) {
     const returnItems = entries.map((entry) => entry.returnItem);
     const refundTotal = returnItems.reduce((sum, item) => sum + item.refund, 0);
     const creditRefund = await returnCredit(current, refundTotal, session);
+    const restocked = entries
+      .filter(({ returnItem }) => returnItem.restock)
+      .map(({ line, returnItem }) => ({ ...line, quantity: returnItem.quantity }));
+    const backFromPending = restocked.filter((line) => line.costPending > 0);
+    if (backFromPending.length > 0) {
+      // Restocked pieces end their line's pending cost first; before the update, so it shows.
+      await cancelPendingCosts(
+        {
+          saleId: current._id,
+          quantities: new Map(backFromPending.map((line) => [String(line._id), line.quantity])),
+          userId: actor.userId,
+        },
+        session,
+      );
+    }
     const updated = await Sale.findOneAndUpdate(
       {
         _id: current._id,
@@ -693,14 +744,11 @@ async function createReturn({ actor, saleId, items, reason }) {
       session,
     );
 
-    const restocked = entries
-      .filter(({ returnItem }) => returnItem.restock)
-      .map(({ line, returnItem }) => ({ ...line, quantity: returnItem.quantity }));
     if (restocked.length > 0) {
       await applyStockChanges(stockChanges(restocked, 1, 'sale_return'), {
         session,
         userId: actor.userId,
-        ref: { kind: 'sale', id: current._id },
+        ref: { kind: 'sale', id: current._id, label: current.invoiceNo },
       });
     }
     await recordAudit({ actorId: actor.userId, action: 'sale.return', entityType: 'sale', entityId: current._id, entityLabel: current.invoiceNo, changes: [{ field: 'refund', from: null, to: updated.returns.at(-1).refundTotal }, refundMethodChange(current)] }, { session });
@@ -757,7 +805,7 @@ async function recordReturnWithoutReceipt({
     await applyStockChanges(stockChanges(lines, 1, 'sale_return'), {
       session,
       userId: actor.userId,
-      ref: { kind: 'sale', id: saleId },
+      ref: { kind: 'sale', id: saleId, label: invoiceNo },
       clientRequestId,
     });
     const [sale] = await Sale.create(

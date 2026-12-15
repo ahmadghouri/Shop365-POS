@@ -1,8 +1,10 @@
 const crypto = require('node:crypto');
+const { Types } = require('mongoose');
 const request = require('supertest');
 const { createApp } = require('../../src/app');
 const { recordAudit } = require('../../src/lib/audit');
 const { PurchaseOrder } = require('../../src/models/PurchaseOrder');
+const { Sale } = require('../../src/models/Sale');
 const { User } = require('../../src/models/User');
 const { useTestDatabase } = require('../helpers/db');
 const { createUserAndLogin } = require('../helpers/auth');
@@ -12,7 +14,15 @@ useTestDatabase();
 
 const app = createApp();
 const OTHER_ID = '0123456789abcdef01234567';
-const NO_SALES = { quantity: 0, revenue: 0, cost: 0, grossProfit: 0, margin: null };
+const NO_SALES = {
+  quantity: 0,
+  revenue: 0,
+  cost: 0,
+  costPending: 0,
+  costPendingLines: 0,
+  grossProfit: 0,
+  margin: null,
+};
 
 const authed = (path, token) =>
   request(app).get(path).set('Authorization', `Bearer ${token}`);
@@ -157,7 +167,7 @@ describe('GET /api/reports/stock-overview', () => {
       retailValue: 925_000,
       expectedProfit: 170_000,
       margin: 18.4,
-      sold: { revenue: 0, cost: 0, grossProfit: 0, margin: null },
+      sold: { revenue: 0, cost: 0, costPendingLines: 0, grossProfit: 0, margin: null },
     });
     expect(pagination).toEqual({ page: 1, limit: 50, total: 3, totalPages: 1 });
   });
@@ -225,20 +235,29 @@ describe('GET /api/reports/stock-overview', () => {
 
     const { products, totals } = overview.body.data;
     for (const row of profit.body.data.products) {
-      const { quantity, revenue, cost, grossProfit, margin } = row;
+      const { quantity, revenue, cost, costPending, costPendingLines, grossProfit, margin } = row;
       const listed = products.find((product) => product.productId === row.productId);
-      expect(listed.sold).toEqual({ quantity, revenue, cost, grossProfit, margin });
+      expect(listed.sold).toEqual({
+        quantity,
+        revenue,
+        cost,
+        costPending,
+        costPendingLines,
+        grossProfit,
+        margin,
+      });
     }
     expect(products.map((row) => row.name)).toEqual(['Excel Surf', 'Rice', 'Cooking Oil']);
     expect(products[1].sold).toEqual({
       quantity: 1_500,
       revenue: 27_000,
       cost: 22_500,
+      costPending: 0,
+      costPendingLines: 0,
       grossProfit: 4_500,
       margin: 16.7,
     });
-    const { revenue, cost, grossProfit, margin } = profit.body.data.totals;
-    expect(totals.sold).toEqual({ revenue, cost, grossProfit, margin });
+    expect(totals.sold).toEqual(profit.body.data.totals);
   });
 });
 
@@ -304,13 +323,13 @@ describe('GET /api/reports/products/:productId', () => {
       expectedProfit: 55_000,
       margin: 25,
     });
-    const { quantity, revenue, cost, grossProfit, margin } = profit.body.data.products.find(
-      (row) => row.productId === String(rice._id),
-    );
+    const { quantity, revenue, cost, costPending, costPendingLines, grossProfit, margin } =
+      profit.body.data.products.find((row) => row.productId === String(rice._id));
     expect(period).toEqual({
       quantity,
       revenue,
       cost,
+      costPending,
       grossProfit,
       margin,
       refunds: returned.body.data.return.refundTotal,
@@ -330,6 +349,8 @@ describe('GET /api/reports/products/:productId', () => {
       quantity,
       revenue,
       cost,
+      costPending,
+      costPendingLines,
       grossProfit,
       margin,
       purchasedQuantity: 5_000,
@@ -337,6 +358,169 @@ describe('GET /api/reports/products/:productId', () => {
     expect(months.slice(0, -1).every((row) => row.quantity === 0 && row.purchasedQuantity === 0)).toBe(
       true,
     );
+  });
+});
+
+describe('cost settled after selling below zero', () => {
+  /** Writes fields of one sale line straight to the database, whether or not the schema has them. */
+  const setLine = (sale, index, fields) =>
+    Sale.collection.updateOne(
+      { _id: new Types.ObjectId(sale.id) },
+      {
+        $set: Object.fromEntries(
+          Object.entries(fields).map(([field, value]) => [`items.${index}.${field}`, value]),
+        ),
+      },
+    );
+
+  const reports = (token, paths) =>
+    Promise.all(
+      paths.map((path) =>
+        authed(`/api/reports/${path}`, token)
+          .expect(200)
+          .then((response) => response.body.data),
+      ),
+    );
+
+  it("counts the settled cost on the sale's date in every profit figure", async () => {
+    // 6 sold at Rs 50 with no stock, then 10 received at Rs 45: 4 left, the 6 settled at Rs 270.
+    const biscuits = await createProduct({
+      name: 'Biscuits',
+      unitType: 'piece',
+      salePrice: 5_000,
+      avgCost: 4_500,
+      lastCost: 4_500,
+      stock: { shop: 10 },
+    });
+    const { accessToken } = await loginAs('manager');
+    const sale = await sell(accessToken, [{ productId: String(biscuits._id), quantity: 6 }], {
+      expectedTotal: 30_000,
+    });
+    await setLine(sale, 0, { lineCost: 0, costAdjustment: 27_000, costPending: 0 });
+
+    const [profit, overview, report, stockValue, summary, byDay] = await reports(accessToken, [
+      'profit',
+      'stock-overview',
+      `products/${biscuits._id}`,
+      'stock-value',
+      'sales-summary',
+      'sales-by-day',
+    ]);
+
+    const sold = { quantity: 6, revenue: 30_000, cost: 27_000, grossProfit: 3_000, margin: 10 };
+    const settled = { costPending: 0, costPendingLines: 0 };
+    expect(profit.totals).toEqual({
+      revenue: 30_000,
+      cost: 27_000,
+      costPendingLines: 0,
+      grossProfit: 3_000,
+      margin: 10,
+    });
+    expect(profit.products).toEqual([expect.objectContaining({ ...sold, ...settled })]);
+    expect(overview.products[0]).toMatchObject({
+      productId: String(biscuits._id),
+      quantity: { warehouse: 0, shop: 4, total: 4 },
+      avgCost: 4_500,
+      stockValue: 18_000,
+    });
+    expect(overview.products[0].sold).toEqual({ ...sold, ...settled });
+    expect(overview.totals.sold).toEqual(profit.totals);
+    expect(overview.summary.stockValue).toBe(18_000);
+    expect(report.product).toMatchObject({ avgCost: 4_500, stockValue: 18_000 });
+    expect(report.period).toEqual({
+      ...sold,
+      costPending: 0,
+      refunds: 0,
+      returnedQuantity: 0,
+      purchased: { quantity: 0, amount: 0 },
+    });
+    expect(stockValue.total).toBe(18_000);
+    expect(summary.summary.grossProfit).toBe(3_000);
+    expect(summary.costPendingLines).toBe(0);
+    expect(byDay.totals.grossProfit).toBe(3_000);
+  });
+
+  it('counts pieces still waiting for a cost, without voided sales, and reads old sales', async () => {
+    const { rice, surf, oil } = await createStock();
+    const { accessToken } = await loginAs('manager');
+    const riceLine = (quantity) => ({ productId: String(rice._id), quantity });
+    const surfLine = (quantity) => ({ productId: String(surf._id), quantity });
+    const first = await sell(accessToken, [riceLine(1_000), surfLine(2)], { expectedTotal: 80_000 });
+    const second = await sell(accessToken, [surfLine(1)], { expectedTotal: 30_000 });
+    const voided = await sell(accessToken, [surfLine(1)], { expectedTotal: 30_000 });
+    const old = await sell(accessToken, [riceLine(500)], { expectedTotal: 10_000 });
+    await post(`/api/sales/${voided.id}/void`, accessToken, { reason: 'Mistake' }).expect(200);
+
+    // 400 g of the rice wait for a cost and its stale cost was settled Rs 30 lower; no surf has one yet.
+    await setLine(first, 0, { lineCost: 12_000, costAdjustment: -3_000, costPending: 400 });
+    await setLine(first, 1, { lineCost: 0, costAdjustment: 0, costPending: 2 });
+    await setLine(second, 0, { lineCost: 0, costAdjustment: 0, costPending: 1 });
+    await setLine(voided, 0, { lineCost: 0, costAdjustment: 0, costPending: 1 });
+    // Saved before the settlement fields existed.
+    await Sale.collection.updateOne(
+      { _id: new Types.ObjectId(old.id) },
+      {
+        $set: { 'items.0.lineCost': 7_500 },
+        $unset: { 'items.0.costAdjustment': '', 'items.0.costPending': '' },
+      },
+    );
+
+    const [profit, summary, byDay, overview, riceReport, surfReport] = await reports(accessToken, [
+      'profit',
+      'sales-summary',
+      'sales-by-day',
+      'stock-overview',
+      `products/${rice._id}`,
+      `products/${surf._id}`,
+    ]);
+
+    // Rice: 9000 + 7500 cost on Rs 300 of sales. Surf: Rs 900 of sales with no cost yet.
+    const riceSold = {
+      quantity: 1_500,
+      revenue: 30_000,
+      cost: 16_500,
+      costPending: 400,
+      costPendingLines: 1,
+      grossProfit: 13_500,
+      margin: 45,
+    };
+    const surfSold = {
+      quantity: 3,
+      revenue: 90_000,
+      cost: 0,
+      costPending: 3,
+      costPendingLines: 2,
+      grossProfit: 90_000,
+      margin: 100,
+    };
+    const totals = {
+      revenue: 120_000,
+      cost: 16_500,
+      costPendingLines: 3,
+      grossProfit: 103_500,
+      margin: 86.3,
+    };
+    expect(profit.totals).toEqual(totals);
+    expect(profit.products).toEqual([
+      expect.objectContaining({ productId: String(surf._id), ...surfSold }),
+      expect.objectContaining({ productId: String(rice._id), ...riceSold }),
+    ]);
+    expect(profit.categories.map((row) => [row.id, row.costPendingLines])).toEqual([
+      [String(surf.category), 2],
+      [String(rice.category), 1],
+    ]);
+    expect(summary.costPendingLines).toBe(3);
+    expect(summary.summary.grossProfit).toBe(103_500);
+    expect(byDay.totals.grossProfit).toBe(103_500);
+
+    const soldOf = (product) =>
+      overview.products.find((row) => row.productId === String(product._id)).sold;
+    expect(soldOf(rice)).toEqual(riceSold);
+    expect(soldOf(surf)).toEqual(surfSold);
+    expect(soldOf(oil)).toEqual(NO_SALES);
+    expect(overview.totals.sold).toEqual(totals);
+    expect(riceReport.period).toMatchObject({ cost: 16_500, costPending: 400 });
+    expect(surfReport.period).toMatchObject({ cost: 0, costPending: 3 });
   });
 });
 

@@ -130,6 +130,8 @@ async function recordAdjustment(
         quantity: delta,
         type: reason === 'opening_stock' ? 'opening' : 'adjustment',
         unitCost,
+        // Stock in with a cost settles pending sale costs at it; without one it closes them.
+        pendingUnitCost: unitCost,
         reason,
         note,
         expiryDate: expiryDate ? toDate(expiryDate) : undefined,

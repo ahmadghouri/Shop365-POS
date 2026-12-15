@@ -32,6 +32,7 @@ const report = {
     cost: 60_000,
     grossProfit: 10_000,
     margin: 14.3,
+    costPending: 0,
     refunds: 25_000,
     returnedQuantity: 500,
     purchased: { quantity: 5_000, amount: 200_500 },
@@ -194,6 +195,23 @@ describe('ProductReportPage', () => {
       expect(december.getByText(text)).toBeInTheDocument();
     }
     expect(rowOf(months, 'Nov 2026').getByText('10 kg')).toBeInTheDocument();
+    // Every cost is final, so there is no warning.
+    expect(screen.queryByText(/Cost pending/)).not.toBeInTheDocument();
+  });
+
+  it('warns when part of the sold quantity still waits for its cost', async () => {
+    mockApi({
+      ...routes,
+      [`GET ${BASE}?${RANGE}`]: ok({ ...report, period: { ...report.period, costPending: 500 } }),
+    });
+    renderApp(`/inventory/stock/product-daal?${RANGE}`);
+
+    expect(
+      await screen.findByText(
+        'Cost pending for 500 g sold. They were sold before the stock arrived, so profit ' +
+          'leaves out their cost until the purchase is received.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('shows the stock history, purchases, sales and price changes in tabs', async () => {

@@ -5,6 +5,7 @@ const { Stock, LOCATIONS } = require('../models/Stock');
 const { StockBatch } = require('../models/StockBatch');
 const { StockMovement } = require('../models/StockMovement');
 const { reorderOnLowStock } = require('./auto-reorder.service');
+const { fillPendingCosts } = require('./cost-pending.service');
 
 // Writes take the caller's transaction `session` (see runInTransaction) and run one at a time.
 
@@ -65,14 +66,19 @@ async function describeShortage({ productId, productName, location, quantity }, 
   };
 }
 
-/** Applies each change's quantity in order and returns the balances. Throws all shortages at once. */
-async function incrementAll(changes, session) {
+/**
+ * Applies each change's quantity in order and returns the balances. Throws all shortages at once.
+ * `afterIncrease(change)` runs right after each increase.
+ */
+async function incrementAll(changes, session, afterIncrease = null) {
   const balances = [];
   const shortages = [];
   for (const change of changes) {
     const balance = await incrementStock(change, session);
     if (balance === null) {
       shortages.push(await describeShortage(change, session));
+    } else if (change.quantity > 0 && afterIncrease) {
+      await afterIncrease(change);
     }
     balances.push(balance);
   }
@@ -82,6 +88,23 @@ async function incrementAll(changes, session) {
   }
   return balances;
 }
+
+/**
+ * Resolves sales' pending costs after an increase, at its `pendingUnitCost` (the actual cost per
+ * price unit of the incoming stock) when known. The source is the movement's ref, else its type.
+ */
+const fillAfterIncrease =
+  ({ session, userId, ref }) =>
+  (change) =>
+    fillPendingCosts(
+      {
+        productId: change.productId,
+        unitCost: change.pendingUnitCost ?? null,
+        source: { kind: change.type, ...ref },
+        userId,
+      },
+      session,
+    );
 
 /** Trims incoming batch parts to the new `balance`: what filled a minus balance is already sold. */
 function capBatches(parts, balance) {
@@ -208,11 +231,12 @@ function finalBalances(changes, balances) {
 
 /**
  * The single stock writer. Applies signed changes in order: decreases consume batches and never
- * go below zero unless the change has `allowNegative`; increases with `expiryDate` add a batch.
- * Writes one movement per change.
+ * go below zero unless the change has `allowNegative`; increases with `expiryDate` add a batch,
+ * and every increase resolves pending sale costs. Writes one movement per change. A `ref.label`
+ * (document number) names the source on cost adjustments; movements keep only `kind` and `id`.
  */
 async function applyStockChanges(changes, { session, userId, ref, clientRequestId }) {
-  const balances = await incrementAll(changes, session);
+  const balances = await incrementAll(changes, session, fillAfterIncrease({ session, userId, ref }));
 
   for (const [index, change] of changes.entries()) {
     if (change.quantity < 0) {
@@ -285,7 +309,7 @@ async function convertStock({ location, from, to }, { session, userId, ref, clie
     { ...from, location, quantity: -from.quantity, type: 'convert_out' },
     { ...to, location, quantity: to.quantity, type: 'convert_in' },
   ];
-  const balances = await incrementAll(changes, session);
+  const balances = await incrementAll(changes, session, fillAfterIncrease({ session, userId, ref }));
 
   const taken = await consumeBatches(changes[0], session);
   const expiryDate = taken[0]?.expiryDate ?? null;

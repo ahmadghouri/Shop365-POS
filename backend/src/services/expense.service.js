@@ -273,7 +273,7 @@ async function voidExpense({ userId, expenseId, reason, includeCost }) {
       await applyStockChanges(stockChanges(expense.items, 1, 'expense_void'), {
         session,
         userId,
-        ref: { kind: 'expense', id: expense._id },
+        ref: { kind: 'expense', id: expense._id, label: expense.expenseNumber },
       });
     }
     if (expense.amount > 0) {

@@ -6,7 +6,7 @@ import { renderApp } from '@/test/render';
 const RANGE = 'dateFrom=2026-12-01&dateTo=2026-12-05';
 const overviewUrl = (filters = '') =>
   `GET /api/reports/stock-overview?${filters}${RANGE}&sort=value&page=1`;
-const NO_SALES = { quantity: 0, revenue: 0, cost: 0, grossProfit: 0, margin: null };
+const NO_SALES = { quantity: 0, revenue: 0, cost: 0, grossProfit: 0, margin: null, costPending: 0 };
 
 const row = (product, values) => ({
   productId: product.id,
@@ -39,7 +39,14 @@ const daalRow = row(daal, {
   retailValue: 1_100_000,
   expectedProfit: 220_000,
   margin: 20,
-  sold: { quantity: 1_500, revenue: 70_000, cost: 60_000, grossProfit: 10_000, margin: 14.3 },
+  sold: {
+    quantity: 1_500,
+    revenue: 70_000,
+    cost: 60_000,
+    grossProfit: 10_000,
+    margin: 14.3,
+    costPending: 0,
+  },
 });
 const biscuitsRow = row(biscuits, {
   units: [{ label: 'Box of 8', quantity: 8 }],
@@ -67,7 +74,7 @@ const overview = (products, values = {}) => ({
     retailValue: 1_500_000,
     expectedProfit: 300_000,
     margin: 20,
-    sold: { revenue: 70_000, cost: 60_000, grossProfit: 10_000, margin: 14.3 },
+    sold: { revenue: 70_000, cost: 60_000, grossProfit: 10_000, margin: 14.3, costPendingLines: 0 },
   },
   products,
   pagination: onePage(products.length),
@@ -135,6 +142,39 @@ describe('StockOverviewPage', () => {
       expect(totals.getByText(text)).toBeInTheDocument();
     }
     expect(totals.queryByText('Rs 400/kg')).not.toBeInTheDocument();
+    // Every cost is final, so there is no warning.
+    expect(screen.queryByText(/Cost pending/)).not.toBeInTheDocument();
+  });
+
+  it('marks the profit of products sold before their stock arrived', async () => {
+    const soldEarly = {
+      ...biscuitsRow,
+      sold: { quantity: 3, revenue: 15_000, cost: 0, grossProfit: 15_000, margin: 100, costPending: 3 },
+    };
+    const { totals } = overview([]);
+    mockApi({
+      ...routes,
+      [overviewUrl()]: ok(
+        overview([daalRow, soldEarly], {
+          totals: { ...totals, sold: { ...totals.sold, costPendingLines: 1 } },
+        }),
+      ),
+    });
+    renderApp(`/inventory/stock?${RANGE}`);
+
+    const table = await screen.findByRole('table', { name: 'Stock overview' });
+    await within(table).findByText('Biscuits');
+    // The badge sits next to the profit earned, the last column.
+    const badge = rowOf(table, 'Biscuits').getByText('Cost pending: 3 pcs');
+    expect(badge.closest('td')).toBe(badge.closest('tr').lastElementChild);
+    expect(badge.closest('td')).toHaveTextContent('Rs 150');
+    expect(rowOf(table, 'Daal Mash').queryByText(/Cost pending/)).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Cost pending for 1 sold item. They were sold before the stock arrived, so profit ' +
+          'leaves out their cost until the purchase is received.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('asks again for one location, a category, a search or another order', async () => {

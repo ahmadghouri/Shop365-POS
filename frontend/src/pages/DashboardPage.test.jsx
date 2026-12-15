@@ -71,9 +71,11 @@ const paymentsToday = {
   jazzcash: { saleCount: 1, received: 25000, net: 25000 },
 };
 
-const salesSummary = (summary) =>
+// `extra`: top-level fields, such as the owner's `costPendingLines`.
+const salesSummary = (summary, extra = {}) =>
   ok({
     summary,
+    ...extra,
     byCashier: [],
     byDay: [],
     byPaymentMethod: ['cash', 'jazzcash', 'easypaisa', 'bank', 'card'].map((method) => ({
@@ -86,8 +88,8 @@ const salesSummary = (summary) =>
     })),
   });
 
-const salesToday = (summary) => ({
-  [`GET /api/reports/sales-summary?dateFrom=${today}&dateTo=${today}`]: salesSummary(summary),
+const salesToday = (summary, extra) => ({
+  [`GET /api/reports/sales-summary?dateFrom=${today}&dateTo=${today}`]: salesSummary(summary, extra),
 });
 
 const cashierSummary = {
@@ -159,11 +161,36 @@ describe('DashboardPage', () => {
     expect(screen.getByText('JazzCash').parentElement).toHaveTextContent('Rs 250');
   });
 
+  it('never warns a cashier about cost, even if the summary counted pending lines', async () => {
+    mockApi({ ...signedInRoutes, ...salesToday(cashierSummary, { costPendingLines: 3 }) });
+    renderApp('/');
+
+    expect(await screen.findByText('Rs 1,500')).toBeInTheDocument();
+    expect(screen.queryByText(/Cost pending/)).not.toBeInTheDocument();
+  });
+
+  it('warns the owner when sold items still wait for their cost', async () => {
+    mockApi({
+      ...signedInRoutes,
+      ...signedInAs(manager),
+      ...salesToday({ ...cashierSummary, grossProfit: 30000 }, { costPendingLines: 2 }),
+      ...stockAlertRoutes,
+    });
+    renderApp('/');
+
+    expect(
+      await screen.findByText(
+        'Cost pending for 2 sold items. They were sold before the stock arrived, so profit ' +
+          'leaves out their cost until the purchase is received.',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('shows a manager the stock that needs attention', async () => {
     mockApi({
       ...signedInRoutes,
       ...signedInAs(manager),
-      ...salesToday({ ...cashierSummary, grossProfit: 30000 }),
+      ...salesToday({ ...cashierSummary, grossProfit: 30000 }, { costPendingLines: 0 }),
       ...stockAlertRoutes,
     });
     renderApp('/');
@@ -185,6 +212,8 @@ describe('DashboardPage', () => {
       '/purchase-orders/auto',
     );
     expect(await screen.findByText('Rs 300')).toBeInTheDocument();
+    // Every cost is final, so there is no warning.
+    expect(screen.queryByText(/Cost pending/)).not.toBeInTheDocument();
   });
 
   it('shows the owner this month against last month, with charts and best sellers', async () => {

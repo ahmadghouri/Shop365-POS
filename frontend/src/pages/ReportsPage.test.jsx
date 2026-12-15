@@ -65,6 +65,37 @@ const topProduct = (product, quantity, revenue) => ({
   revenue,
 });
 
+const profitReport = {
+  totals: { revenue: 150000, cost: 100000, grossProfit: 50000, margin: 33.3, costPendingLines: 0 },
+  products: [
+    {
+      productId: daal.id,
+      name: daal.name,
+      unitType: 'weight',
+      category: 'Pulses',
+      units: [],
+      quantity: 2500,
+      revenue: 150000,
+      cost: 100000,
+      grossProfit: 50000,
+      margin: 33.3,
+      costPending: 0,
+      costPendingLines: 0,
+    },
+  ],
+  categories: [
+    {
+      id: 'cat-1',
+      name: 'Pulses',
+      revenue: 150000,
+      cost: 100000,
+      grossProfit: 50000,
+      margin: 33.3,
+      costPendingLines: 0,
+    },
+  ],
+};
+
 const routes = {
   ...signedInAs(manager),
   [`GET /api/reports/sales-summary?${RANGE}`]: ok(salesReport),
@@ -80,26 +111,7 @@ const routes = {
     products: [{ id: daal.id, name: daal.name, unitType: 'weight', quantity: 3000, value: 12000 }],
     suppliers: [{ id: 'supplier-1', name: 'Karachi Traders', value: 12000 }],
   }),
-  [`GET /api/reports/profit?${RANGE}`]: ok({
-    totals: { revenue: 150000, cost: 100000, grossProfit: 50000, margin: 33.3 },
-    products: [
-      {
-        productId: daal.id,
-        name: daal.name,
-        unitType: 'weight',
-        category: 'Pulses',
-        units: [],
-        quantity: 2500,
-        revenue: 150000,
-        cost: 100000,
-        grossProfit: 50000,
-        margin: 33.3,
-      },
-    ],
-    categories: [
-      { id: 'cat-1', name: 'Pulses', revenue: 150000, cost: 100000, grossProfit: 50000, margin: 33.3 },
-    ],
-  }),
+  [`GET /api/reports/profit?${RANGE}`]: ok(profitReport),
   'GET /api/reports/dead-stock?days=30': ok({
     days: 30,
     total: 7000,
@@ -340,6 +352,36 @@ describe('ReportsPage profit, dead stock, CSV and print', () => {
     expect(
       screen.getByText(/Revenue Rs 1,500, cost Rs 1,000, gross profit Rs 500 \(margin 33.3%\)/),
     ).toBeInTheDocument();
+    // Every cost is final, so there is no warning.
+    expect(screen.queryByText(/Cost pending/)).not.toBeInTheDocument();
+  });
+
+  it('marks profit that leaves out items sold before their stock arrived', async () => {
+    const [daalProfit] = profitReport.products;
+    mockApi({
+      ...routes,
+      [`GET /api/reports/profit?${RANGE}`]: ok({
+        totals: { ...profitReport.totals, costPendingLines: 1 },
+        products: [
+          { ...daalProfit, costPending: 500, costPendingLines: 1 },
+          { ...daalProfit, productId: biscuits.id, name: biscuits.name, unitType: 'piece' },
+        ],
+        categories: [{ ...profitReport.categories[0], costPendingLines: 1 }],
+      }),
+    });
+    renderApp(`/reports?${RANGE}`);
+
+    expect(
+      await screen.findByText(
+        'Cost pending for 1 sold item. They were sold before the stock arrived, so profit ' +
+          'leaves out their cost until the purchase is received.',
+      ),
+    ).toBeInTheDocument();
+    const byProduct = screen.getByRole('table', { name: 'Profit by product' });
+    expect(rowFor(byProduct, 'Daal Mash').getByText('Cost pending: 500 g')).toBeInTheDocument();
+    expect(rowFor(byProduct, 'Biscuits').queryByText(/Cost pending/)).not.toBeInTheDocument();
+    const byCategory = screen.getByRole('table', { name: 'Profit by category' });
+    expect(rowFor(byCategory, 'Pulses').getByText('Cost pending')).toBeInTheDocument();
   });
 
   it('shows dead stock and reloads it for a new number of days', async () => {

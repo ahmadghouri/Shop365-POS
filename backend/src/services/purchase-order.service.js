@@ -429,16 +429,24 @@ async function receivePurchaseOrder({
     const stocked = delivered.filter((line) => netQuantity(line) > 0);
     await updateProductCosts(stocked, products, session);
     await applyStockChanges(
-      stocked.map((line) => ({
-        productId: String(line.product),
-        productName: line.productName,
-        location: line.location,
-        quantity: netQuantity(line),
-        type: 'purchase_receive',
-        unitCost: stockedUnitCost(line),
-        expiryDate: line.expiryDate,
-      })),
-      { session, userId, ref: { kind: 'purchase_order', id: received._id } },
+      stocked.map((line) => {
+        const unitCost = stockedUnitCost(line);
+        return {
+          productId: String(line.product),
+          productName: line.productName,
+          location: line.location,
+          quantity: netQuantity(line),
+          type: 'purchase_receive',
+          unitCost,
+          pendingUnitCost: unitCost,
+          expiryDate: line.expiryDate,
+        };
+      }),
+      {
+        session,
+        userId,
+        ref: { kind: 'purchase_order', id: received._id, label: received.poNumber },
+      },
     );
 
     if (supplierInvoiceNo !== undefined) {

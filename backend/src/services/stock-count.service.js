@@ -218,7 +218,7 @@ async function completeCount({ userId, countId, includeCost }) {
           reason: 'count_correction',
           note: `Stock count ${count.countNumber}`,
         })),
-        { session, userId, ref: { kind: 'stock_count', id: count._id } },
+        { session, userId, ref: { kind: 'stock_count', id: count._id, label: count.countNumber } },
       );
     }
     await count.save({ session });

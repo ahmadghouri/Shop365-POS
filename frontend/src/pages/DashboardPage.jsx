@@ -24,6 +24,7 @@ import { useBatches } from '@/features/inventory/use-inventory';
 import { useProducts } from '@/features/products/use-products';
 import { useAutoOrderCount } from '@/features/purchase-orders/use-purchase-orders';
 import { SalesOverview } from '@/features/reports/SalesOverview';
+import { CostPendingAlert } from '@/features/reports/CostPending';
 import { DateRangeFilter } from '@/features/reports/DateRangeFilter';
 import { SummaryCards } from '@/features/reports/SummaryCards';
 import { todayIn, useDateRangeParams } from '@/features/reports/use-date-range-params';
@@ -180,6 +181,7 @@ export function DashboardPage() {
       )}
       {summary.isError && <FormAlert message={summary.error.message} />}
       <SummaryCards summary={summary.data?.summary} currencyLabel={settings?.currencyLabel} />
+      {can(user, 'reports') && <CostPendingAlert lines={summary.data?.costPendingLines} />}
       {!summary.isError && (
         <Payments
           rows={summary.data?.byPaymentMethod}
