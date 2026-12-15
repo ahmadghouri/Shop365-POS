@@ -18,7 +18,6 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { useAuth } from '@/features/auth/auth-context';
 import { can, MANAGEMENT_ROLES } from '@/features/auth/roles';
 import { SessionList } from '@/features/auth/SessionList';
-import { CashCountCard } from '@/features/cash-counts/CashCountCard';
 import { useSessions } from '@/features/auth/use-sessions';
 import { useBatches } from '@/features/inventory/use-inventory';
 import { useProducts } from '@/features/products/use-products';
@@ -188,10 +187,6 @@ export function DashboardPage() {
           isToday={isToday}
           currencyLabel={settings?.currencyLabel}
         />
-      )}
-
-      {user.role === 'cashier' && (
-        <CashCountCard currencyLabel={settings?.currencyLabel} timeZone={settings?.timezone} />
       )}
 
       {MANAGEMENT_ROLES.includes(user.role) && <StockAlerts />}

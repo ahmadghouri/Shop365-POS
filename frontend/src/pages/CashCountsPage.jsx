@@ -135,10 +135,16 @@ export function CashCountsPage() {
       id: 'actions',
       header: <span className="sr-only">Actions</span>,
       className: 'text-right',
-      cell: (count) =>
-        count.status === 'pending' && (
-          <CashCountActions count={count} currencyLabel={settings?.currencyLabel} />
-        ),
+      cell: (count) => {
+        if (count.status !== 'pending') {
+          return null;
+        }
+        // A manager's own count is reviewed by another manager or the owner.
+        if (user.role !== 'super_admin' && count.cashier.id === user.id) {
+          return <span className="text-sm text-muted-foreground">Your own count</span>;
+        }
+        return <CashCountActions count={count} currencyLabel={settings?.currencyLabel} />;
+      },
     });
   }
 

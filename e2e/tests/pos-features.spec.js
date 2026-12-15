@@ -753,6 +753,9 @@ test('a cashier closes two counting periods and a manager approves the cash hand
   await sellTea(2);
 
   await loginViaUi(page, cashier);
+  await expect(page.getByRole('heading', { name: `Welcome, ${cashier.name}` })).toBeVisible();
+  await openTill(page);
+  await page.getByRole('button', { name: 'Cash count' }).click();
   await expect(
     page.getByText('Not counted yet today. Your drawer should hold Rs 700.'),
   ).toBeVisible();
@@ -797,6 +800,7 @@ test('a cashier closes two counting periods and a manager approves the cash hand
   await owner.patch('/api/settings', {
     salesAccounts: { ...settings.salesAccounts, cash: account.id },
   });
+  await page.keyboard.press('Escape');
   await signOutViaUi(page);
   await loginViaUi(page, manager);
   await expect(page.getByRole('heading', { name: `Welcome, ${manager.name}` })).toBeVisible();
@@ -813,6 +817,9 @@ test('a cashier closes two counting periods and a manager approves the cash hand
   // The next period opens with the Rs 100 kept back plus the Rs 350 sold meanwhile.
   await signOutViaUi(page);
   await loginViaUi(page, cashier);
+  await expect(page.getByRole('heading', { name: `Welcome, ${cashier.name}` })).toBeVisible();
+  await openTill(page);
+  await page.getByRole('button', { name: 'Cash count' }).click();
   await expect(page.getByText('Your drawer should now hold Rs 450.')).toBeVisible();
   await expect(page.getByText(/^Your next count covers everything since /)).toBeVisible();
   await page.getByRole('button', { name: 'Count cash' }).click();

@@ -12,21 +12,17 @@ const {
 } = require('../validators/cash-count.validators');
 
 /**
- * End-of-day drawer counts, /api/cash-counts: cashiers count, management approves or rejects,
- * management and cashiers with reports read them.
+ * End-of-day drawer counts, /api/cash-counts: every seller counts their own drawer, management
+ * approves or rejects (a manager never their own count), management and cashiers with reports
+ * read them.
  */
 function createCashCountRouter() {
   const router = Router();
 
   router.use(authenticate);
 
-  router.get('/today', requireRole('cashier'), controller.getToday);
-  router.post(
-    '/',
-    requireRole('cashier'),
-    validate({ body: createCashCountBody }),
-    controller.createCashCount,
-  );
+  router.get('/today', controller.getToday);
+  router.post('/', validate({ body: createCashCountBody }), controller.createCashCount);
   router.post(
     '/:cashCountId/approve',
     requireRole(...MANAGEMENT_ROLES),

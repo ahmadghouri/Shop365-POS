@@ -1,7 +1,16 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { idb } from '@/lib/idb';
 import { mockApi, permissionsWith, testUser } from '@/test/mock-api';
-import { apiError, lastBody, manager, ok, onePage, settings, signedInAs } from '@/test/pos-fixtures';
+import {
+  apiError,
+  catalogRoute,
+  lastBody,
+  manager,
+  ok,
+  onePage,
+  settings,
+  signedInAs,
+} from '@/test/pos-fixtures';
 import { renderApp } from '@/test/render';
 
 const today = new Intl.DateTimeFormat('en-CA', {
@@ -97,10 +106,17 @@ const cashToday = (changes = {}) =>
 
 const cashierRoutes = (changes) => ({
   ...signedInAs(testUser),
-  'GET /api/auth/sessions': ok({ sessions: [] }),
-  [`GET /api/reports/sales-summary?dateFrom=${today}&dateTo=${today}`]: ok(noSales),
+  ...catalogRoute(),
   'GET /api/cash-counts/today': cashToday(changes),
 });
+
+/** Opens the till and its Cash count panel. */
+async function openCashCount() {
+  const { user } = renderApp('/pos');
+  await user.click(await screen.findByRole('button', { name: 'Cash count' }));
+  await screen.findByRole('dialog', { name: 'Cash count' });
+  return user;
+}
 
 async function openCountDialog(user) {
   await user.click(await screen.findByRole('button', { name: 'Count cash' }));
@@ -128,7 +144,7 @@ describe('Cash count', () => {
         return ok({ cashCount: savedCount }, 201);
       },
     });
-    const { user } = renderApp('/');
+    const user = await openCashCount();
 
     expect(
       await screen.findByText('Not counted yet today. Your drawer should hold Rs 900.'),
@@ -171,7 +187,9 @@ describe('Cash count', () => {
     expect(
       await screen.findByText('Cash count saved. It waits for a manager to approve it.'),
     ).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Count cash' })).not.toBeInTheDocument(),
+    );
     expect(lastBody(fetchMock, 'POST', '/api/cash-counts')).toEqual({
       clientRequestId: expect.any(String),
       notes: { 100: 4, 500: 1 },
@@ -188,7 +206,7 @@ describe('Cash count', () => {
 
   it('does not let a cashier count again while their last count waits for approval', async () => {
     mockApi(cashierRoutes({ pending: savedCount, cashCounts: [savedCount] }));
-    renderApp('/');
+    await openCashCount();
 
     const waiting = 'Your last count is waiting for approval. Count again after it is reviewed.';
     expect(await screen.findByText(waiting)).toBeInTheDocument();
@@ -205,7 +223,7 @@ describe('Cash count', () => {
       ...cashierRoutes(),
       'POST /api/cash-counts': apiError(409, 'CASH_COUNT_PENDING', message),
     });
-    const { user } = renderApp('/');
+    const user = await openCashCount();
 
     const dialog = await openCountDialog(user);
     await user.type(within(dialog).getByLabelText('Rs 500'), '1');
@@ -223,7 +241,7 @@ describe('Cash count', () => {
         { field: 'retained', message },
       ]),
     });
-    const { user } = renderApp('/');
+    const user = await openCashCount();
 
     const dialog = await openCountDialog(user);
     await user.type(within(dialog).getByLabelText('Rs 100'), '1');
@@ -246,7 +264,7 @@ describe('Cash count', () => {
         cashCounts: [shortCount],
       }),
     );
-    renderApp('/');
+    await openCashCount();
 
     expect(await screen.findByText('Short by Rs 50')).toHaveClass('text-destructive');
     expect(screen.getByText('Rejected')).toBeInTheDocument();
@@ -272,7 +290,7 @@ describe('Cash count', () => {
         cashCounts: [approvedCount],
       }),
     );
-    const { user } = renderApp('/');
+    const user = await openCashCount();
 
     expect(await screen.findByText('Approved')).toBeInTheDocument();
     expect(screen.getByText('by Mona Manager')).toBeInTheDocument();
@@ -300,7 +318,7 @@ describe('Cash count', () => {
     const fetchMock = mockApi(
       cashierRoutes({ period: { since: null }, expected: { ...expected, openingFloat: 0, total: 70000 } }),
     );
-    const { user } = renderApp('/');
+    const user = await openCashCount();
 
     expect(
       await screen.findByText('This is your first count, so it covers all your sales so far.'),
@@ -323,7 +341,7 @@ describe('Cash count', () => {
       error: 'Not enough stock',
     });
     mockApi(cashierRoutes());
-    const { user } = renderApp('/');
+    const user = await openCashCount();
 
     const dialog = await openCountDialog(user);
 
@@ -332,10 +350,22 @@ describe('Cash count', () => {
     ).toBeInTheDocument();
   });
 
-  it('is not on the dashboard of a manager, who reviews counts on their own page', async () => {
+  it('lets a manager count their own drawer at the till too', async () => {
+    mockApi({ ...cashierRoutes(), ...signedInAs(manager) });
+    await openCashCount();
+
+    expect(
+      await screen.findByText('Not counted yet today. Your drawer should hold Rs 900.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Count cash' })).toBeEnabled();
+  });
+
+  it('is not on the dashboard, which links managers to the counts page', async () => {
     mockApi({
       ...cashierRoutes(),
       ...signedInAs({ ...manager, permissions: permissionsWith(true, { reports: false }) }),
+      'GET /api/auth/sessions': ok({ sessions: [] }),
+      [`GET /api/reports/sales-summary?dateFrom=${today}&dateTo=${today}`]: ok(noSales),
       'GET /api/products?limit=1&lowStock=shop': ok({ products: [], pagination: onePage(0) }),
       'GET /api/products?limit=1&lowStock=warehouse': ok({ products: [], pagination: onePage(0) }),
       'GET /api/inventory/batches?limit=1&status=expired': ok({
@@ -376,8 +406,9 @@ describe('CashCountsPage', () => {
           savedCount,
           { ...approvedCount, id: 'count-2', cashier: ali },
           { ...rejectedCount, id: 'count-3', cashier: bilal, period: { ...savedCount.period, since: null } },
+          { ...savedCount, id: 'count-4', cashier: reviewer },
         ],
-        pagination: onePage(3),
+        pagination: onePage(4),
       }),
     });
     renderApp(`/cash-counts?${days}`);
@@ -419,6 +450,10 @@ describe('CashCountsPage', () => {
     expect(rejected).toHaveTextContent('Rejected');
     expect(rejected).toHaveTextContent('by Mona Manager: Rs 50 note missing');
     expect(within(rejected).queryByRole('button')).not.toBeInTheDocument();
+    // Another manager or the owner reviews the manager's own count.
+    const own = await rowOf('Mona Manager');
+    expect(own).toHaveTextContent('Your own count');
+    expect(within(own).queryByRole('button')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Cash counts' })).toHaveAttribute(
       'href',
       '/cash-counts',

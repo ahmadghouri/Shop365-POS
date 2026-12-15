@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Toaster } from '@/components/ui/sonner';
 import { useAuth } from '@/features/auth/auth-context';
 import { MANAGEMENT_ROLES } from '@/features/auth/roles';
+import { CashCountButton } from '@/features/cash-counts/CashCountButton';
 import { TillOfflineStatus } from '@/features/offline/TillOfflineStatus';
 import { useSettings } from '@/features/settings/use-settings';
 import { ShortcutsHelp } from '@/features/shortcuts/ShortcutsHelp';
@@ -39,6 +40,7 @@ export function PosLayout() {
         <div className="flex items-center gap-2">
           <TillOfflineStatus />
           <p className="hidden text-sm text-muted-foreground sm:block">Cashier: {user.name}</p>
+          <CashCountButton />
           <Button asChild variant="ghost">
             <Link to="/sales">
               <ReceiptText aria-hidden="true" />

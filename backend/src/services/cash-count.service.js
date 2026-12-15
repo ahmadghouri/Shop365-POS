@@ -1,7 +1,7 @@
 const { Types } = require('mongoose');
 const { recordAudit } = require('../lib/audit');
 const { zonedDayRange } = require('../lib/dates');
-const { badRequest, conflict, isDuplicateKeyError, notFound } = require('../lib/errors');
+const { badRequest, conflict, forbidden, isDuplicateKeyError, notFound } = require('../lib/errors');
 const { withIdempotency } = require('../lib/idempotency');
 const { paginate } = require('../lib/pagination');
 const { runInTransaction } = require('../lib/transaction');
@@ -210,11 +210,23 @@ async function createCashCount({ actor, clientRequestId, notes, coins = 0, retai
   }
 }
 
-/** 404 for a missing count, 409 for one already approved or rejected. */
-async function notPendingError(cashCountId, session = null) {
-  return (await CashCount.exists({ _id: cashCountId }).session(session))
-    ? conflict('CASH_COUNT_NOT_PENDING', 'This cash count is already reviewed')
-    : notFound('CASH_COUNT_NOT_FOUND', 'Cash count not found');
+/** The waiting counts `actor` may review: a manager never their own, the owner every one. */
+const reviewable = (actor, cashCountId) => ({
+  _id: cashCountId,
+  status: 'pending',
+  ...(actor.role !== 'super_admin' && { cashier: { $ne: actor.userId } }),
+});
+
+/** 404 for a missing count, 403 for a manager's own, 409 for one already approved or rejected. */
+async function reviewError(actor, cashCountId, session) {
+  const count = await CashCount.findById(cashCountId, 'cashier').session(session).lean();
+  if (!count) {
+    return notFound('CASH_COUNT_NOT_FOUND', 'Cash count not found');
+  }
+  if (actor.role !== 'super_admin' && String(count.cashier) === actor.userId) {
+    return forbidden('CANNOT_REVIEW_OWN_COUNT', 'Another manager or the owner reviews your own count');
+  }
+  return conflict('CASH_COUNT_NOT_PENDING', 'This cash count is already reviewed');
 }
 
 async function reviewBy(actor, status) {
@@ -230,11 +242,11 @@ async function reviewBy(actor, status) {
 async function approveCashCount({ actor, cashCountId }) {
   const review = await reviewBy(actor, 'approved');
   const approved = await runInTransaction(async (session) => {
-    const count = await CashCount.findOne({ _id: cashCountId, status: 'pending' })
+    const count = await CashCount.findOne(reviewable(actor, cashCountId))
       .session(session)
       .lean();
     if (!count) {
-      throw await notPendingError(cashCountId, session);
+      throw await reviewError(actor, cashCountId, session);
     }
     const closed = await lastClosed(count.cashier, session);
     if (String(closed?._id ?? null) !== String(count.previous ?? null)) {
@@ -290,7 +302,7 @@ async function approveCashCount({ actor, cashCountId }) {
       { new: true, session, lean: true },
     );
     if (!updated) {
-      throw await notPendingError(cashCountId, session);
+      throw await reviewError(actor, cashCountId, session);
     }
     await recordAudit(
       {
@@ -313,12 +325,12 @@ async function rejectCashCount({ actor, cashCountId, note = '' }) {
   const review = await reviewBy(actor, 'rejected');
   const rejected = await runInTransaction(async (session) => {
     const count = await CashCount.findOneAndUpdate(
-      { _id: cashCountId, status: 'pending' },
+      reviewable(actor, cashCountId),
       { $set: { ...review, reviewNote: note } },
       { new: true, session, lean: true },
     );
     if (!count) {
-      throw await notPendingError(cashCountId, session);
+      throw await reviewError(actor, cashCountId, session);
     }
     await DrawerEntry.updateMany(
       { cashCount: count._id },

@@ -214,8 +214,6 @@ describe('cash counts', () => {
     expect(lastYear.body.data.cashCounts).toEqual([]);
 
     await authed('get', '/api/cash-counts', cashier.accessToken).expect(403);
-    await authed('get', '/api/cash-counts/today', manager.accessToken).expect(403);
-    await count(manager.accessToken, { notes: { 100: 1 } }).expect(403);
     await User.updateOne({ _id: cashier.user.id }, { grantedPermissions: ['reports'] });
     await authed('get', '/api/cash-counts', cashier.accessToken).expect(200);
     // Management approves counts, so it always sees them.
@@ -379,5 +377,27 @@ describe('reviewing a cash count', () => {
     const approvedOnes = await authed('get', '/api/cash-counts?status=approved', manager.accessToken)
       .expect(200);
     expect(approvedOnes.body.data.cashCounts.map(({ id }) => id)).toEqual([todays.id]);
+  });
+
+  it('lets managers and the owner count their own drawer; a manager never reviews their own', async () => {
+    const { manager } = await seedPeriod();
+    await chooseAccounts();
+    const other = await loginAs('manager', 'other.manager@example.com');
+    const owner = await loginAs('super_admin', 'owner@example.com');
+    // The Rs 70 of khata the manager took is in their own drawer.
+    expect((await today(manager.accessToken)).expected).toMatchObject({ khataPayments: 7_000, total: 7_000 });
+
+    const own = (await count(manager.accessToken, { notes: { 50: 1, 20: 1 } }).expect(201)).body.data
+      .cashCount;
+    expect(own).toMatchObject({ cashier: { id: manager.user.id }, counted: 7_000, difference: 0 });
+    for (const review of [approve, reject]) {
+      const refused = await review(manager.accessToken, own.id).expect(403);
+      expect(refused.body.error.code).toBe('CANNOT_REVIEW_OWN_COUNT');
+    }
+    await approve(other.accessToken, own.id).expect(200);
+
+    const owners = (await count(owner.accessToken, { notes: { 10: 1 } }).expect(201)).body.data
+      .cashCount;
+    await approve(owner.accessToken, owners.id).expect(200);
   });
 });

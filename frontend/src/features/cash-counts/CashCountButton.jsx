@@ -3,14 +3,15 @@ import { Calculator } from 'lucide-react';
 import { FormAlert } from '@/components/form/FormAlert';
 import { Button } from '@/components/ui/button';
 import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useSettings } from '@/features/settings/use-settings';
 import { formatDateTime, formatMoney } from '@/lib/format';
 import { CashCountDialog } from './CashCountDialog';
 import { CashCountStatus, CashPostings } from './CashCountReview';
@@ -21,23 +22,25 @@ function Stat({ label, children }) {
   return (
     <div className="grid gap-1 rounded-md border p-3">
       <dt className="text-sm text-muted-foreground">{label}</dt>
-      <dd className="text-xl font-semibold tabular-nums">{children}</dd>
+      <dd className="text-lg font-semibold tabular-nums">{children}</dd>
     </div>
   );
 }
 
 /**
- * The cashier's drawer count: the open period and what the drawer should hold, the latest count
+ * The signed-in user's drawer: the open period and what the drawer should hold, the latest count
  * with its review, and a button to count. Counting waits while a count waits for approval.
  */
-export function CashCountCard({ currencyLabel, timeZone }) {
+function CashCountPanel() {
+  const { data: settings } = useSettings();
   const { data, error } = useCashToday();
   const [counting, setCounting] = useState(false);
   const waitingId = useId();
   const pending = data?.pending;
-  // A waiting count is always the cashier's latest, even when it is from an earlier day.
+  // A waiting count is always the latest, even when it is from an earlier day.
   const latest = pending ?? data?.cashCounts[0];
-  const money = (paisa) => formatMoney(paisa, currencyLabel);
+  const timeZone = settings?.timezone;
+  const money = (paisa) => formatMoney(paisa, settings?.currencyLabel);
 
   function openPeriod() {
     if (pending) {
@@ -75,19 +78,19 @@ export function CashCountCard({ currencyLabel, timeZone }) {
     }
     return (
       <div className="grid gap-3">
-        <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <dl className="grid grid-cols-2 gap-3">
           <Stat label="Counted at">{formatDateTime(latest.createdAt, timeZone)}</Stat>
           <Stat label="Counted">{money(latest.counted)}</Stat>
           <Stat label="Expected">{money(latest.expected.total)}</Stat>
           <Stat label="Difference">
-            <CashDifference difference={latest.difference} currencyLabel={currencyLabel} />
+            <CashDifference difference={latest.difference} currencyLabel={settings?.currencyLabel} />
           </Stat>
         </dl>
         <CashCountStatus count={latest} />
         {latest.status === 'approved' && (
           <div className="grid gap-1">
             <p className="text-sm font-medium">Sent to accounts</p>
-            <CashPostings postings={latest.postings} currencyLabel={currencyLabel} />
+            <CashPostings postings={latest.postings} currencyLabel={settings?.currencyLabel} />
           </div>
         )}
         {openPeriod()}
@@ -96,28 +99,40 @@ export function CashCountCard({ currencyLabel, timeZone }) {
   }
 
   return (
-    <Card>
-      {/* On a phone the button moves under the description instead of squeezing it. */}
-      <CardHeader className="max-sm:has-data-[slot=card-action]:grid-cols-1">
-        <CardTitle role="heading" aria-level={2}>
-          Cash count
-        </CardTitle>
-        <CardDescription>
-          Count your drawer note by note before you close. A manager then approves the count.
-        </CardDescription>
-        <CardAction className="max-sm:col-start-1 max-sm:row-start-3">
-          <Button
-            disabled={Boolean(pending)}
-            aria-describedby={pending ? waitingId : undefined}
-            onClick={() => setCounting(true)}
-          >
-            <Calculator aria-hidden="true" />
-            Count cash
-          </Button>
-        </CardAction>
-      </CardHeader>
-      <CardContent>{body()}</CardContent>
+    <div className="grid gap-4 px-4 pb-4">
+      {body()}
+      <Button
+        disabled={!data || Boolean(pending)}
+        aria-describedby={pending ? waitingId : undefined}
+        onClick={() => setCounting(true)}
+      >
+        <Calculator aria-hidden="true" />
+        Count cash
+      </Button>
       {counting && <CashCountDialog onClose={() => setCounting(false)} />}
-    </Card>
+    </div>
+  );
+}
+
+/** Till header button that opens the drawer count of whoever is selling. */
+export function CashCountButton() {
+  return (
+    <Sheet>
+      <SheetTrigger asChild>
+        <Button variant="ghost">
+          <Calculator aria-hidden="true" />
+          <span className="sr-only sm:not-sr-only">Cash count</span>
+        </Button>
+      </SheetTrigger>
+      <SheetContent className="overflow-y-auto">
+        <SheetHeader>
+          <SheetTitle>Cash count</SheetTitle>
+          <SheetDescription>
+            Count your drawer note by note before you close. Then it waits for approval.
+          </SheetDescription>
+        </SheetHeader>
+        <CashCountPanel />
+      </SheetContent>
+    </Sheet>
   );
 }
