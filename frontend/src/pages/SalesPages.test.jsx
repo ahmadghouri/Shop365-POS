@@ -32,8 +32,12 @@ const sale = {
       count: null,
       quantity: 1000,
       unitPrice: 50000,
+      regularPrice: null,
       lineTotal: 50000,
       returnedQuantity: 0,
+      lineCost: 40000,
+      costAdjustment: 0,
+      costPending: 0,
     },
     {
       id: 'line-2',
@@ -46,20 +50,75 @@ const sale = {
       count: 1,
       quantity: 8,
       unitPrice: 40000,
+      regularPrice: null,
       lineTotal: 40000,
       returnedQuantity: 0,
+      lineCost: 32000,
+      costAdjustment: 0,
+      costPending: 0,
     },
   ],
   subtotal: 90000,
   discount: 0,
   roundOff: 0,
   total: 90000,
+  paymentMethod: 'cash',
+  paymentReference: null,
   cashReceived: 100000,
   change: 10000,
   status: 'completed',
   void: null,
   returns: [],
+  costAdjustments: [],
   createdAt: '2026-12-01T06:00:00.000Z',
+};
+
+// Both lines sold before their stock arrived, at a cost of 0. Daal's 1 kg was settled at
+// Rs 270/kg when the purchase came in; 2 of the 8 biscuits came back and 6 still wait.
+const costedSale = {
+  ...sale,
+  items: [
+    { ...sale.items[0], lineCost: 0, costAdjustment: 27000 },
+    { ...sale.items[1], lineCost: 0, costPending: 6 },
+  ],
+  costAdjustments: [
+    {
+      id: 'cost-1',
+      lineId: 'line-1',
+      productName: daal.name,
+      quantity: 1000,
+      fromUnitCost: 0,
+      toUnitCost: 27000,
+      amount: 27000,
+      kind: 'settled',
+      source: { kind: 'purchase_order', label: 'PO-000007' },
+      createdAt: '2026-12-02T06:00:00.000Z',
+    },
+    {
+      id: 'cost-2',
+      lineId: 'line-2',
+      productName: biscuits.name,
+      quantity: 1,
+      fromUnitCost: 0,
+      toUnitCost: 0,
+      amount: 0,
+      kind: 'closed',
+      source: { kind: 'adjustment', label: 'Stock adjustment' },
+      createdAt: '2026-12-03T06:00:00.000Z',
+    },
+    {
+      id: 'cost-3',
+      lineId: 'line-2',
+      productName: biscuits.name,
+      quantity: 1,
+      fromUnitCost: 0,
+      toUnitCost: 0,
+      amount: 0,
+      kind: 'cancelled',
+      source: { kind: 'return', label: 'Return' },
+      createdAt: '2026-12-04T06:00:00.000Z',
+    },
+  ],
 };
 
 const saleRow = {
@@ -68,6 +127,7 @@ const saleRow = {
   cashier: cashierRef,
   itemCount: 2,
   total: sale.total,
+  paymentMethod: 'cash',
   status: 'completed',
   createdAt: sale.createdAt,
 };
@@ -80,10 +140,11 @@ const today = new Intl.DateTimeFormat('en-CA', {
 }).format(new Date());
 
 describe('SalesPage', () => {
-  it("lists today's sales with a link to each one", async () => {
+  it("lists a cashier today's sales with a link to each one, and no date filter", async () => {
     mockApi({
       ...signedInAs(testUser),
-      [`GET /api/sales?page=1&dateFrom=${today}&dateTo=${today}`]: ok({
+      // The server keeps a cashier to today's sales, so no dates are sent.
+      'GET /api/sales?page=1': ok({
         sales: [saleRow],
         pagination: onePage(1),
       }),
@@ -93,12 +154,17 @@ describe('SalesPage', () => {
     const link = await screen.findByRole('link', { name: 'INV-000001' });
     expect(link).toHaveAttribute('href', '/sales/sale-1');
     expect(within(link.closest('tr')).getByText('Rs 900')).toBeInTheDocument();
+    expect(
+      screen.getByText('Your sales today. Open one to print its receipt again.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText('From')).not.toBeInTheDocument();
   });
 
   it('opens the sale with its items when any part of the row is clicked', async () => {
     mockApi({
       ...signedInAs(testUser),
-      [`GET /api/sales?page=1&dateFrom=${today}&dateTo=${today}`]: ok({
+      // The server keeps a cashier to today's sales, so no dates are sent.
+      'GET /api/sales?page=1': ok({
         sales: [saleRow],
         pagination: onePage(1),
       }),
@@ -113,6 +179,24 @@ describe('SalesPage', () => {
     expect(within(items).getByText(`${biscuits.name} Box of 8`)).toBeInTheDocument();
     const details = screen.getByText('Cash received').closest('dl');
     expect(within(details).getByText(testUser.name)).toBeInTheDocument();
+  });
+
+  it('shows a cashier given voids and returns every sale, with the date filter', async () => {
+    const cashier = { ...testUser, permissions: { ...testUser.permissions, voidsAndReturns: true } };
+    mockApi({
+      ...signedInAs(cashier),
+      [`GET /api/sales?page=1&dateFrom=${today}&dateTo=${today}`]: ok({
+        sales: [saleRow],
+        pagination: onePage(1),
+      }),
+    });
+    renderApp('/sales');
+
+    expect(await screen.findByRole('link', { name: 'INV-000001' })).toBeInTheDocument();
+    expect(
+      screen.getByText('Every sale. Open one to reprint, void or take a return.'),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('From')).toBeInTheDocument();
   });
 
   it('searches invoices from every day, not only the chosen dates', async () => {
@@ -151,6 +235,27 @@ describe('SalesPage', () => {
     expect(await screen.findByRole('table', { name: 'Sold items' })).toBeInTheDocument();
   });
 
+  it('opens a sale synced from an offline till by its slip number, and shows that number', async () => {
+    const offlineNo = 'OFF-K7Q2-000001';
+    mockApi({
+      ...lookupRoutes,
+      [`GET /api/sales?page=1&search=${offlineNo}`]: ok({
+        sales: [{ ...saleRow, offlineNo }],
+        pagination: onePage(1),
+      }),
+      'GET /api/sales/sale-1': ok({
+        sale: { ...sale, offlineNo, syncedAt: '2026-12-01T07:00:00.000Z' },
+      }),
+    });
+    const { user } = renderApp('/sales');
+
+    const search = await screen.findByRole('searchbox', { name: 'Search sales' });
+    await user.type(search, 'off-k7q2-000001{Enter}');
+
+    expect(await screen.findByRole('table', { name: 'Sold items' })).toBeInTheDocument();
+    expect(screen.getByText('Offline slip').nextSibling).toHaveTextContent(offlineNo);
+  });
+
   it('says so when no sale has the scanned number', async () => {
     mockApi(lookupRoutes);
     const { user } = renderApp('/sales');
@@ -159,6 +264,33 @@ describe('SalesPage', () => {
     await user.type(search, 'INV-000009{Enter}');
 
     expect(await screen.findByText('No sale found for INV-000009.')).toBeInTheDocument();
+  });
+
+  it('shows how each sale was paid and filters by payment method', async () => {
+    const fetchMock = mockApi({
+      ...signedInAs(manager),
+      [`GET /api/sales?page=1&dateFrom=${today}&dateTo=${today}`]: ok({
+        sales: [saleRow],
+        pagination: onePage(1),
+      }),
+      [`GET /api/sales?page=1&dateFrom=${today}&dateTo=${today}&paymentMethod=card`]: ok({
+        sales: [{ ...saleRow, id: 'sale-2', invoiceNo: 'INV-000002', paymentMethod: 'card' }],
+        pagination: onePage(1),
+      }),
+    });
+    const { user } = renderApp('/sales');
+
+    const link = await screen.findByRole('link', { name: 'INV-000001' });
+    expect(within(link.closest('tr')).getByText('Cash')).toBeInTheDocument();
+    await user.click(screen.getByRole('combobox', { name: 'Filter by payment' }));
+    await user.click(await screen.findByRole('option', { name: 'Card' }));
+
+    const cardLink = await screen.findByRole('link', { name: 'INV-000002' });
+    expect(within(cardLink.closest('tr')).getByText('Card')).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('paymentMethod=card'),
+      expect.anything(),
+    );
   });
 });
 
@@ -174,6 +306,34 @@ describe('SaleDetailPage', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Return items from INV-000001' });
     return { fetchMock, user, dialog };
   }
+
+  it('shows a card sale with its reference and the refund given back by card', async () => {
+    const cardSale = {
+      ...sale,
+      paymentMethod: 'card',
+      paymentReference: 'AUTH 77',
+      cashReceived: 0,
+      change: 0,
+      returns: [
+        {
+          id: 'return-1',
+          items: [{ lineId: 'line-2', quantity: 8, refund: 40000, restock: true }],
+          refundTotal: 40000,
+          creditRefund: 0,
+          reason: 'Torn',
+          createdBy: { id: manager.id, name: manager.name },
+          createdAt: '2026-12-01T07:00:00.000Z',
+        },
+      ],
+    };
+    mockApi({ ...signedInAs(manager), 'GET /api/sales/sale-1': ok({ sale: cardSale }) });
+    renderApp('/sales/sale-1');
+
+    const payment = await screen.findByText('Payment');
+    expect(payment.nextSibling).toHaveTextContent('Card (Ref AUTH 77)');
+    expect(screen.queryByText('Cash received')).not.toBeInTheDocument();
+    expect(screen.getByText(/Refund Rs 400 by Card/)).toBeInTheDocument();
+  });
 
   it('lets a super admin void the sale or return items', async () => {
     mockApi({ ...signedInAs(superAdmin), 'GET /api/sales/sale-1': ok({ sale }) });
@@ -196,6 +356,98 @@ describe('SaleDetailPage', () => {
     expect(barcode).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Void sale' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Return items' })).not.toBeInTheDocument();
+    // Nothing was on offer or discounted, so there is no saving to show.
+    expect(screen.queryByText('Customer saved')).not.toBeInTheDocument();
+    expect(document.querySelector('.print-area')).not.toHaveTextContent(/Offer:|You saved/);
+  });
+
+  const rowOf = (table, text) => within(within(table).getByText(text).closest('tr'));
+
+  it('shows a manager the cost of each item, with nothing pending', async () => {
+    mockApi({ ...signedInAs(manager), 'GET /api/sales/sale-1': ok({ sale }) });
+    renderApp('/sales/sale-1');
+
+    const table = await screen.findByRole('table', { name: 'Sold items' });
+    expect(within(table).getByRole('columnheader', { name: 'Cost' })).toBeInTheDocument();
+    expect(rowOf(table, daal.name).getByText('Rs 400')).toBeInTheDocument();
+    expect(rowOf(table, `${biscuits.name} Box of 8`).getByText('Rs 320')).toBeInTheDocument();
+    expect(screen.queryByText(/settled later|Cost pending/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Cost changes' })).not.toBeInTheDocument();
+  });
+
+  it('shows the owner costs settled later, what still waits, and every cost change', async () => {
+    mockApi({ ...signedInAs(superAdmin), 'GET /api/sales/sale-1': ok({ sale: costedSale }) });
+    renderApp('/sales/sale-1');
+
+    const table = await screen.findByRole('table', { name: 'Sold items' });
+    const daalCells = rowOf(table, daal.name);
+    expect(daalCells.getByText('Rs 270')).toBeInTheDocument();
+    expect(daalCells.getByText('(+Rs 270 settled later)')).toBeInTheDocument();
+    const biscuitCells = rowOf(table, `${biscuits.name} Box of 8`);
+    expect(biscuitCells.getByText('Rs 0')).toBeInTheDocument();
+    expect(biscuitCells.getByText('Cost pending: 6 pcs')).toBeInTheDocument();
+
+    expect(screen.getByRole('heading', { name: 'Cost changes' })).toBeInTheDocument();
+    const changes = screen.getByRole('table', { name: 'Cost changes' });
+    const settled = rowOf(changes, 'PO-000007');
+    for (const text of [
+      '02-Dec-2026, 11:00 am',
+      daal.name,
+      '1 kg',
+      'Rs 0/kg → Rs 270/kg',
+      '+Rs 270',
+    ]) {
+      expect(settled.getByText(text)).toBeInTheDocument();
+    }
+    expect(
+      within(changes).getByText('Kept the cost (stock came back) · Stock adjustment'),
+    ).toBeInTheDocument();
+    expect(within(changes).getByText('Cancelled (returned or voided) · Return')).toBeInTheDocument();
+  });
+
+  it('never shows cost or its changes to a cashier', async () => {
+    mockApi({ ...signedInAs(testUser), 'GET /api/sales/sale-1': ok({ sale: costedSale }) });
+    renderApp('/sales/sale-1');
+
+    const table = await screen.findByRole('table', { name: 'Sold items' });
+    expect(within(table).queryByRole('columnheader', { name: 'Cost' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/settled later|Cost pending/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Cost changes' })).not.toBeInTheDocument();
+  });
+
+  it('shows what the customer saved on offers and the discount, also on the receipt', async () => {
+    // Surf Excel's offer pack sold at Rs 470 instead of its regular Rs 500.
+    const surfOffer = {
+      ...sale.items[1],
+      id: 'line-3',
+      productId: 'product-surf',
+      name: 'Surf Excel',
+      unitId: 'unit-offer',
+      unitLabel: 'Offer',
+      barcode: '8961000000028',
+      quantity: 1,
+      unitPrice: 47000,
+      regularPrice: 50000,
+      lineTotal: 47000,
+    };
+    const offerSale = {
+      ...sale,
+      items: [...sale.items, surfOffer],
+      subtotal: 137000,
+      discount: 2000,
+      total: 135000,
+      cashReceived: 135000,
+      change: 0,
+    };
+    mockApi({ ...signedInAs(testUser), 'GET /api/sales/sale-1': ok({ sale: offerSale }) });
+    renderApp('/sales/sale-1');
+
+    expect((await screen.findByText('Customer saved')).nextSibling).toHaveTextContent('Rs 50');
+    const printed = document.querySelector('.print-area');
+    expect(within(printed).getAllByText(/^Offer:/).map((line) => line.textContent)).toEqual([
+      'Offer: Rs 30 off',
+    ]);
+    expect(within(printed).getByText('You saved Rs 50')).toBeInTheDocument();
   });
 
   it('returns a custom quantity in base units and a unit line as whole units', async () => {
@@ -293,5 +545,43 @@ describe('SaleDetailPage', () => {
     expect(screen.getByText('Spoiled')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Void sale' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Return items' })).toBeInTheDocument();
+  });
+
+  it('shows a return without a receipt as a cash refund, with nothing to print or void', async () => {
+    const returnBill = {
+      ...sale,
+      invoiceNo: 'RFD-000001',
+      items: sale.items.map((item) => ({ ...item, returnedQuantity: item.quantity })),
+      cashReceived: 0,
+      change: 0,
+      status: 'return',
+      returns: [
+        {
+          id: 'return-1',
+          items: [
+            { lineId: 'line-1', quantity: 1000, refund: 50000, restock: true },
+            { lineId: 'line-2', quantity: 8, refund: 40000, restock: true },
+          ],
+          refundTotal: 90000,
+          creditRefund: 0,
+          reason: 'Returned without a receipt',
+          createdBy: { id: manager.id, name: manager.name },
+          createdAt: '2026-12-01T06:00:00.000Z',
+        },
+      ],
+    };
+    mockApi({ ...signedInAs(manager), 'GET /api/sales/sale-1': ok({ sale: returnBill }) });
+    renderApp('/sales/sale-1');
+
+    expect(await screen.findByRole('table', { name: 'Returned items' })).toBeInTheDocument();
+    expect(screen.getByText('Return', { selector: '[data-slot=badge]' })).toBeInTheDocument();
+    expect(screen.getByText(/Refund Rs 900 in cash/)).toBeInTheDocument();
+    expect(screen.getByText('Refund').nextSibling).toHaveTextContent('Rs 900');
+    for (const label of ['Payment', 'Cash received', 'Change']) {
+      expect(screen.queryByText(label)).not.toBeInTheDocument();
+    }
+    for (const action of ['Print receipt', 'Void sale', 'Return items']) {
+      expect(screen.queryByRole('button', { name: action })).not.toBeInTheDocument();
+    }
   });
 });

@@ -1,7 +1,11 @@
 const { conflict, notFound } = require('../lib/errors');
+const { mulDivRound } = require('../lib/pricing');
+const { afterCommit } = require('../lib/transaction');
 const { Stock, LOCATIONS } = require('../models/Stock');
 const { StockBatch } = require('../models/StockBatch');
 const { StockMovement } = require('../models/StockMovement');
+const { reorderOnLowStock } = require('./auto-reorder.service');
+const { fillPendingCosts } = require('./cost-pending.service');
 
 // Writes take the caller's transaction `session` (see runInTransaction) and run one at a time.
 
@@ -18,20 +22,34 @@ async function createStockRows(productId, { warehouse = 0, shop = 0 } = {}, { se
   return levels;
 }
 
-/** Adds a signed quantity to one stock row. Returns the new quantity, or null below zero. */
-async function incrementStock({ productId, location, quantity }, session) {
+/** Low as on the products list: a threshold is set and the quantity is at or below it. */
+const isLow = (quantity, threshold) => threshold > 0 && quantity <= threshold;
+
+/**
+ * Adds a signed quantity to one stock row. Returns the new quantity, or null when it would go
+ * below zero without `allowNegative`. A decrease that makes the row low drafts a reorder once
+ * the transaction commits.
+ */
+async function incrementStock({ productId, location, quantity, allowNegative = false }, session) {
   const filter = { product: productId, location };
-  if (quantity < 0) {
+  if (quantity < 0 && !allowNegative) {
     filter.quantity = { $gte: -quantity };
   }
   const stock = await Stock.findOneAndUpdate(
     filter,
     { $inc: { quantity } },
-    { new: true, upsert: quantity > 0, session },
+    { new: true, upsert: quantity > 0 || allowNegative, session },
   )
-    .select('quantity')
+    .select('quantity lowStockThreshold')
     .lean();
-  return stock ? stock.quantity : null;
+  if (!stock) {
+    return null;
+  }
+  const threshold = stock.lowStockThreshold ?? 0;
+  if (isLow(stock.quantity, threshold) && !isLow(stock.quantity - quantity, threshold)) {
+    afterCommit(session, () => reorderOnLowStock(productId, location));
+  }
+  return stock.quantity;
 }
 
 async function describeShortage({ productId, productName, location, quantity }, session) {
@@ -48,14 +66,19 @@ async function describeShortage({ productId, productName, location, quantity }, 
   };
 }
 
-/** Applies each change's quantity in order and returns the balances. Throws all shortages at once. */
-async function incrementAll(changes, session) {
+/**
+ * Applies each change's quantity in order and returns the balances. Throws all shortages at once.
+ * `afterIncrease(change)` runs right after each increase.
+ */
+async function incrementAll(changes, session, afterIncrease = null) {
   const balances = [];
   const shortages = [];
   for (const change of changes) {
     const balance = await incrementStock(change, session);
     if (balance === null) {
       shortages.push(await describeShortage(change, session));
+    } else if (change.quantity > 0 && afterIncrease) {
+      await afterIncrease(change);
     }
     balances.push(balance);
   }
@@ -66,7 +89,37 @@ async function incrementAll(changes, session) {
   return balances;
 }
 
+/**
+ * Resolves sales' pending costs after an increase, at its `pendingUnitCost` (the actual cost per
+ * price unit of the incoming stock) when known. The source is the movement's ref, else its type.
+ */
+const fillAfterIncrease =
+  ({ session, userId, ref }) =>
+  (change) =>
+    fillPendingCosts(
+      {
+        productId: change.productId,
+        unitCost: change.pendingUnitCost ?? null,
+        source: { kind: change.type, ...ref },
+        userId,
+      },
+      session,
+    );
+
+/** Trims incoming batch parts to the new `balance`: what filled a minus balance is already sold. */
+function capBatches(parts, balance) {
+  let room = Math.max(balance, 0);
+  return parts.flatMap((part) => {
+    const quantity = Math.min(part.quantity, room);
+    room -= quantity;
+    return quantity > 0 ? [{ ...part, quantity }] : [];
+  });
+}
+
 async function addBatches(batches, { ref, session }) {
+  if (batches.length === 0) {
+    return;
+  }
   await StockBatch.insertMany(
     batches.map(({ productId, location, expiryDate, quantity }) => ({
       product: productId,
@@ -177,17 +230,19 @@ function finalBalances(changes, balances) {
 }
 
 /**
- * The single stock writer. Applies signed changes in order: decreases never go below zero and
- * consume batches; increases with `expiryDate` add a batch. Writes one movement per change.
+ * The single stock writer. Applies signed changes in order: decreases consume batches and never
+ * go below zero unless the change has `allowNegative`; increases with `expiryDate` add a batch,
+ * and every increase resolves pending sale costs. Writes one movement per change. A `ref.label`
+ * (document number) names the source on cost adjustments; movements keep only `kind` and `id`.
  */
 async function applyStockChanges(changes, { session, userId, ref, clientRequestId }) {
-  const balances = await incrementAll(changes, session);
+  const balances = await incrementAll(changes, session, fillAfterIncrease({ session, userId, ref }));
 
-  for (const change of changes) {
+  for (const [index, change] of changes.entries()) {
     if (change.quantity < 0) {
       await consumeBatches(change, session);
     } else if (change.expiryDate) {
-      await addBatches([change], { ref, session });
+      await addBatches(capBatches([change], balances[index]), { ref, session });
     }
   }
 
@@ -219,14 +274,15 @@ async function transferStock({ items, from, to }, { session, userId, ref, client
   const outBalances = await incrementAll(outgoing, session);
   const inBalances = await incrementAll(incoming, session);
 
-  for (const change of outgoing) {
+  for (const [index, change] of outgoing.entries()) {
     const taken = await consumeBatches(change, session);
-    if (taken.length > 0) {
-      await addBatches(
+    await addBatches(
+      capBatches(
         taken.map((part) => ({ ...part, productId: change.productId, location: to })),
-        { ref, session },
-      );
-    }
+        inBalances[index],
+      ),
+      { ref, session },
+    );
   }
 
   const context = { userId, ref, clientRequestId };
@@ -243,8 +299,39 @@ async function transferStock({ items, from, to }, { session, userId, ref, client
   };
 }
 
+/**
+ * Turns `from` stock into `to` stock at one location (a bag into loose kg). `from` is taken FEFO;
+ * the share of `to` that came from batches gets one batch with the earliest taken expiry, the
+ * rest stays untracked. Returns that expiry or null.
+ */
+async function convertStock({ location, from, to }, { session, userId, ref, clientRequestId }) {
+  const changes = [
+    { ...from, location, quantity: -from.quantity, type: 'convert_out' },
+    { ...to, location, quantity: to.quantity, type: 'convert_in' },
+  ];
+  const balances = await incrementAll(changes, session, fillAfterIncrease({ session, userId, ref }));
+
+  const taken = await consumeBatches(changes[0], session);
+  const expiryDate = taken[0]?.expiryDate ?? null;
+  const fromBatches = taken.reduce((sum, part) => sum + part.quantity, 0);
+  const tracked = mulDivRound(fromBatches, to.quantity, from.quantity);
+  if (expiryDate) {
+    await addBatches(capBatches([{ ...changes[1], expiryDate, quantity: tracked }], balances[1]), {
+      ref,
+      session,
+    });
+  }
+
+  const context = { userId, ref, clientRequestId };
+  const movements = await insertMovements(
+    changes.map((change, index) => toMovement(change, balances[index], context)),
+    session,
+  );
+  return { balances: finalBalances(changes, balances), movements, expiryDate };
+}
+
 /** Map of product id to `{ warehouse, shop }` levels. Ids without stock rows get zeros. */
-async function getStockLevels(productIds) {
+async function getStockLevels(productIds, { session = null } = {}) {
   const emptyLevels = () =>
     Object.fromEntries(
       LOCATIONS.map((location) => [location, { quantity: 0, lowStockThreshold: 0 }]),
@@ -253,6 +340,7 @@ async function getStockLevels(productIds) {
 
   const rows = await Stock.find({ product: { $in: productIds } })
     .select('product location quantity lowStockThreshold')
+    .session(session)
     .lean();
   for (const row of rows) {
     levels.get(String(row.product))[row.location] = {
@@ -278,6 +366,7 @@ module.exports = {
   createStockRows,
   applyStockChanges,
   transferStock,
+  convertStock,
   getStockLevels,
   findProductsWithExpiredStock,
 };

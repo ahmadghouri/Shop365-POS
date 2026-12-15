@@ -27,12 +27,69 @@ const today = new Intl.DateTimeFormat('en-CA', {
   day: '2-digit',
 }).format(new Date());
 
-const salesToday = (summary) => ({
-  [`GET /api/reports/sales-summary?dateFrom=${today}&dateTo=${today}`]: ok({
+const thisMonth = `${today.slice(0, 8)}01`;
+const [year, month] = today.split('-').map(Number);
+const lastMonth = new Date(Date.UTC(year, month - 2, 1)).toISOString().slice(0, 10);
+const periodRow = (key, value, netSales) => ({
+  [key]: value,
+  saleCount: 2,
+  netSales,
+  refunds: 0,
+  revenue: netSales,
+  grossProfit: netSales / 5,
+});
+
+const overviewRoutes = {
+  [`GET /api/reports/sales-by-day?dateFrom=${lastMonth}&dateTo=${today}`]: ok({
+    dateFrom: lastMonth,
+    dateTo: today,
+    days: [periodRow('date', lastMonth, 100000), periodRow('date', thisMonth, 150000)],
+    hours: [],
+    totals: {},
+  }),
+  'GET /api/reports/sales-by-month': ok({
+    months: [periodRow('month', today.slice(0, 7), 150000)],
+    totals: {},
+  }),
+  [`GET /api/reports/top-products?dateFrom=${thisMonth}&dateTo=${today}&limit=5`]: ok({
+    products: [
+      { productId: 'p1', name: 'Daal Mash', unitType: 'weight', quantity: 2500, revenue: 125000 },
+    ],
+  }),
+  [`GET /api/reports/profit?dateFrom=${thisMonth}&dateTo=${today}`]: ok({
+    totals: { revenue: 150000, cost: 120000, grossProfit: 30000, margin: 20 },
+    products: [],
+    categories: [
+      { id: 'c1', name: 'Pulses', revenue: 150000, cost: 120000, grossProfit: 30000, margin: 20 },
+    ],
+  }),
+};
+
+// Rs 1,500 of sales today: Rs 1,250 in cash, Rs 250 by JazzCash.
+const paymentsToday = {
+  cash: { saleCount: 2, received: 125000, net: 125000 },
+  jazzcash: { saleCount: 1, received: 25000, net: 25000 },
+};
+
+// `extra`: top-level fields, such as the owner's `costPendingLines`.
+const salesSummary = (summary, extra = {}) =>
+  ok({
     summary,
+    ...extra,
     byCashier: [],
     byDay: [],
-  }),
+    byPaymentMethod: ['cash', 'jazzcash', 'easypaisa', 'bank', 'card'].map((method) => ({
+      method,
+      saleCount: 0,
+      received: 0,
+      refunds: 0,
+      net: 0,
+      ...paymentsToday[method],
+    })),
+  });
+
+const salesToday = (summary, extra) => ({
+  [`GET /api/reports/sales-summary?dateFrom=${today}&dateTo=${today}`]: salesSummary(summary, extra),
 });
 
 const cashierSummary = {
@@ -44,9 +101,31 @@ const cashierSummary = {
   averageBasket: 50000,
 };
 
+const stockAlertRoutes = {
+  'GET /api/products?limit=1&lowStock=shop': ok({ products: [], pagination: onePage(2) }),
+  'GET /api/products?limit=1&lowStock=warehouse': ok({ products: [], pagination: onePage(1) }),
+  'GET /api/inventory/batches?limit=1&status=expired': ok({
+    batches: [],
+    pagination: onePage(4),
+  }),
+  'GET /api/purchase-orders/auto': ok({
+    salesDays: 30,
+    extraPercent: 20,
+    purchaseOrders: [{ id: 'po-auto-1' }, { id: 'po-auto-2' }],
+    lowProducts: [],
+  }),
+};
+
 const signedInRoutes = {
   ...signedInAs(testUser),
   'GET /api/auth/sessions': { status: 200, body: { data: { sessions } } },
+  'GET /api/cash-counts/today': ok({
+    period: { since: null },
+    expected: { openingFloat: 0, cashSales: 125000, cashRefunds: 0, khataPayments: 0, total: 125000 },
+    salesMoney: [],
+    pending: null,
+    cashCounts: [],
+  }),
   ...salesToday(cashierSummary),
 };
 
@@ -78,23 +157,41 @@ describe('DashboardPage', () => {
     expect(screen.queryByRole('group', { name: 'Gross profit' })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Needs attention' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open the till' })).toHaveAttribute('href', '/pos');
+    expect(screen.getByText('Cash in drawer today').parentElement).toHaveTextContent('Rs 1,250');
+    expect(screen.getByText('JazzCash').parentElement).toHaveTextContent('Rs 250');
+  });
+
+  it('never warns a cashier about cost, even if the summary counted pending lines', async () => {
+    mockApi({ ...signedInRoutes, ...salesToday(cashierSummary, { costPendingLines: 3 }) });
+    renderApp('/');
+
+    expect(await screen.findByText('Rs 1,500')).toBeInTheDocument();
+    expect(screen.queryByText(/Cost pending/)).not.toBeInTheDocument();
+  });
+
+  it('warns the owner when sold items still wait for their cost', async () => {
+    mockApi({
+      ...signedInRoutes,
+      ...signedInAs(manager),
+      ...salesToday({ ...cashierSummary, grossProfit: 30000 }, { costPendingLines: 2 }),
+      ...stockAlertRoutes,
+    });
+    renderApp('/');
+
+    expect(
+      await screen.findByText(
+        'Cost pending for 2 sold items. They were sold before the stock arrived, so profit ' +
+          'leaves out their cost until the purchase is received.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('shows a manager the stock that needs attention', async () => {
     mockApi({
       ...signedInRoutes,
       ...signedInAs(manager),
-      ...salesToday({ ...cashierSummary, grossProfit: 30000 }),
-      'GET /api/reports/stock-value': ok({
-        warehouse: 0,
-        shop: 0,
-        total: 0,
-        lowStock: { warehouse: 1, shop: 2 },
-      }),
-      'GET /api/inventory/batches?limit=1&status=expired': ok({
-        batches: [],
-        pagination: onePage(4),
-      }),
+      ...salesToday({ ...cashierSummary, grossProfit: 30000 }, { costPendingLines: 0 }),
+      ...stockAlertRoutes,
     });
     renderApp('/');
 
@@ -110,7 +207,105 @@ describe('DashboardPage', () => {
       'href',
       '/inventory/expiry',
     );
+    expect(await screen.findByRole('link', { name: 'Auto orders to check 2' })).toHaveAttribute(
+      'href',
+      '/purchase-orders/auto',
+    );
     expect(await screen.findByText('Rs 300')).toBeInTheDocument();
+    // Every cost is final, so there is no warning.
+    expect(screen.queryByText(/Cost pending/)).not.toBeInTheDocument();
+  });
+
+  it('shows the owner this month against last month, with charts and best sellers', async () => {
+    mockApi({
+      ...signedInRoutes,
+      ...signedInAs(manager),
+      ...salesToday({ ...cashierSummary, grossProfit: 30000 }),
+      ...stockAlertRoutes,
+      ...overviewRoutes,
+    });
+    renderApp('/');
+
+    const thisMonthCard = await screen.findByRole('group', { name: 'This month' });
+    expect(await within(thisMonthCard).findByText('Rs 1,500')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Last month' })).toHaveTextContent('Rs 1,000');
+    expect(screen.getByRole('group', { name: 'Vs last month' })).toHaveTextContent('+50%');
+    expect(screen.getByRole('group', { name: 'Profit this month' })).toHaveTextContent('Rs 300');
+    expect(
+      await screen.findByRole('img', { name: /^Daily sales this month. Total Rs 1,500./ }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole('img', { name: 'Top products this month: Daal Mash Rs 1,250.' }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole('img', { name: 'Sales by category this month: Pulses Rs 1,500.' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'All reports' })).toHaveAttribute('href', '/reports');
+  });
+
+  it('lets the owner check the sales and payments of chosen days', async () => {
+    const days = 'dateFrom=2026-12-01&dateTo=2026-12-05';
+    const fetchMock = mockApi({
+      ...signedInRoutes,
+      ...signedInAs(manager),
+      ...stockAlertRoutes,
+      ...overviewRoutes,
+      [`GET /api/reports/sales-summary?${days}`]: salesSummary(cashierSummary),
+    });
+    renderApp(`/?${days}`);
+
+    expect(
+      await screen.findByText('Sales at the shop from 01-Dec-2026 to 05-Dec-2026.'),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('From')).toHaveTextContent('01-Dec-2026');
+    expect(screen.getByLabelText('To')).toHaveTextContent('05-Dec-2026');
+    expect(await screen.findByRole('heading', { name: 'Payments' })).toBeInTheDocument();
+    expect((await screen.findByText('Cash')).parentElement).toHaveTextContent('Rs 1,250');
+    expect(fetchMock).toHaveBeenCalledWith(`/api/reports/sales-summary?${days}`, expect.anything());
+  });
+
+  it("keeps a cashier on today's sales, whatever days the address asks for", async () => {
+    const fetchMock = mockApi(signedInRoutes);
+    renderApp('/?dateFrom=2026-12-01&dateTo=2026-12-05');
+
+    expect(await screen.findByText('Your sales today.')).toBeInTheDocument();
+    expect(await screen.findByText('Cash in drawer today')).toBeInTheDocument();
+    expect(screen.queryByLabelText('From')).not.toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      '/api/reports/sales-summary?dateFrom=2026-12-01&dateTo=2026-12-05',
+      expect.anything(),
+    );
+  });
+
+  it('keeps the stock alerts but hides reports from a manager without them', async () => {
+    const noReports = { ...manager, permissions: { ...manager.permissions, reports: false } };
+    const fetchMock = mockApi({ ...signedInRoutes, ...signedInAs(noReports), ...stockAlertRoutes });
+    renderApp('/reports');
+
+    // `/reports` sends them to the dashboard.
+    expect(await screen.findByRole('link', { name: 'Low in the shop 2' })).toBeInTheDocument();
+    expect(screen.getByText('Your sales today.')).toBeInTheDocument();
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    expect(within(nav).queryByRole('link', { name: 'Reports' })).not.toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/reports/stock-value', expect.anything());
+    expect(screen.queryByRole('heading', { name: 'This month at a glance' })).not.toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      expect.stringContaining('/api/reports/sales-by-day'),
+      expect.anything(),
+    );
+  });
+
+  it('hides the till from a manager who cannot sell, and /pos sends them home', async () => {
+    const noSelling = { ...manager, permissions: { ...manager.permissions, sell: false } };
+    mockApi({ ...signedInRoutes, ...signedInAs(noSelling), ...stockAlertRoutes });
+    renderApp('/pos');
+
+    expect(
+      await screen.findByRole('heading', { name: `Welcome, ${manager.name}` }),
+    ).toBeInTheDocument();
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    expect(within(nav).queryByRole('link', { name: 'Point of sale' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Open the till' })).not.toBeInTheDocument();
   });
 
   it('lists sessions and marks the current device', async () => {

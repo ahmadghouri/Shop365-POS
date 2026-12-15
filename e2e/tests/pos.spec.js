@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { apiAs, createStaffViaApi, loginViaUi } from './helpers.js';
+import { apiAs, createStaffViaApi, loginViaUi, openTill } from './helpers.js';
 
 /** Picks `option` in the select labelled `label`. */
 async function choose(page, label, option) {
@@ -45,15 +45,17 @@ test('a manager stocks a new product, moves it to the shop, sells it and voids t
   await productDialog.getByRole('button', { name: 'Add product' }).click();
   await expect(page.getByText(`${names.product} was added.`)).toBeVisible();
 
-  // Direct stock-in: four scans of the 500 g barcode bring 2 kg into the warehouse.
+  // Direct stock-in: four scans of the 500 g barcode make one 500 g pack line of 2 kg.
   await page.getByRole('link', { name: 'Purchase orders' }).click();
   await page.getByRole('link', { name: 'Direct stock-in' }).click();
+  // The product search takes focus on load, which would close a supplier list opened before it.
+  await expect(page.getByRole('combobox', { name: 'Search products' })).toBeFocused();
   await choose(page, 'Supplier', names.supplier);
   for (let count = 0; count < 4; count += 1) {
     await scan(page, barcode);
   }
-  await expect(page.getByLabel(`Quantity of ${names.product}`)).toHaveValue('2');
-  await page.getByLabel(`Cost of ${names.product} per kg`).fill('400');
+  await expect(page.getByLabel(`Quantity of ${names.product} · 500 g`)).toHaveValue('2');
+  await page.getByLabel(`Cost of ${names.product} · 500 g per kg`).fill('400');
   await page.getByRole('button', { name: 'Continue to receive' }).click();
   const receiveDialog = page.getByRole('dialog', { name: /^Receive PO-/ });
   await expect(receiveDialog.getByText('To warehouse')).toBeVisible();
@@ -71,7 +73,7 @@ test('a manager stocks a new product, moves it to the shop, sells it and voids t
   await expect(page.getByText(/^Transfer TRF-\d+ is done\.$/)).toBeVisible();
 
   // Sell one 500 g unit (scanned) and 300 g typed as a custom weight: Rs 250 + Rs 150.
-  await page.getByRole('link', { name: 'Point of sale' }).click();
+  await openTill(page);
   await scan(page, barcode);
   await page.getByRole('combobox', { name: 'Search products' }).fill(names.product);
   await page.getByRole('option', { name: new RegExp(names.product) }).click();
@@ -87,7 +89,8 @@ test('a manager stocks a new product, moves it to the shop, sells it and voids t
   await checkout.getByRole('button', { name: /Complete sale/ }).click();
   const receipt = page.getByRole('dialog', { name: 'Sale complete' });
   await expect(receipt).toBeVisible();
-  const invoiceNo = (await receipt.getByText(/^INV-\d+$/).textContent()).trim();
+  const invoiceCell = receipt.getByRole('definition').filter({ hasText: /^INV-\d+$/ });
+  const invoiceNo = (await invoiceCell.textContent()).trim();
   await receipt.getByRole('button', { name: 'New sale' }).click();
 
   // Void the sale: its 800 g go back to the shop.
@@ -101,6 +104,7 @@ test('a manager stocks a new product, moves it to the shop, sells it and voids t
 
   await page.goto(`/products?search=${encodeURIComponent(names.product)}`);
   const row = page.getByRole('row').filter({ hasText: names.product });
-  await expect(row.getByRole('cell').nth(3)).toHaveText('1 kg');
-  await expect(row.getByRole('cell').nth(4)).toHaveText('1 kg');
+  // Stock shows in the largest unit, with the total after it. Cell 0 is the label checkbox.
+  await expect(row.getByRole('cell').nth(4)).toHaveText('2 × 500 g (1 kg)');
+  await expect(row.getByRole('cell').nth(5)).toHaveText('2 × 500 g (1 kg)');
 });

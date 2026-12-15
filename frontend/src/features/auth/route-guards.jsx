@@ -1,6 +1,7 @@
 import { Navigate, Outlet, useLocation } from 'react-router';
 import { FullPageLoader } from '@/components/layout/FullPageLoader';
 import { useAuth } from './auth-context';
+import { canAccess } from './roles';
 
 /** Renders child routes only for signed-in users. */
 export function ProtectedRoute() {
@@ -17,13 +18,13 @@ export function ProtectedRoute() {
 }
 
 /**
- * Use inside `ProtectedRoute`. Renders child routes only for the given roles.
- * This only hides UI; the backend enforces the role on every request.
+ * Use inside `ProtectedRoute`. Renders child routes only for the given roles, permission and
+ * access keys (see `canAccess`). This only hides UI; the backend enforces them on every request.
  */
-export function RoleRoute({ roles }) {
+export function RoleRoute(rule) {
   const { user } = useAuth();
 
-  if (!roles.includes(user?.role)) {
+  if (!canAccess(user, rule)) {
     return <Navigate to="/" replace />;
   }
   return <Outlet />;

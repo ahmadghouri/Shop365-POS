@@ -1,10 +1,11 @@
 /**
- * Seeds one super_admin, one manager, and one cashier.
+ * Seeds one super_admin, one manager, one cashier, and the "Cash in shop" money account, which
+ * takes the cash sales unless Settings already name an account for them.
  *
  *   pnpm --filter backend seed
  *
- * - Non-destructive: existing users are left unchanged (no password reset,
- *   nothing deleted). Safe to run many times.
+ * - Non-destructive: existing users and accounts are left unchanged (no password
+ *   reset, nothing deleted). Safe to run many times.
  * - Credentials come from SEED_* env variables. Development defaults are
  *   used only outside production. Production requires the SEED_ADMIN_*
  *   values and seeds the manager and cashier only when theirs are set.
@@ -12,8 +13,13 @@
 const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
 const { config } = require('../src/config/env');
+const { MoneyAccount } = require('../src/models/MoneyAccount');
+const { Settings, SETTINGS_KEY } = require('../src/models/Settings');
 const { User } = require('../src/models/User');
+const { getSettings } = require('../src/services/settings.service');
 const { createUserBody } = require('../src/validators/admin.validators');
+
+const CASH_ACCOUNT_NAME = 'Cash in shop';
 
 const DEV_DEFAULTS = Object.freeze({
   admin: { name: 'Admin User', email: 'admin@example.com', password: 'Admin12345' },
@@ -91,6 +97,22 @@ async function seedUsers(users) {
   return results;
 }
 
+/** Creates the till's cash account when no account has its name. Returns 'created' or 'exists'. */
+async function seedCashAccount() {
+  const { upsertedCount } = await MoneyAccount.updateOne(
+    { name: CASH_ACCOUNT_NAME },
+    { $setOnInsert: { type: 'cash' } },
+    { upsert: true },
+  );
+  const { _id } = await MoneyAccount.findOne({ name: CASH_ACCOUNT_NAME }, '_id').lean();
+  await getSettings();
+  await Settings.updateOne(
+    { key: SETTINGS_KEY, 'salesAccounts.cash': null },
+    { $set: { 'salesAccounts.cash': _id } },
+  );
+  return upsertedCount ? 'created' : 'exists';
+}
+
 async function main() {
   const users = resolveSeedUsers();
   await mongoose.connect(config.mongodbUri, { serverSelectionTimeoutMS: 10_000 });
@@ -100,6 +122,8 @@ async function main() {
     for (const { email, role, status } of results) {
       console.log(`[seed] ${status === 'created' ? 'Created' : 'Already exists'}: ${email} (${role})`);
     }
+    const accountStatus = (await seedCashAccount()) === 'created' ? 'Created' : 'Already exists';
+    console.log(`[seed] ${accountStatus}: ${CASH_ACCOUNT_NAME} account`);
     const usesDefaults = SEED_ACCOUNTS.some(({ prefix }) => !process.env[`${prefix}_PASSWORD`]);
     if (!config.isProduction && usesDefaults) {
       console.log('[seed] Development default passwords are listed in backend/.env.example');
@@ -116,4 +140,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { resolveSeedUsers, seedUsers, DEV_DEFAULTS };
+module.exports = { resolveSeedUsers, seedUsers, seedCashAccount, DEV_DEFAULTS, CASH_ACCOUNT_NAME };

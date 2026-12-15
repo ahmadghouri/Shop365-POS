@@ -4,6 +4,8 @@ import { Button } from '@/components/ui/button';
 import { DataTable } from '@/components/data-table/DataTable';
 import { FilterSelect } from '@/components/data-table/FilterSelect';
 import { PageHeader } from '@/components/PageHeader';
+import { useAuth } from '@/features/auth/auth-context';
+import { can } from '@/features/auth/roles';
 import { LOCATION_LABELS } from '@/features/inventory/inventory-labels';
 import { TransferFormDialog } from '@/features/inventory/TransferFormDialog';
 import { useTransfers } from '@/features/inventory/use-inventory';
@@ -21,6 +23,7 @@ const DIRECTION_OPTIONS = [
 
 /** Stock moved between the warehouse and the shop, and a form to move more. */
 export function TransfersPage() {
+  const { user } = useAuth();
   const { data: settings } = useSettings();
   const { page, filters, setPage, setFilters } = useListParams(FILTER_DEFAULTS);
   const { from, dateFrom, dateTo } = filters;
@@ -74,10 +77,12 @@ export function TransfersPage() {
         title="Transfers"
         description="Move stock between the warehouse and the shop."
         actions={
-          <Button onClick={() => setCreating(true)}>
-            <ArrowRightLeft aria-hidden="true" />
-            New transfer
-          </Button>
+          can(user, 'transfers') && (
+            <Button onClick={() => setCreating(true)}>
+              <ArrowRightLeft aria-hidden="true" />
+              New transfer
+            </Button>
+          )
         }
       />
 

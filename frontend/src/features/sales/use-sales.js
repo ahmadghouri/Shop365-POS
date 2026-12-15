@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { customerKeys } from '@/features/customers/use-customers';
 import { inventoryKeys } from '@/features/inventory/use-inventory';
 import { productKeys } from '@/features/products/use-products';
 import { reportKeys } from '@/features/reports/use-reports';
@@ -20,7 +21,7 @@ export function useSales(params) {
   });
 }
 
-/** Finds the sale with this exact invoice number among the user's sales, or null. */
+/** Finds the sale with this exact invoice (or offline slip) number among the user's sales, or null. */
 export function useFindSaleByInvoice() {
   const queryClient = useQueryClient();
   return useCallback(
@@ -31,30 +32,46 @@ export function useFindSaleByInvoice() {
           queryKey: saleKeys.list(params),
           queryFn: ({ signal }) => saleService.list(params, { signal }),
         })
-        .then(({ sales }) => sales.find((sale) => sale.invoiceNo === invoiceNo) ?? null);
+        .then(
+          ({ sales }) =>
+            sales.find((sale) => sale.invoiceNo === invoiceNo || sale.offlineNo === invoiceNo) ??
+            null,
+        );
     },
     [queryClient],
   );
 }
 
+const saleQuery = (saleId) => ({
+  queryKey: saleKeys.detail(saleId),
+  queryFn: ({ signal }) => saleService.get(saleId, { signal }).then((data) => data.sale),
+});
+
 export function useSale(saleId) {
-  return useQuery({
-    queryKey: saleKeys.detail(saleId),
-    queryFn: ({ signal }) => saleService.get(saleId, { signal }).then((data) => data.sale),
-    enabled: Boolean(saleId),
-  });
+  return useQuery({ ...saleQuery(saleId), enabled: Boolean(saleId) });
+}
+
+/** Loads one sale outside render (after a receipt scan), through the same cache. */
+export function useFetchSale() {
+  const queryClient = useQueryClient();
+  return useCallback((saleId) => queryClient.fetchQuery(saleQuery(saleId)), [queryClient]);
 }
 
 /** Void and returns change the sale, shop stock (catalog, product lists, ledger) and the reports. */
-function useSaleChange(mutationFn) {
+function useSaleChange(mutationFn, { onError } = {}) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn,
+    onError,
     onSuccess: () =>
       Promise.all(
-        [saleKeys.all, reportKeys.all, productKeys.all, inventoryKeys.all].map((queryKey) =>
-          queryClient.invalidateQueries({ queryKey }),
-        ),
+        [
+          saleKeys.all,
+          reportKeys.all,
+          productKeys.all,
+          inventoryKeys.all,
+          customerKeys.all,
+        ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
       ),
   });
 }
@@ -65,4 +82,12 @@ export function useVoidSale() {
 
 export function useCreateSaleReturn() {
   return useSaleChange(({ saleId, ...body }) => saleService.createReturn(saleId, body));
+}
+
+/** A return without a receipt is priced from the till catalog, so a failure refetches it. */
+export function useCreateReturnWithoutReceipt() {
+  const queryClient = useQueryClient();
+  return useSaleChange(saleService.createReturnWithoutReceipt, {
+    onError: () => queryClient.invalidateQueries({ queryKey: productKeys.all }),
+  });
 }

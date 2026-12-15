@@ -7,14 +7,18 @@ import { DetailList } from '@/components/DetailList';
 import { PageHeader } from '@/components/PageHeader';
 import { QueryState } from '@/components/QueryState';
 import { StatusBadge } from '@/components/StatusBadge';
+import { useAuth } from '@/features/auth/auth-context';
+import { can, hasAccess, PAGE_ACCESS } from '@/features/auth/roles';
 import { PurchaseOrdersTable } from '@/features/purchase-orders/PurchaseOrdersTable';
 import { usePurchaseOrderList } from '@/features/purchase-orders/use-purchase-orders';
 import { useSettings } from '@/features/settings/use-settings';
+import { bankAccountLabel } from '@/features/suppliers/payment-details';
+import { SupplierBalance } from '@/features/suppliers/SupplierBalance';
 import { SupplierFormDialog } from '@/features/suppliers/SupplierFormDialog';
 import { SupplierPayments } from '@/features/suppliers/SupplierPayments';
+import { SupplierReturns } from '@/features/suppliers/SupplierReturns';
 import { SupplierStatement } from '@/features/suppliers/SupplierStatement';
 import { useSupplier } from '@/features/suppliers/use-suppliers';
-import { formatMoney } from '@/lib/format';
 
 function SupplierOrders({ supplierId }) {
   const [page, setPage] = useState(1);
@@ -23,8 +27,11 @@ function SupplierOrders({ supplierId }) {
 }
 
 function SupplierDetail({ supplier }) {
+  const { user } = useAuth();
   const { data: settings } = useSettings();
   const [editing, setEditing] = useState(false);
+  // A cashier given only supplier permissions cannot open purchase orders.
+  const showOrders = hasAccess(user, PAGE_ACCESS.purchaseOrders);
 
   return (
     <div className="grid gap-6">
@@ -36,19 +43,29 @@ function SupplierDetail({ supplier }) {
           </span>
         }
         actions={
-          <Button variant="outline" onClick={() => setEditing(true)}>
-            <Pencil aria-hidden="true" />
-            Edit
-          </Button>
+          can(user, 'suppliers') && (
+            <Button variant="outline" onClick={() => setEditing(true)}>
+              <Pencil aria-hidden="true" />
+              Edit
+            </Button>
+          )
         }
       />
 
       <DetailList
         items={[
-          ['We owe', formatMoney(supplier.balance, settings?.currencyLabel)],
+          [
+            'Balance',
+            <SupplierBalance
+              key="balance"
+              balance={supplier.balance}
+              currencyLabel={settings?.currencyLabel}
+            />,
+          ],
           ['Phone', supplier.phone],
           ['Address', supplier.address],
           ['Notes', supplier.notes],
+          ['Bank accounts', supplier.bankAccounts.map(bankAccountLabel).join('\n')],
         ]}
       />
 
@@ -56,7 +73,8 @@ function SupplierDetail({ supplier }) {
         <TabsList>
           <TabsTrigger value="statement">Statement</TabsTrigger>
           <TabsTrigger value="payments">Payments</TabsTrigger>
-          <TabsTrigger value="orders">Purchase orders</TabsTrigger>
+          {showOrders && <TabsTrigger value="orders">Purchase orders</TabsTrigger>}
+          <TabsTrigger value="returns">Returns</TabsTrigger>
         </TabsList>
         <TabsContent value="statement" className="pt-4">
           <SupplierStatement supplierId={supplier.id} />
@@ -64,8 +82,13 @@ function SupplierDetail({ supplier }) {
         <TabsContent value="payments" className="pt-4">
           <SupplierPayments supplier={supplier} />
         </TabsContent>
-        <TabsContent value="orders" className="pt-4">
-          <SupplierOrders supplierId={supplier.id} />
+        {showOrders && (
+          <TabsContent value="orders" className="pt-4">
+            <SupplierOrders supplierId={supplier.id} />
+          </TabsContent>
+        )}
+        <TabsContent value="returns" className="pt-4">
+          <SupplierReturns supplier={supplier} />
         </TabsContent>
       </Tabs>
 

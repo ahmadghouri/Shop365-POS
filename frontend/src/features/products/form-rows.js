@@ -1,5 +1,6 @@
 import { createRequestId } from '@/lib/request-id';
 import { lineTotal } from '@/lib/pricing';
+import { lineLabel } from './product-labels';
 
 /** A unit editor row; `key` only exists in the form, `id` marks a saved unit. */
 export function toUnitDraft(unit = {}) {
@@ -12,6 +13,9 @@ export function toUnitDraft(unit = {}) {
     priceOverride: unit.priceOverride ?? null,
   };
 }
+
+/** Product lines are unique per product, and per pack (`unitId`) where lines have packs. */
+export const lineKey = (line) => `${line.productId}:${line.unitId ?? ''}`;
 
 /** Sum of the product lines that have both a quantity and a cost. */
 export function linesTotal(lines) {
@@ -34,7 +38,7 @@ export function linesError(lines, { withCost = false } = {}) {
   );
   if (incomplete) {
     const fields = withCost ? 'quantity and cost' : 'quantity';
-    return `Enter the ${fields} for ${incomplete.productName}.`;
+    return `Enter the ${fields} for ${lineLabel(incomplete)}.`;
   }
   return null;
 }

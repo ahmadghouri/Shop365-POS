@@ -2,6 +2,7 @@ const crypto = require('node:crypto');
 const request = require('supertest');
 const { createApp } = require('../../src/app');
 const { Counter } = require('../../src/models/Counter');
+const { Product } = require('../../src/models/Product');
 const { Sale } = require('../../src/models/Sale');
 const { Settings } = require('../../src/models/Settings');
 const { Stock } = require('../../src/models/Stock');
@@ -165,10 +166,39 @@ describe('POST /api/sales pricing', () => {
       unitLabel: 'Promo',
       barcode: 'SURF-PROMO',
       unitPrice: 27_500,
+      regularPrice: 30_000,
       lineTotal: 55_000,
       quantity: 2,
     });
     expect(await shopQuantity(surf)).toBe(18);
+  });
+
+  it('stores the regular price on offer unit lines only, and reprints it after a price change', async () => {
+    const { accessToken } = await loginAs('cashier');
+    const daal = await createDaal();
+
+    // 1 kg on offer at Rs 480 (regular Rs 500) + 500 g at its regular Rs 250 + 750 g at Rs 500/kg.
+    const response = await sell(accessToken, {
+      items: [
+        { productId: String(daal._id), unitId: String(unitOf(daal, '1 kg')._id), count: 1 },
+        { productId: String(daal._id), unitId: String(unitOf(daal, '500 g')._id), count: 1 },
+        { productId: String(daal._id), quantity: 750 },
+      ],
+      expectedTotal: 110_500,
+    }).expect(201);
+
+    const { sale } = response.body.data;
+    expect(sale.items.map((item) => item.regularPrice)).toEqual([50_000, null, null]);
+    const stored = await Sale.findById(sale.id).lean();
+    expect(stored.items.map((item) => Object.hasOwn(item, 'regularPrice'))).toEqual([
+      true,
+      false,
+      false,
+    ]);
+
+    await Product.updateOne({ _id: daal._id }, { $set: { salePrice: 60_000 } });
+    const reprint = await authed('get', `/api/sales/${sale.id}`, accessToken).expect(200);
+    expect(reprint.body.data.sale.items[0]).toMatchObject({ unitPrice: 48_000, regularPrice: 50_000 });
   });
 
   it('deducts the unit quantity for a box', async () => {
@@ -425,6 +455,111 @@ describe('POST /api/sales checks', () => {
     const response = await sell(accessToken, { expectedTotal: 0, ...body }).expect(400);
 
     expect(response.body.error.code).toBe('VALIDATION_ERROR');
+  });
+});
+
+describe('POST /api/sales past the shop stock', () => {
+  const warehouseQuantity = async (product) =>
+    (await Stock.findOne({ product: product._id, location: 'warehouse' }).lean()).quantity;
+
+  /** Surf with 2 packs in the shop and `warehouse` packs in the warehouse. */
+  const createShortSurf = (warehouse) =>
+    createProduct({
+      name: 'Excel Surf',
+      unitType: 'piece',
+      salePrice: 30_000,
+      avgCost: 25_000,
+      stock: { shop: 2, warehouse },
+    });
+
+  const cartOf = (product, quantities) => ({
+    items: quantities.map((quantity) => ({ productId: String(product._id), quantity })),
+    expectedTotal: 30_000 * quantities.reduce((sum, quantity) => sum + quantity, 0),
+  });
+
+  it('asks first, listing the shop and warehouse stock', async () => {
+    const { accessToken } = await loginAs('cashier');
+    const surf = await createShortSurf(10);
+
+    const response = await sell(accessToken, cartOf(surf, [5])).expect(409);
+
+    expect(response.body.error.code).toBe('INSUFFICIENT_STOCK');
+    expect(response.body.error.details).toEqual([
+      {
+        productId: String(surf._id),
+        productName: 'Excel Surf',
+        location: 'shop',
+        requested: 5,
+        available: 2,
+        warehouseAvailable: 10,
+        shopOnly: false,
+      },
+    ]);
+    expect(await shopQuantity(surf)).toBe(2);
+    expect(await Sale.countDocuments()).toBe(0);
+  });
+
+  it('takes the rest from the warehouse once the cashier allows it', async () => {
+    const { accessToken } = await loginAs('cashier');
+    const surf = await createShortSurf(10);
+
+    const response = await sell(accessToken, {
+      ...cartOf(surf, [1, 4]),
+      allowShortStock: true,
+    }).expect(201);
+
+    expect(response.body.data.stock).toEqual([{ productId: String(surf._id), shopQuantity: 0 }]);
+    expect(await shopQuantity(surf)).toBe(0);
+    expect(await warehouseQuantity(surf)).toBe(7);
+    const movements = await StockMovement.find({ type: 'sale' }).sort({ location: 1 }).lean();
+    expect(movements.map((row) => [row.location, row.quantity, row.balanceAfter])).toEqual([
+      ['shop', -2, 0],
+      ['warehouse', -3, 7],
+    ]);
+    const sale = await Sale.findById(response.body.data.sale.id).lean();
+    expect(sale.items.map((item) => item.warehouseQuantity)).toEqual([0, 3]);
+  });
+
+  it('goes below zero in the warehouse when both are short, and a void puts it back', async () => {
+    const { accessToken } = await loginAs('manager');
+    const surf = await createShortSurf(1);
+
+    const response = await sell(accessToken, {
+      ...cartOf(surf, [5]),
+      allowShortStock: true,
+    }).expect(201);
+    expect(await shopQuantity(surf)).toBe(0);
+    expect(await warehouseQuantity(surf)).toBe(-2);
+
+    await authed('post', `/api/sales/${response.body.data.sale.id}/void`, accessToken)
+      .send({ reason: 'Mistake' })
+      .expect(200);
+
+    expect(await shopQuantity(surf)).toBe(2);
+    expect(await warehouseQuantity(surf)).toBe(1);
+  });
+
+  it('takes a shop-only product below zero in the shop', async () => {
+    const { accessToken } = await loginAs('cashier');
+    const chicken = await createProduct({
+      name: 'Chicken',
+      shopOnly: true,
+      salePrice: 60_000,
+      stock: { shop: 1000 },
+    });
+    const cart = {
+      items: [{ productId: String(chicken._id), quantity: 1500 }],
+      expectedTotal: 90_000,
+    };
+
+    const asked = await sell(accessToken, cart).expect(409);
+    expect(asked.body.error.details).toEqual([
+      expect.objectContaining({ available: 1000, warehouseAvailable: 0, shopOnly: true }),
+    ]);
+
+    await sell(accessToken, { ...cart, allowShortStock: true }).expect(201);
+    expect(await shopQuantity(chicken)).toBe(-500);
+    expect(await warehouseQuantity(chicken)).toBe(0);
   });
 });
 

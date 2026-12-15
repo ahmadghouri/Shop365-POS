@@ -60,6 +60,23 @@ export function formatQuantity(base, unitType) {
     : `${quantityFormatter.format(base)} ${units.small}`;
 }
 
+/**
+ * Stock in the product's largest unit (`{ unitType, units: [{ label, quantity }] }`):
+ * 83 with "Box of 8" -> "10 × Box of 8 + 3 pcs (83 pcs)". Below one unit, just the quantity.
+ */
+export function formatStockInUnits(quantity, { unitType, units = [] }) {
+  const total = formatQuantity(quantity, unitType);
+  const unit = units
+    .filter((candidate) => candidate.quantity > 1)
+    .reduce((largest, candidate) => (candidate.quantity > (largest?.quantity ?? 0) ? candidate : largest), null);
+  if (!unit || !(quantity >= unit.quantity)) return total;
+
+  const count = Math.floor(quantity / unit.quantity);
+  const rest = quantity - count * unit.quantity;
+  const restText = rest > 0 ? ` + ${formatQuantity(rest, unitType)}` : '';
+  return `${count} × ${unit.label}${restText} (${total})`;
+}
+
 /** ISO string or Date to a day, e.g. "06-Dec-2026". Pass `settings.timezone` for the shop day. */
 export function formatDate(value, timeZone) {
   return formatDateValue(value, { dateStyle: 'medium' }, timeZone);
@@ -68,4 +85,9 @@ export function formatDate(value, timeZone) {
 /** ISO string or Date to a day and time, e.g. "06-Dec-2026, 2:30 pm". */
 export function formatDateTime(value, timeZone) {
   return formatDateValue(value, { dateStyle: 'medium', timeStyle: 'short' }, timeZone);
+}
+
+/** `YYYY-MM` to a month, "Mar 2026", or just "Mar" without the year. */
+export function formatMonth(month, { withYear = true } = {}) {
+  return formatDateValue(`${month}-01`, withYear ? { month: 'short', year: 'numeric' } : { month: 'short' });
 }

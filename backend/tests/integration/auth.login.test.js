@@ -106,4 +106,31 @@ describe('rate limiting', () => {
 
     expect(response.body.error.code).toBe('RATE_LIMITED');
   });
+
+  it('keeps sign-in and refresh working when the general API limit is used up', async () => {
+    const limitedApp = createApp({ rateLimit: { apiMax: 2, authMax: 1000, refreshMax: 1000 } });
+    await createUserAndLogin(app);
+
+    await request(limitedApp).get('/api/products').expect(401);
+    await request(limitedApp).get('/api/products').expect(401);
+    const limited = await request(limitedApp).get('/api/products').expect(429);
+    expect(limited.body.error.code).toBe('RATE_LIMITED');
+
+    const login = await request(limitedApp).post('/api/auth/login').send(CREDENTIALS).expect(200);
+    const cookie = login.headers['set-cookie'];
+    await request(limitedApp)
+      .post('/api/auth/refresh')
+      .set('Cookie', cookie)
+      .set('Origin', 'http://localhost:5173')
+      .expect(200);
+  });
+
+  it('does not count successful sign-ins', async () => {
+    const limitedApp = createApp({ rateLimit: { apiMax: 1000, authMax: 2, refreshMax: 1000 } });
+    await createUserAndLogin(app);
+
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      await request(limitedApp).post('/api/auth/login').send(CREDENTIALS).expect(200);
+    }
+  });
 });

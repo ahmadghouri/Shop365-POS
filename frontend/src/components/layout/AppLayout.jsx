@@ -1,4 +1,4 @@
-import { Link, matchPath, Outlet, useLocation } from 'react-router';
+import { Link, matchPath, Outlet, useLocation, useNavigate } from 'react-router';
 import {
   Sidebar,
   SidebarContent,
@@ -8,6 +8,7 @@ import {
   SidebarHeader,
   SidebarInset,
   SidebarMenu,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
@@ -17,6 +18,9 @@ import {
 import { Toaster } from '@/components/ui/sonner';
 import { UserAvatar } from '@/components/UserAvatar';
 import { useAuth } from '@/features/auth/auth-context';
+import { canAccess } from '@/features/auth/roles';
+import { ShortcutsHelp } from '@/features/shortcuts/ShortcutsHelp';
+import { useShortcuts } from '@/features/shortcuts/shortcuts';
 import { Logo } from './Logo';
 import { NAV_ITEMS } from './nav-items';
 import { SignOutButton } from './SignOutButton';
@@ -49,6 +53,12 @@ function findActivePath(items, pathname) {
   return activePath;
 }
 
+/** A link's count from its `useCount` hook; nothing while loading or at zero. */
+function NavBadge({ useCount }) {
+  const count = useCount();
+  return count ? <SidebarMenuBadge>{count}</SidebarMenuBadge> : null;
+}
+
 function AppSidebar({ items }) {
   const { pathname } = useLocation();
   const { setOpenMobile } = useSidebar();
@@ -69,7 +79,7 @@ function AppSidebar({ items }) {
               {section.label && <SidebarGroupLabel>{section.label}</SidebarGroupLabel>}
               <SidebarGroupContent>
                 <SidebarMenu>
-                  {section.items.map(({ to, label, icon: Icon }) => (
+                  {section.items.map(({ to, label, icon: Icon, badge }) => (
                     <SidebarMenuItem key={to}>
                       <SidebarMenuButton asChild isActive={to === activePath}>
                         <Link
@@ -81,6 +91,7 @@ function AppSidebar({ items }) {
                           <span>{label}</span>
                         </Link>
                       </SidebarMenuButton>
+                      {badge && <NavBadge useCount={badge} />}
                     </SidebarMenuItem>
                   ))}
                 </SidebarMenu>
@@ -96,15 +107,20 @@ function AppSidebar({ items }) {
 /** Layout for signed-in pages: sidebar navigation for the user's role, header with user and sign out. */
 export function AppLayout() {
   const { user } = useAuth();
-  const navItems = NAV_ITEMS.filter((item) => item.roles.includes(user?.role));
+  const navigate = useNavigate();
+  const navItems = NAV_ITEMS.filter((item) => canAccess(user, item));
+  // Alt+digit opens a page; only pages this user can open have a handler.
+  useShortcuts(Object.fromEntries(navItems.map(({ to }) => [to, () => navigate(to)])));
 
   return (
     <SidebarProvider>
       <AppSidebar items={navItems} />
       <SidebarInset className="min-w-0">
         <header className="sticky top-0 z-10 flex h-14 items-center justify-between gap-2 border-b bg-background px-4">
-          <SidebarTrigger />
+          {/* Same size as the other header icon buttons. */}
+          <SidebarTrigger className="size-9" />
           <div className="flex items-center gap-2">
+            <ShortcutsHelp />
             <ThemeToggle />
             <Link
               to="/profile"

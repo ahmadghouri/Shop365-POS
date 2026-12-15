@@ -10,6 +10,14 @@ export const MOVEMENT_TYPE_LABELS = Object.freeze({
   sale: 'Sale',
   sale_void: 'Sale voided',
   sale_return: 'Sale return',
+  convert_out: 'Converted out',
+  convert_in: 'Converted in',
+  processing_out: 'Sent for processing',
+  processing_in: 'Received from processing',
+  processing_return: 'Processing cancelled',
+  supplier_return: 'Returned to supplier',
+  expense: 'Expense',
+  expense_void: 'Expense voided',
 });
 
 export const ADJUSTMENT_REASON_LABELS = Object.freeze({
@@ -21,3 +29,12 @@ export const ADJUSTMENT_REASON_LABELS = Object.freeze({
   count_correction: 'Count correction',
   other: 'Other',
 });
+
+/** "Adjustment: Wastage"; a reason that already names its type ("Opening stock") stands alone. */
+export function movementLabel({ type, reason }) {
+  const typeLabel = MOVEMENT_TYPE_LABELS[type];
+  const reasonLabel = ADJUSTMENT_REASON_LABELS[reason];
+  return reasonLabel?.startsWith(typeLabel)
+    ? reasonLabel
+    : [typeLabel, reasonLabel].filter(Boolean).join(': ');
+}

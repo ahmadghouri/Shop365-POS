@@ -6,12 +6,13 @@ export function saleErrorMessage(error, currencyLabel) {
     case 'PRICE_CHANGED':
       return `Prices changed (the new total is ${formatMoney(error.details?.total ?? 0, currencyLabel)}). The cart now shows the latest prices: check it and complete the sale again.`;
     case 'INSUFFICIENT_STOCK':
-      return 'Not enough stock in the shop for the highlighted items. Change or remove them.';
+      return 'Not enough stock in the shop for the highlighted items. Change or remove them, or complete the sale again to take them from the warehouse.';
     case 'PRODUCT_UNAVAILABLE':
     case 'UNIT_NOT_FOUND':
       return 'Some items are no longer for sale. Remove the highlighted items.';
     case 'NETWORK_ERROR':
-      return 'Could not reach the server. The cart is kept: complete the sale again to retry.';
+      // A cash sale is saved offline instead, so this is a khata or non-cash sale.
+      return 'Could not reach the server, and khata and other payment methods need it. The cart is kept: complete the sale in cash, or again when the internet is back.';
     default:
       return error.message;
   }
@@ -23,7 +24,7 @@ export function saleLineIssues(error, productsById) {
   if (error?.code === 'INSUFFICIENT_STOCK') {
     for (const { productId, available } of error.details ?? []) {
       const unitType = productsById.get(productId)?.unitType ?? 'piece';
-      issues.set(productId, `Only ${formatQuantity(available, unitType)} in stock`);
+      issues.set(productId, `Only ${formatQuantity(Math.max(available, 0), unitType)} in the shop`);
     }
   }
   if (error?.code === 'PRODUCT_UNAVAILABLE' || error?.code === 'UNIT_NOT_FOUND') {

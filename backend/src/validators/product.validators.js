@@ -1,10 +1,12 @@
 const { z } = require('zod');
-const { UNIT_TYPES, MAX_UNITS } = require('../models/Product');
+const { UNIT_TYPES, MAX_UNITS, MAX_SCALE_CODE } = require('../models/Product');
+const { RECEIPT_NUMBER_PATTERN } = require('../models/Sale');
 const { LOCATIONS } = require('../models/Stock');
 const { objectId, paginationQuery } = require('./common.validators');
 
 const MAX_PRICE = 10_000_000;
 const MAX_QUANTITY = 1_000_000;
+const MAX_PRICE_CHANGE_ITEMS = 200;
 const BARCODE_PATTERN = /^[A-Za-z0-9-]{4,32}$/;
 
 const text = (label, max) =>
@@ -38,6 +40,10 @@ const unitFields = {
     .string({ error: 'Barcode must be text' })
     .trim()
     .regex(BARCODE_PATTERN, 'Barcode must be 4 to 32 letters, digits or dashes')
+    .refine(
+      (code) => !RECEIPT_NUMBER_PATTERN.test(code),
+      'Barcodes starting with INV- or OFF- are kept for receipt numbers',
+    )
     .nullable()
     .default(null),
   // null: the price follows the sale price.
@@ -85,6 +91,11 @@ const editableFields = {
   avgCost: money('Average cost'),
   lowStockThreshold,
   isActive,
+  scaleCode: z
+    .int('Scale code must be a whole number')
+    .min(1, 'Scale code must be from 1 to 99999')
+    .max(MAX_SCALE_CODE, 'Scale code must be from 1 to 99999')
+    .nullable(),
 };
 
 const listProductsQuery = paginationQuery
@@ -109,16 +120,67 @@ const createProductBody = z
     avgCost: editableFields.avgCost.optional(),
     lowStockThreshold: lowStockThreshold.optional(),
     isActive: isActive.optional(),
+    scaleCode: editableFields.scaleCode.optional(),
   })
   .strict();
 
+// Conversion recipe: base units of `toProductId` per price unit of this product; null removes it.
+const conversion = z
+  .object({
+    toProductId: objectId('product id'),
+    quantity: z
+      .int('Quantity must be a whole number')
+      .min(1, 'Quantity must be at least 1')
+      .max(MAX_QUANTITY, 'Quantity is too large'),
+  })
+  .strict()
+  .transform(({ toProductId, quantity }) => ({ toProduct: toProductId, quantity }))
+  .nullable();
+
 // `unitType` is not accepted: it is fixed when the product is created.
 const updateProductBody = z
-  .object({ ...editableFields, units: editedUnits })
+  .object({ ...editableFields, units: editedUnits, conversion })
   .partial()
   .strict()
   .refine((value) => Object.keys(value).length > 0, {
     message: 'Provide at least one field to change',
   });
 
-module.exports = { listProductsQuery, productIdParams, createProductBody, updateProductBody };
+const priceChangeItem = z
+  .object({
+    productId: objectId('product id'),
+    // Missing or null: the product's own sale price.
+    unitId: objectId('unit id').nullable().default(null),
+    price: money('Price').min(1, 'Price must be at least 1 paisa'),
+    // The current price the page showed.
+    expectedPrice: money('Expected price'),
+  })
+  .strict();
+
+const createPriceChangeBody = z
+  .object({
+    clientRequestId: z.uuid('Invalid request id'),
+    items: z
+      .array(priceChangeItem, { error: 'Items are required' })
+      .min(1, 'Add at least one price')
+      .max(MAX_PRICE_CHANGE_ITEMS, `At most ${MAX_PRICE_CHANGE_ITEMS} prices per change`)
+      .superRefine((items, ctx) => {
+        const seen = new Set();
+        items.forEach((item, index) => {
+          const key = `${item.productId}:${item.unitId ?? ''}`;
+          if (seen.has(key)) {
+            ctx.addIssue({ code: 'custom', message: 'This price is listed twice', path: [index] });
+          }
+          seen.add(key);
+        });
+      }),
+  })
+  .strict();
+
+module.exports = {
+  listProductsQuery,
+  productIdParams,
+  createProductBody,
+  updateProductBody,
+  createPriceChangeBody,
+};

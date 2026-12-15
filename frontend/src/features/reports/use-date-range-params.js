@@ -17,3 +17,9 @@ export function useDateRangeParams(defaults = {}) {
   const today = todayIn(settings?.timezone);
   return useListParams({ dateFrom: today, dateTo: today, ...defaults });
 }
+
+/** First day (`YYYY-MM-01`) of the month `offset` months from the month of `day` (`YYYY-MM-DD`). */
+export function monthStart(day, offset = 0) {
+  const [year, month] = day.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1 + offset, 1)).toISOString().slice(0, 10);
+}

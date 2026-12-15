@@ -37,7 +37,7 @@ describe('category access control', () => {
     const create = await authed('post', '/api/categories', cashier.accessToken)
       .send({ name: 'Ghee' })
       .expect(403);
-    expect(create.body.error.code).toBe('FORBIDDEN');
+    expect(create.body.error.code).toBe('PERMISSION_DENIED');
     await authed('patch', `/api/categories/${category.id}`, cashier.accessToken)
       .send({ isActive: false })
       .expect(403);

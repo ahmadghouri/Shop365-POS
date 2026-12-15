@@ -49,6 +49,12 @@ export function useChangeStaffRole() {
   return useStaffMutation(({ userId, role }) => staffService.updateRole(userId, role));
 }
 
+export function useUpdateStaffPermissions() {
+  return useStaffMutation(({ userId, permissions }) =>
+    staffService.updatePermissions(userId, permissions),
+  );
+}
+
 export function useRevokeStaffSessions() {
   return useStaffMutation(staffService.revokeSessions);
 }

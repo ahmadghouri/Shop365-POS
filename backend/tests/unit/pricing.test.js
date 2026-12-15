@@ -5,6 +5,10 @@ const {
   roundToCash,
   weightedAverageCost,
   mulDivRound,
+  purchaseDiscountAmount,
+  purchaseTaxAmounts,
+  splitByWeight,
+  landedUnitCost,
 } = require('../../src/lib/pricing');
 
 // Same fixture table as frontend/src/lib/pricing.test.js.
@@ -53,6 +57,30 @@ const MUL_DIV_ROUND_CASES = [
   [Number.MAX_SAFE_INTEGER, 1_000, 1_000, Number.MAX_SAFE_INTEGER],
 ];
 
+const PERCENT_20 = { type: 'percent', value: 2000 };
+const FIXED_500 = { type: 'fixed', value: 50_000 };
+
+const PURCHASE_TAX_CASES = [
+  [2_000_000, [PERCENT_20], [400_000]],
+  [299_999, [PERCENT_20, FIXED_500], [60_000, 50_000]],
+  [0, [{ type: 'percent', value: 1750 }, FIXED_500], [0, 50_000]],
+  [1_000, [{ type: 'percent', value: 10_000 }], [1_000]],
+];
+
+const SPLIT_BY_WEIGHT_CASES = [
+  [110_000, [200_000, 99_999], [73_334, 36_666]],
+  [100, [0, 0, 0], [33, 34, 33]],
+  [0, [5, 5], [0, 0]],
+  [7, [], []],
+];
+
+const LANDED_UNIT_COST_CASES = [
+  [{ quantity: 50_000, unitCost: 40_000, taxAmount: 400_000, unitType: 'weight', stockedQuantity: 50_000 }, 48_000],
+  [{ quantity: 5000, unitCost: 40_000, taxAmount: 73_334, unitType: 'weight', stockedQuantity: 4800 }, 56_945],
+  [{ quantity: 3, unitCost: 33_333, taxAmount: 36_666, unitType: 'piece', stockedQuantity: 3 }, 45_555],
+  [{ quantity: 1000, unitCost: 42_000, taxAmount: 0, unitType: 'volume', stockedQuantity: 1000 }, 42_000],
+];
+
 describe('pricing', () => {
   it('prices weight and volume per 1000 base units and pieces per unit', () => {
     expect(PRICE_UNIT_SIZE).toEqual({ weight: 1000, volume: 1000, piece: 1 });
@@ -98,7 +126,38 @@ describe('pricing', () => {
     [{ onHand: 2, avgCost: 100, quantity: 1, unitCost: 101 }, 100],
     // 1 * 100 + 1 * 101 = 201 over 2 pieces: 100.5 rounds half up to 101.
     [{ onHand: 1, avgCost: 100, quantity: 1, unitCost: 101 }, 101],
+    // Stock below zero is already sold: only the new stock counts, even when the sum is 0.
+    [{ onHand: -3, avgCost: 100, quantity: 50, unitCost: 200 }, 200],
+    [{ onHand: -50, avgCost: 100, quantity: 50, unitCost: 80 }, 80],
   ])('weightedAverageCost(%o) is %p', (stock, expected) => {
     expect(weightedAverageCost(stock)).toBe(expected);
+  });
+
+  it.each(PURCHASE_TAX_CASES)('purchaseTaxAmounts(%p, %o) is %p', (subtotal, taxes, expected) => {
+    expect(purchaseTaxAmounts(subtotal, taxes)).toEqual(expected);
+  });
+
+  it.each(SPLIT_BY_WEIGHT_CASES)('splitByWeight(%p, %p) is %p', (total, weights, expected) => {
+    expect(splitByWeight(total, weights)).toEqual(expected);
+  });
+
+  it.each(LANDED_UNIT_COST_CASES)('landedUnitCost(%o) is %p', (line, expected) => {
+    expect(landedUnitCost(line)).toBe(expected);
+  });
+
+  it.each([
+    [10_000, null, 0],
+    [10_000, { type: 'percent', value: 1000 }, 1000],
+    [9_999, { type: 'percent', value: 1250 }, 1250],
+    [10_000, { type: 'fixed', value: 2500 }, 2500],
+    [10_000, { type: 'fixed', value: 20_000 }, 10_000],
+  ])('purchaseDiscountAmount(%p, %o) is %p', (subtotal, discount, expected) => {
+    expect(purchaseDiscountAmount(subtotal, discount)).toBe(expected);
+  });
+
+  it('landedUnitCost takes the discount off and never goes below 0', () => {
+    const line = { quantity: 5000, unitCost: 40_000, taxAmount: 0, unitType: 'weight', stockedQuantity: 5000 };
+    expect(landedUnitCost({ ...line, discountAmount: 6_667 })).toBe(38_667);
+    expect(landedUnitCost({ ...line, discountAmount: 300_000 })).toBe(0);
   });
 });

@@ -1,4 +1,4 @@
-import { authResponse, testUser } from './mock-api';
+import { authResponse, permissionsWith, testUser } from './mock-api';
 
 const CREATED_AT = '2026-12-01T05:00:00.000Z';
 
@@ -8,6 +8,8 @@ export const manager = Object.freeze({
   name: 'Mona Manager',
   email: 'manager@example.com',
   role: 'manager',
+  // The backend's manager defaults: voiding supplier payments starts off.
+  permissions: permissionsWith(true, { voidSupplierPayments: false }),
 });
 
 export const superAdmin = Object.freeze({
@@ -16,6 +18,7 @@ export const superAdmin = Object.freeze({
   name: 'Sana Admin',
   email: 'admin@example.com',
   role: 'super_admin',
+  permissions: permissionsWith(true),
 });
 
 export const settings = Object.freeze({
@@ -26,6 +29,7 @@ export const settings = Object.freeze({
   timezone: 'Asia/Karachi',
   receiptFooter: '',
   maxCashierDiscountPercent: 5,
+  scaleBarcode: { enabled: false, prefix: '27', codeDigits: 5, valueType: 'weight' },
 });
 
 /** A `{ data }` API response. */
@@ -107,7 +111,8 @@ export const toCatalogProduct = (product) => ({
   unitType: product.unitType,
   shopOnly: product.shopOnly,
   salePrice: product.salePrice,
-  units: product.units.map(({ priceOverride: _override, ...unit }) => unit),
+  units: product.units,
+  scaleCode: product.scaleCode ?? null,
   shopQuantity: product.stock.shop.quantity,
   hasExpiredStock: false,
 });

@@ -1,0 +1,296 @@
+import { screen, within } from '@testing-library/react';
+import { mockApi } from '@/test/mock-api';
+import {
+  catalogRoute,
+  daal,
+  lastBody,
+  manager,
+  ok,
+  onePage,
+  signedInAs,
+} from '@/test/pos-fixtures';
+import { renderApp } from '@/test/render';
+
+const PAGE = '/inventory/processing';
+const LIST = 'GET /api/inventory/processing?page=1';
+const CREATED_AT = '2026-12-01T05:00:00.000Z';
+const managerRef = { id: manager.id, name: manager.name };
+const chana = { ...daal, id: 'product-chana', name: 'Chana Daal', units: [] };
+const besan = { ...daal, id: 'product-besan', name: 'Besan', salePrice: 30_000, units: [] };
+const cash = { id: 'account-cash', name: 'Cash in shop', type: 'cash', balance: 1_250_000 };
+
+const atMill = {
+  id: 'processing-1',
+  processingNumber: 'PRC-000001',
+  status: 'in_process',
+  fromLocation: 'warehouse',
+  inputs: [
+    {
+      productId: chana.id,
+      productName: chana.name,
+      unitType: 'weight',
+      quantity: 10_000,
+      unitCost: 20_000,
+    },
+  ],
+  inputValue: 200_000,
+  output: { productId: besan.id, productName: besan.name, unitType: 'weight' },
+  processor: 'Rehman Mill',
+  note: '',
+  createdBy: managerRef,
+  createdAt: CREATED_AT,
+  received: null,
+  cancelled: null,
+};
+const receivedOrder = {
+  ...atMill,
+  id: 'processing-2',
+  processingNumber: 'PRC-000002',
+  status: 'received',
+  received: {
+    quantity: 9_500,
+    toLocation: 'warehouse',
+    kaat: 500,
+    expiryDate: null,
+    processingCost: 30_000,
+    unitCost: 24_211,
+    account: null,
+    salePrice: null,
+    note: '',
+    receivedBy: managerRef,
+    receivedAt: CREATED_AT,
+  },
+};
+
+function openPage(user, orders = [atMill, receivedOrder], extraRoutes = {}) {
+  return mockApi({
+    ...signedInAs(user),
+    ...catalogRoute([chana, besan]),
+    [LIST]: ok({ processingOrders: orders, pagination: onePage(orders.length) }),
+    'GET /api/money-accounts?status=active': ok({ accounts: [cash] }),
+    ...extraRoutes,
+  });
+}
+
+async function openReceive(user) {
+  await user.click(await screen.findByRole('button', { name: 'Receive PRC-000001' }));
+  return screen.findByRole('dialog', { name: 'Receive PRC-000001' });
+}
+
+describe('ProcessingPage', () => {
+  it('lists what was sent, what came back, the kaat and the cost', async () => {
+    openPage(manager);
+    renderApp(PAGE);
+
+    const open = (await screen.findByText('PRC-000001')).closest('tr');
+    expect(within(open).getByText('At processing')).toBeInTheDocument();
+    expect(within(open).getByText('Chana Daal 10 kg')).toBeInTheDocument();
+    const done = screen.getByText('PRC-000002').closest('tr');
+    expect(within(done).getByText('Besan 9.5 kg')).toBeInTheDocument();
+    expect(within(done).getByText('500 g (5%)')).toBeInTheDocument();
+    expect(within(done).getByText('Rs 2,000')).toBeInTheDocument();
+    expect(within(done).getByText('Rs 242.11/kg')).toBeInTheDocument();
+    expect(within(done).queryByRole('button', { name: /Receive/ })).not.toBeInTheDocument();
+  });
+
+  it('hides the cost columns without the reports permission', async () => {
+    const noReports = { ...manager, permissions: { ...manager.permissions, reports: false } };
+    openPage(noReports);
+    renderApp(PAGE);
+
+    expect(await screen.findByText('PRC-000002')).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Value sent' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'New cost' })).not.toBeInTheDocument();
+  });
+
+  it('sends items from the warehouse to be made into another product', async () => {
+    const fetchMock = openPage(manager, [], {
+      'POST /api/inventory/processing': ok({ processingOrder: atMill }, 201),
+    });
+    const { user } = renderApp(PAGE);
+
+    await user.click(await screen.findByRole('button', { name: 'New processing' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New processing' });
+    await user.type(within(dialog).getByPlaceholderText('Search the product to make'), 'Besan');
+    await user.click(await within(dialog).findByRole('option', { name: /Besan/ }));
+    await user.type(
+      within(dialog).getByPlaceholderText('Scan a barcode or search products to add'),
+      'Chana',
+    );
+    await user.click(await within(dialog).findByRole('option', { name: /Chana Daal/ }));
+    await user.type(within(dialog).getByLabelText('Quantity of Chana Daal'), '10');
+    expect(within(dialog).getByText('Total 10 kg')).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText('Mill or processed by (optional)'), 'Rehman Mill');
+    await user.click(within(dialog).getByRole('button', { name: 'Send for processing' }));
+
+    expect(await screen.findByText('PRC-000001 was sent for processing.')).toBeInTheDocument();
+    expect(lastBody(fetchMock, 'POST', '/api/inventory/processing')).toEqual({
+      clientRequestId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      fromLocation: 'warehouse',
+      inputs: [{ productId: chana.id, quantity: 10_000 }],
+      outputProductId: besan.id,
+      processor: 'Rehman Mill',
+    });
+  });
+
+  it('receives with the kaat, the cost per kg, the charge paid from an account and a new price', async () => {
+    const fetchMock = openPage(manager, [atMill], {
+      'POST /api/inventory/processing/processing-1/receive': ok({ processingOrder: receivedOrder }),
+    });
+    const { user } = renderApp(PAGE);
+
+    const dialog = await openReceive(user);
+    await user.type(within(dialog).getByLabelText('Received quantity'), '9.5');
+    expect(within(dialog).getByLabelText('Kaat')).toHaveValue('500');
+    expect(within(dialog).getByText('500 g (5%) of the 10 kg sent')).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText('Processing charge (optional)'), '300');
+    const preview = within(dialog).getByLabelText('Cost preview');
+    expect(within(preview).getByText('Rs 2,300')).toBeInTheDocument();
+    expect(within(preview).getByText('Rs 242.11/kg')).toBeInTheDocument();
+    expect(within(preview).getByText('Margin at Rs 300/kg')).toBeInTheDocument();
+    expect(within(dialog).getByText('Now Rs 300/kg. Leave empty to keep it.')).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('combobox', { name: 'Paid from' }));
+    await user.click(await screen.findByRole('option', { name: /Cash in shop/ }));
+    await user.type(within(dialog).getByLabelText('New sale price (optional)'), '320');
+    expect(within(preview).getByText('Rs 77.89/kg (24.3%)')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Receive' }));
+
+    expect(await screen.findByText('PRC-000001 was received into stock.')).toBeInTheDocument();
+    expect(
+      lastBody(fetchMock, 'POST', '/api/inventory/processing/processing-1/receive'),
+    ).toEqual({
+      clientRequestId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      receivedQuantity: 9_500,
+      toLocation: 'warehouse',
+      processingCost: 30_000,
+      accountId: cash.id,
+      salePrice: 32_000,
+    });
+  });
+
+  it('fills the received quantity from the kaat typed, and refuses a kaat of all that was sent', async () => {
+    const fetchMock = openPage(manager, [atMill], {
+      'POST /api/inventory/processing/processing-1/receive': ok({ processingOrder: receivedOrder }),
+    });
+    const { user } = renderApp(PAGE);
+
+    const dialog = await openReceive(user);
+    const kaat = within(dialog).getByLabelText('Kaat');
+    await user.type(kaat, '10');
+    await user.click(within(dialog).getByRole('button', { name: 'Receive' }));
+    expect(
+      await within(dialog).findByText('Kaat must be less than the 10 kg sent.'),
+    ).toBeInTheDocument();
+
+    await user.clear(kaat);
+    await user.type(kaat, '0.5');
+    expect(within(dialog).getByLabelText('Received quantity')).toHaveValue('9.5');
+    expect(within(dialog).getByText('500 g (5%) of the 10 kg sent')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Receive' }));
+
+    expect(await screen.findByText('PRC-000001 was received into stock.')).toBeInTheDocument();
+    expect(
+      lastBody(fetchMock, 'POST', '/api/inventory/processing/processing-1/receive'),
+    ).toEqual({
+      clientRequestId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      receivedQuantity: 9_500,
+      toLocation: 'warehouse',
+    });
+  });
+
+  it('receives without cost, account or price fields for a user without those permissions', async () => {
+    const stockOnly = {
+      ...manager,
+      permissions: { ...manager.permissions, reports: false, accounts: false, catalog: false },
+    };
+    const { inputValue: _value, ...hiddenCost } = atMill;
+    const fetchMock = openPage(stockOnly, [hiddenCost], {
+      'POST /api/inventory/processing/processing-1/receive': ok({ processingOrder: hiddenCost }),
+    });
+    const { user } = renderApp(PAGE);
+
+    const dialog = await openReceive(user);
+    await user.type(within(dialog).getByLabelText('Received quantity'), '10.2');
+    expect(within(dialog).getByText('Extra weight 200 g (2%)')).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText('Processing charge (optional)'), '300');
+    expect(within(dialog).queryByRole('combobox', { name: 'Paid from' })).not.toBeInTheDocument();
+    expect(within(dialog).queryByLabelText('New sale price (optional)')).not.toBeInTheDocument();
+    expect(within(dialog).queryByLabelText('Cost preview')).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Receive' }));
+
+    expect(await screen.findByText('PRC-000001 was received into stock.')).toBeInTheDocument();
+    expect(
+      lastBody(fetchMock, 'POST', '/api/inventory/processing/processing-1/receive'),
+    ).toEqual({
+      clientRequestId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      receivedQuantity: 10_200,
+      toLocation: 'warehouse',
+      processingCost: 30_000,
+    });
+  });
+
+  it('cancels an order so the items go back', async () => {
+    const fetchMock = openPage(manager, [atMill], {
+      'POST /api/inventory/processing/processing-1/cancel': ok({
+        processingOrder: { ...atMill, status: 'cancelled' },
+      }),
+    });
+    const { user } = renderApp(PAGE);
+
+    await user.click(await screen.findByRole('button', { name: 'Cancel PRC-000001' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Cancel PRC-000001?' });
+    expect(
+      within(dialog).getByText('Chana Daal 10 kg go back to the warehouse stock.'),
+    ).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel processing' }));
+
+    expect(await screen.findByText('PRC-000001 was cancelled.')).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/inventory/processing/processing-1/cancel',
+      expect.objectContaining({ method: 'POST' }),
+    );
+  });
+});
+
+describe('ProcessingDetailPage', () => {
+  it('opens from the list and shows what was sent, what came back and the costs', async () => {
+    openPage(manager, [atMill, receivedOrder], {
+      'GET /api/inventory/processing/processing-2': ok({ processingOrder: receivedOrder }),
+    });
+    const { user } = renderApp(PAGE);
+
+    await user.click(await screen.findByRole('link', { name: 'PRC-000002' }));
+
+    expect(await screen.findByRole('heading', { name: /PRC-000002/ })).toBeInTheDocument();
+    const details = screen.getByText('Value sent').closest('dl');
+    for (const [label, value] of [
+      ['Sent from', 'Warehouse'],
+      ['Mill', 'Rehman Mill'],
+      ['Value sent', 'Rs 2,000'],
+      ['Received', 'Besan 9.5 kg to warehouse'],
+      ['Kaat', '500 g (5%)'],
+      ['Processing charge', 'Rs 300'],
+      ['Total cost', 'Rs 2,300'],
+      ['New cost', 'Rs 242.11/kg'],
+    ]) {
+      expect(within(details).getByText(label).nextSibling).toHaveTextContent(value);
+    }
+    const items = screen.getByRole('table', { name: 'Items sent' });
+    expect(within(items).getByText('Chana Daal')).toBeInTheDocument();
+    expect(within(items).getByText('Rs 200/kg')).toBeInTheDocument();
+    expect(within(items).getByText('Rs 2,000')).toBeInTheDocument();
+    // A received order has nothing left to do.
+    expect(screen.queryByRole('button', { name: 'Receive' })).not.toBeInTheDocument();
+  });
+
+  it('receives an order still at the mill from its page', async () => {
+    openPage(manager, [atMill], {
+      'GET /api/inventory/processing/processing-1': ok({ processingOrder: atMill }),
+    });
+    const { user } = renderApp(`${PAGE}/processing-1`);
+
+    await user.click(await screen.findByRole('button', { name: 'Receive' }));
+    expect(await screen.findByRole('dialog', { name: 'Receive PRC-000001' })).toBeInTheDocument();
+  });
+});

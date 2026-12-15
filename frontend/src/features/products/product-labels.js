@@ -11,3 +11,7 @@ export const PRICE_UNIT_LABELS = Object.freeze({
   volume: 'per L',
   piece: 'per piece',
 });
+
+/** An order line's name with its pack, if it has one: "Surf Excel · Offer". */
+export const lineLabel = (line) =>
+  line.unitLabel ? `${line.productName} · ${line.unitLabel}` : line.productName;

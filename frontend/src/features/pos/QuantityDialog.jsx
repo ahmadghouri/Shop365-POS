@@ -16,11 +16,28 @@ import { formatRate } from './pos-format';
 
 const MAX_QUANTITY = 1_000_000;
 
+/** How many of a unit the shop stock makes up, e.g. 15 kg of atta is enough for three 5 kg bags. */
+function UnitsInShop({ product, unit }) {
+  const count = Math.max(0, Math.floor(product.shopQuantity / unit.quantity));
+  return count > 0 ? (
+    <span className="text-xs text-muted-foreground tabular-nums">Enough for {count}</span>
+  ) : (
+    <span className="text-xs text-destructive">Not enough in shop</span>
+  );
+}
+
 /**
  * Picks how much of a product to add: one of its units (each with its own price), or a typed
  * quantity priced from the rate (1.5 kg at Rs 500/kg = Rs 750). Mount it only while open.
  */
-export function QuantityDialog({ product, currencyLabel, onClose, onAddUnit, onAddQuantity }) {
+export function QuantityDialog({
+  product,
+  currencyLabel,
+  onClose,
+  onAddUnit,
+  onAddQuantity,
+  addLabel = 'Add to cart',
+}) {
   const [quantity, setQuantity] = useState(null);
   const tooLarge = quantity > MAX_QUANTITY;
   const valid = quantity > 0 && !tooLarge;
@@ -57,6 +74,7 @@ export function QuantityDialog({ product, currencyLabel, onClose, onAddUnit, onA
                 <span className="text-muted-foreground tabular-nums">
                   {formatMoney(unit.price, currencyLabel)}
                 </span>
+                <UnitsInShop product={product} unit={unit} />
               </Button>
             ))}
           </div>
@@ -82,7 +100,7 @@ export function QuantityDialog({ product, currencyLabel, onClose, onAddUnit, onA
           </p>
           <Button type="submit" disabled={!valid}>
             <Plus aria-hidden="true" />
-            Add to cart
+            {addLabel}
           </Button>
         </form>
       </DialogContent>

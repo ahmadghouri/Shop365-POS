@@ -4,6 +4,7 @@ const request = require('supertest');
 const { createApp } = require('../../src/app');
 const { Sale } = require('../../src/models/Sale');
 const { Stock } = require('../../src/models/Stock');
+const { User } = require('../../src/models/User');
 const { StockMovement } = require('../../src/models/StockMovement');
 const { useTestDatabase } = require('../helpers/db');
 const { createUserAndLogin } = require('../helpers/auth');
@@ -65,6 +66,7 @@ describe('sales access control', () => {
     ['get', '/api/sales/64b000000000000000000000'],
     ['post', '/api/sales/64b000000000000000000000/void'],
     ['post', '/api/sales/64b000000000000000000000/returns'],
+    ['post', '/api/sales/returns'],
   ])('rejects %s %s without a token', async (method, path) => {
     await request(app)[method](path).expect(401);
   });
@@ -80,7 +82,7 @@ describe('sales access control', () => {
     const voided = await authed('post', `/api/sales/${sale.id}/void`, accessToken)
       .send({ reason: 'Mistake' })
       .expect(403);
-    expect(voided.body.error.code).toBe('FORBIDDEN');
+    expect(voided.body.error.code).toBe('PERMISSION_DENIED');
     await authed('post', `/api/sales/${sale.id}/returns`, accessToken)
       .send({ items: [{ lineId: sale.items[0].id, quantity: 1, restock: true }], reason: 'x' })
       .expect(403);
@@ -120,7 +122,7 @@ describe('GET /api/sales', () => {
     const own = await sell(cashier.accessToken, cart(1));
     const others = await sell(other.accessToken, cart(2));
     const managers = await sell(manager.accessToken, cart(3));
-    return { cashier, other, manager, own, others, managers };
+    return { cashier, other, manager, surf, own, others, managers };
   }
 
   it('lists only the cashier their own sales, even with another cashierId', async () => {
@@ -140,13 +142,52 @@ describe('GET /api/sales', () => {
           cashier: { id: cashier.user.id, name: 'Test cashier' },
           itemCount: 1,
           total: 30_000,
+          paymentMethod: 'cash',
           status: 'completed',
+          offlineNo: null,
           createdAt: own.createdAt,
         },
       ],
       pagination: { page: 1, limit: 20, total: 1, totalPages: 1 },
     });
   });
+
+  it("lists a cashier only today's sales, whatever dates or invoice are asked for", async () => {
+    const { cashier, manager, surf, own } = await seedSales();
+    const old = await sell(cashier.accessToken, {
+      items: [{ productId: String(surf._id), quantity: 1 }],
+      expectedTotal: 30_000,
+    });
+    await setCreatedAt(old.id, new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString());
+
+    const asked = await authed(
+      'get',
+      '/api/sales?dateFrom=2026-01-01&dateTo=2026-01-31',
+      cashier.accessToken,
+    ).expect(200);
+    expect(asked.body.data.sales.map((sale) => sale.id)).toEqual([own.id]);
+    const search = await authed('get', `/api/sales?search=${old.invoiceNo}`, cashier.accessToken);
+    expect(search.body.data.sales).toEqual([]);
+
+    const forManager = await authed('get', `/api/sales?search=${old.invoiceNo}`, manager.accessToken);
+    expect(forManager.body.data.sales.map((sale) => sale.id)).toEqual([old.id]);
+  });
+
+  it.each(['voidsAndReturns', 'reports'])(
+    'lists every sale on any day to a cashier given %s',
+    async (key) => {
+      const { cashier, others } = await seedSales();
+      await User.updateOne({ _id: cashier.user.id }, { grantedPermissions: [key] });
+      await setCreatedAt(others.id, new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString());
+
+      const found = await authed('get', `/api/sales?search=${others.invoiceNo}`, cashier.accessToken)
+        .expect(200);
+      expect(found.body.data.sales.map((sale) => sale.id)).toEqual([others.id]);
+      await authed('get', `/api/sales/${others.id}`, cashier.accessToken).expect(200);
+      const all = await authed('get', '/api/sales', cashier.accessToken).expect(200);
+      expect(all.body.data.pagination.total).toBe(3);
+    },
+  );
 
   it('lists every sale newest first for management, with filters', async () => {
     const { manager, other, own, others, managers } = await seedSales();
@@ -229,6 +270,22 @@ describe('GET /api/sales/:saleId', () => {
     const response = await authed('get', `/api/sales/${sale.id}`, cashier.accessToken).expect(404);
 
     expect(response.body.error.code).toBe('SALE_NOT_FOUND');
+  });
+
+  it("hides the cashier's own sale from before today behind a 404", async () => {
+    const cashier = await loginAs('cashier');
+    const manager = await loginAs('manager');
+    const surf = await createSurf();
+    const sale = await sell(cashier.accessToken, {
+      items: [{ productId: String(surf._id), quantity: 1 }],
+      expectedTotal: 30_000,
+    });
+    await setCreatedAt(sale.id, new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString());
+
+    const response = await authed('get', `/api/sales/${sale.id}`, cashier.accessToken).expect(404);
+
+    expect(response.body.error.code).toBe('SALE_NOT_FOUND');
+    await authed('get', `/api/sales/${sale.id}`, manager.accessToken).expect(200);
   });
 
   it('shows management any sale with line costs', async () => {
@@ -381,6 +438,7 @@ describe('POST /api/sales/:saleId/returns', () => {
       id: expect.any(String),
       items: [{ lineId: surfLine.id, quantity: 1, refund: 28_750, restock: true }],
       refundTotal: 28_750,
+      creditRefund: 0,
       reason: 'Damaged pack',
       createdBy: { id: manager.user.id, name: 'Test manager' },
       createdAt: expect.any(String),
@@ -554,5 +612,187 @@ describe('POST /api/sales/:saleId/returns', () => {
     }).expect(201);
 
     expect(response.body.data.return.refundTotal).toBe(0);
+  });
+
+  it('refunds what was paid after cash rounding, not the subtotal', async () => {
+    const manager = await loginAs('manager');
+    const odd = await createProduct({
+      name: 'Odd Price',
+      unitType: 'piece',
+      salePrice: 12_345,
+      avgCost: 10_000,
+      stock: { warehouse: 0, shop: 5 },
+    });
+    const sale = await sell(manager.accessToken, {
+      items: [{ productId: String(odd._id), quantity: 1 }],
+      expectedTotal: 12_300,
+    });
+
+    const response = await postReturn(manager.accessToken, sale.id, {
+      items: [{ lineId: sale.items[0].id, quantity: 1, restock: true }],
+      reason: 'Full return',
+    }).expect(201);
+
+    expect(response.body.data.return.refundTotal).toBe(12_300);
+  });
+
+  it('adds returns in steps up to exactly what the line paid', async () => {
+    const manager = await loginAs('manager');
+    const sweets = await createProduct({
+      name: 'Toffee',
+      unitType: 'piece',
+      salePrice: 100,
+      avgCost: 50,
+      stock: { warehouse: 0, shop: 5 },
+    });
+    // 3 toffees (Rs 3) with a Rs 1 discount: Rs 2 paid for the line.
+    const sale = await sell(manager.accessToken, {
+      items: [{ productId: String(sweets._id), quantity: 3 }],
+      discount: 100,
+      expectedTotal: 200,
+    });
+
+    const refunds = [];
+    for (let step = 0; step < 3; step += 1) {
+      const response = await postReturn(manager.accessToken, sale.id, {
+        items: [{ lineId: sale.items[0].id, quantity: 1, restock: true }],
+        reason: 'One back',
+      }).expect(201);
+      refunds.push(response.body.data.return.refundTotal);
+    }
+
+    expect(refunds).toEqual([67, 66, 67]);
+    const stored = await Sale.findById(sale.id).lean();
+    expect(stored.returns.reduce((sum, item) => sum + item.items[0].cost, 0)).toBe(150);
+  });
+});
+
+describe('POST /api/sales/returns', () => {
+  const returnWithoutReceipt = (token, body) =>
+    authed('post', '/api/sales/returns', token).send({
+      clientRequestId: crypto.randomUUID(),
+      ...body,
+    });
+
+  /** Rs 300 surf x2 and 250 g mutton at Rs 2000/kg: Rs 1100 back. */
+  async function returnBody() {
+    const surf = await createSurf();
+    const meat = await createMeat();
+    const body = {
+      items: [
+        { productId: String(surf._id), quantity: 2 },
+        { productId: String(meat._id), quantity: 250 },
+      ],
+      expectedTotal: 110_000,
+    };
+    return { surf, meat, body };
+  }
+
+  it("refunds items without a receipt at today's prices and restocks the shop", async () => {
+    const manager = await loginAs('manager');
+    const { surf, meat, body } = await returnBody();
+
+    const response = await returnWithoutReceipt(manager.accessToken, body).expect(201);
+
+    const { sale } = response.body.data;
+    expect(sale).toMatchObject({
+      invoiceNo: 'RFD-000001',
+      status: 'return',
+      total: 110_000,
+      discount: 0,
+      cashReceived: 0,
+      change: 0,
+    });
+    expect(sale.items).toMatchObject([
+      { quantity: 2, lineTotal: 60_000, returnedQuantity: 2 },
+      { quantity: 250, lineTotal: 50_000, returnedQuantity: 250 },
+    ]);
+    expect(sale.returns).toEqual([
+      expect.objectContaining({
+        items: [
+          { lineId: sale.items[0].id, quantity: 2, refund: 60_000, restock: true },
+          { lineId: sale.items[1].id, quantity: 250, refund: 50_000, restock: true },
+        ],
+        refundTotal: 110_000,
+        reason: 'Returned without a receipt',
+        createdBy: { id: manager.user.id, name: 'Test manager' },
+      }),
+    ]);
+    expect(await shopQuantity(surf)).toBe(22);
+    expect(await shopQuantity(meat)).toBe(5250);
+    const movements = await StockMovement.find({ type: 'sale_return' }).sort({ quantity: 1 }).lean();
+    expect(movements).toMatchObject([
+      { location: 'shop', quantity: 2, balanceAfter: 22 },
+      { location: 'shop', quantity: 250, balanceAfter: 5250 },
+    ]);
+  });
+
+  it('counts the refund in the sales summary but not as a sale', async () => {
+    const manager = await loginAs('manager');
+    const { body } = await returnBody();
+    await returnWithoutReceipt(manager.accessToken, { ...body, reason: 'Wrong size' }).expect(201);
+
+    const summary = await authed('get', '/api/reports/sales-summary', manager.accessToken);
+
+    expect(summary.status).toBe(200);
+    expect(summary.body.data.summary).toMatchObject({ saleCount: 0, netSales: 0, refunds: 110_000 });
+    const listed = await authed('get', '/api/sales?status=return', manager.accessToken).expect(200);
+    expect(listed.body.data.sales).toHaveLength(1);
+  });
+
+  it('rejects a changed total with the new one and writes nothing', async () => {
+    const manager = await loginAs('manager');
+    const { surf, body } = await returnBody();
+
+    const response = await returnWithoutReceipt(manager.accessToken, {
+      ...body,
+      expectedTotal: 100_000,
+    }).expect(409);
+
+    expect(response.body.error).toMatchObject({ code: 'PRICE_CHANGED', details: { total: 110_000 } });
+    expect(await Sale.countDocuments()).toBe(0);
+    expect(await shopQuantity(surf)).toBe(20);
+  });
+
+  it('replays a retried request without restocking twice', async () => {
+    const manager = await loginAs('manager');
+    const { surf, body } = await returnBody();
+    const retried = { ...body, clientRequestId: crypto.randomUUID() };
+
+    const first = await returnWithoutReceipt(manager.accessToken, retried).expect(201);
+    const second = await returnWithoutReceipt(manager.accessToken, retried).expect(200);
+
+    expect(second.body.data.sale.id).toBe(first.body.data.sale.id);
+    expect(await shopQuantity(surf)).toBe(22);
+  });
+
+  it('rejects a cashier with 403 and a request without items with 400', async () => {
+    const cashier = await loginAs('cashier');
+    const manager = await loginAs('manager');
+    const { body } = await returnBody();
+
+    await returnWithoutReceipt(cashier.accessToken, body).expect(403);
+    const empty = await returnWithoutReceipt(manager.accessToken, { items: [], expectedTotal: 0 });
+
+    expect(empty.status).toBe(400);
+
+    expect(empty.body.error.code).toBe('VALIDATION_ERROR');
+    expect(await Sale.countDocuments()).toBe(0);
+  });
+
+  it('cannot void a return bill or return from it again', async () => {
+    const manager = await loginAs('manager');
+    const { body } = await returnBody();
+    const { sale } = (await returnWithoutReceipt(manager.accessToken, body).expect(201)).body.data;
+
+    const voided = await authed('post', `/api/sales/${sale.id}/void`, manager.accessToken)
+      .send({ reason: 'Mistake' })
+      .expect(409);
+    const returned = await authed('post', `/api/sales/${sale.id}/returns`, manager.accessToken)
+      .send({ items: [{ lineId: sale.items[0].id, quantity: 1, restock: true }], reason: 'Again' })
+      .expect(409);
+
+    expect(voided.body.error.code).toBe('SALE_NOT_VOIDABLE');
+    expect(returned.body.error.code).toBe('SALE_NOT_RETURNABLE');
   });
 });

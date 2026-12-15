@@ -65,4 +65,9 @@ function zonedDayRange({ dateFrom, dateTo, timeZone }) {
   };
 }
 
-module.exports = { zonedDayRange };
+/** Today in `timeZone` as `YYYY-MM-DD`. */
+function zonedToday(timeZone) {
+  return new Date(today(createFormatter(timeZone))).toISOString().slice(0, 10);
+}
+
+module.exports = { zonedDayRange, zonedToday };

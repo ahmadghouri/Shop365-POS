@@ -1,4 +1,7 @@
+const path = require('node:path');
 const { z } = require('zod');
+
+const BACKEND_ROOT = path.resolve(__dirname, '../..');
 
 const booleanString = z
   .enum(['true', 'false'])
@@ -25,6 +28,8 @@ const envSchema = z
     // Folder for app.log and error.log. Empty disables log files.
     LOG_DIR: z.string().trim().optional(),
     TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+    // Folder for uploaded photos (receipts, bank slips). A relative folder is inside backend/.
+    UPLOADS_DIR: z.string().trim().optional(),
 
     MONGODB_URI: z.string().min(1, 'MONGODB_URI is required'),
 
@@ -42,9 +47,9 @@ const envSchema = z
     CORS_ORIGINS: commaSeparatedList.default(['http://localhost:5173']),
     APP_URL: z.url().default('http://localhost:5173'),
 
-    RATE_LIMIT_API_MAX: z.coerce.number().int().min(1).default(300),
-    RATE_LIMIT_AUTH_MAX: z.coerce.number().int().min(1).default(20),
-    RATE_LIMIT_REFRESH_MAX: z.coerce.number().int().min(1).default(100),
+    RATE_LIMIT_API_MAX: z.coerce.number().int().min(1).default(3000),
+    RATE_LIMIT_AUTH_MAX: z.coerce.number().int().min(1).default(30),
+    RATE_LIMIT_REFRESH_MAX: z.coerce.number().int().min(1).default(500),
 
     EMAIL_TRANSPORT: z.enum(['smtp', 'console', 'memory']).default('console'),
     EMAIL_FROM: z.string().min(1).default('Starter Kit <no-reply@example.com>'),
@@ -114,6 +119,7 @@ function loadConfig(source = process.env) {
       dir: env.LOG_DIR === undefined ? (isProduction ? null : 'logs') : env.LOG_DIR || null,
     },
     trustProxy: env.TRUST_PROXY,
+    uploadsDir: path.resolve(BACKEND_ROOT, env.UPLOADS_DIR || 'uploads'),
     mongodbUri: env.MONGODB_URI,
     appUrl: env.APP_URL,
     corsOrigins: env.CORS_ORIGINS,

@@ -8,6 +8,7 @@ import {
   CommandList,
 } from '@/components/ui/command';
 import { formatQuantity } from '@/lib/format';
+import { formatScaleCode, parseScaleBarcode } from '@/lib/scale-barcode';
 import { formatRate } from './pos-format';
 
 const MAX_RESULTS = 50;
@@ -31,9 +32,11 @@ function searchCatalog(products, term) {
   return [...exact, ...byName].slice(0, MAX_RESULTS);
 }
 
+// Barcodes are unique regardless of letter case, like on the server.
 function findByBarcode(products, barcode) {
+  const code = barcode.toLowerCase();
   for (const product of products) {
-    const unit = product.units.find((item) => item.barcode === barcode);
+    const unit = product.units.find((item) => item.barcode?.toLowerCase() === code);
     if (unit) {
       return { product, unit };
     }
@@ -43,13 +46,18 @@ function findByBarcode(products, barcode) {
 
 /**
  * Search over the cached catalog. Enter on an exact unit barcode adds that unit at once,
- * so a USB scanner (types the code, then Enter) works without touching the mouse.
+ * so a USB scanner (types the code, then Enter) works without touching the mouse. Picking a
+ * result found by its exact unit barcode passes that unit too: `onPick(product, unit)`.
+ * With `scaleBarcode` settings, a scale label calls `onScaleScan(product, grams)`, and an unknown
+ * scale code calls `onNotFound(code, message)`.
  */
 export function ProductSearch({
   products,
   currencyLabel,
   inputRef,
+  scaleBarcode,
   onScan,
+  onScaleScan,
   onPick,
   onNotFound,
   placeholder = 'Scan a barcode or search by name or SKU (F2)',
@@ -68,10 +76,20 @@ export function ProductSearch({
       return;
     }
     const match = findByBarcode(products, code);
+    const scale = match ? null : parseScaleBarcode(code, scaleBarcode);
     if (match) {
       event.preventDefault();
       setTerm('');
       onScan(match.product, match.unit);
+    } else if (scale) {
+      event.preventDefault();
+      setTerm('');
+      const product = products.find((item) => item.scaleCode === scale.scaleCode);
+      if (product) {
+        onScaleScan(product, scale.quantity);
+      } else {
+        onNotFound(code, `No product has scale code ${formatScaleCode(scale.scaleCode, scaleBarcode)}`);
+      }
     } else if (results.length === 0) {
       event.preventDefault();
       setTerm('');
@@ -92,7 +110,7 @@ export function ProductSearch({
         onValueChange={setTerm}
         onKeyDown={handleKeyDown}
         placeholder={placeholder}
-        className="h-11 text-base"
+        className="h-11 text-base text-ellipsis"
         autoFocus
       />
       {term.trim() && (
@@ -106,7 +124,7 @@ export function ProductSearch({
               className="flex-wrap"
               onSelect={() => {
                 setTerm('');
-                onPick(product);
+                onPick(product, findByBarcode([product], term.trim())?.unit ?? null);
               }}
             >
               <span className="min-w-0 flex-1 wrap-break-word max-sm:basis-full">

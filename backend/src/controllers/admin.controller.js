@@ -11,7 +11,10 @@ async function listUsers(req, res) {
 }
 
 async function createUser(req, res) {
-  const user = await adminService.createUser(req.validated.body);
+  const user = await adminService.createUser({
+    actorId: req.auth.userId,
+    ...req.validated.body,
+  });
   res.status(201).json({ data: { user } });
 }
 
@@ -26,6 +29,7 @@ async function updateUser(req, res) {
 
 async function setUserPassword(req, res) {
   await adminService.setUserPassword({
+    actorId: req.auth.userId,
     userId: req.validated.params.userId,
     password: req.validated.body.password,
   });
@@ -43,6 +47,7 @@ async function updateUserRole(req, res) {
 
 async function updateUserPermissions(req, res) {
   const user = await adminService.updateUserPermissions({
+    actorId: req.auth.userId,
     userId: req.validated.params.userId,
     permissions: req.validated.body.permissions,
   });

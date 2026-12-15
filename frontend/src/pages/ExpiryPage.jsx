@@ -8,6 +8,8 @@ import { DataTable } from '@/components/data-table/DataTable';
 import { FilterSelect } from '@/components/data-table/FilterSelect';
 import { PageHeader } from '@/components/PageHeader';
 import { StatusBadge } from '@/components/StatusBadge';
+import { useAuth } from '@/features/auth/auth-context';
+import { can } from '@/features/auth/roles';
 import { LOCATION_LABELS } from '@/features/inventory/inventory-labels';
 import { useAdjustStock, useBatches } from '@/features/inventory/use-inventory';
 import { useSettings } from '@/features/settings/use-settings';
@@ -63,6 +65,7 @@ function RemoveBatchDialog({ batch, onClose }) {
 
 /** Stock that came in with an expiry date: what has expired and what expires soon. */
 export function ExpiryPage() {
+  const { user } = useAuth();
   const { data: settings } = useSettings();
   const { page, filters, setPage, setFilters } = useListParams(FILTER_DEFAULTS);
   const { status, days, location } = filters;
@@ -106,7 +109,9 @@ export function ExpiryPage() {
       className: 'hidden text-muted-foreground md:table-cell',
       cell: (batch) => formatDate(batch.receivedAt, settings?.timezone),
     },
-    {
+  ];
+  if (can(user, 'stock')) {
+    columns.push({
       id: 'actions',
       header: <span className="sr-only">Actions</span>,
       className: 'text-right',
@@ -121,8 +126,8 @@ export function ExpiryPage() {
           Remove
         </Button>
       ),
-    },
-  ];
+    });
+  }
 
   return (
     <div className="grid gap-6">

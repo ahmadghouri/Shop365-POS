@@ -28,15 +28,43 @@ export function mockApi(routes) {
   return fetchMock;
 }
 
+/** A route without any response, as when the internet is down: fetch itself fails. */
+export const networkDown = () => {
+  throw new TypeError('Failed to fetch');
+};
+
 function parseBody(body) {
   return typeof body === 'string' ? JSON.parse(body) : undefined;
 }
+
+const PERMISSION_KEYS = [
+  'catalog',
+  'stock',
+  'transfers',
+  'suppliers',
+  'supplierPayments',
+  'voidSupplierPayments',
+  'purchaseOrders',
+  'receivePurchaseOrders',
+  'voidsAndReturns',
+  'sell',
+  'customers',
+  'reports',
+  'accounts',
+];
+
+/** Every permission key set to `on`, then `overrides`, like the backend's effective map. */
+export const permissionsWith = (on, overrides = {}) => ({
+  ...Object.fromEntries(PERMISSION_KEYS.map((key) => [key, on])),
+  ...overrides,
+});
 
 export const testUser = Object.freeze({
   id: 'user-1',
   name: 'Jane Doe',
   email: 'jane@example.com',
   role: 'cashier',
+  permissions: permissionsWith(false, { sell: true }),
   isActive: true,
   createdAt: '2026-01-01T00:00:00.000Z',
 });

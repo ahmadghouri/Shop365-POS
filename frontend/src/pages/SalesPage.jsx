@@ -6,8 +6,11 @@ import { FilterSelect } from '@/components/data-table/FilterSelect';
 import { PageHeader } from '@/components/PageHeader';
 import { StatusBadge } from '@/components/StatusBadge';
 import { useAuth } from '@/features/auth/auth-context';
+import { hasAccess } from '@/features/auth/roles';
 import { DateRangeFilter } from '@/features/reports/DateRangeFilter';
 import { useDateRangeParams } from '@/features/reports/use-date-range-params';
+import { toInvoiceNo } from '@/features/sales/invoice-number';
+import { PAYMENT_METHOD_LABELS } from '@/features/sales/payment-methods';
 import { useFindSaleByInvoice, useSales } from '@/features/sales/use-sales';
 import { useSettings } from '@/features/settings/use-settings';
 import { formatDateTime, formatMoney } from '@/lib/format';
@@ -16,25 +19,29 @@ const STATUS_OPTIONS = [
   { value: '', label: 'All statuses' },
   { value: 'completed', label: 'Completed' },
   { value: 'voided', label: 'Voided' },
+  { value: 'return', label: 'Returns (no receipt)' },
 ];
 
-/** A scanned or typed receipt number ("INV-000012", "inv-12" or "12") as an invoice number. */
-function toInvoiceNo(text) {
-  const match = /^(?:INV-?)?(\d{1,9})$/i.exec(text.trim());
-  return match ? `INV-${match[1].padStart(6, '0')}` : null;
-}
+const PAYMENT_OPTIONS = [
+  { value: '', label: 'All payments' },
+  ...Object.entries(PAYMENT_METHOD_LABELS).map(([value, label]) => ({ value, label })),
+];
 
-/** Sales by day (today by default). Cashiers see only their own sales. */
+/** Sales by day (today by default). A cashier without refunds or reports sees only their own today. */
 export function SalesPage() {
   const { user } = useAuth();
   const { data: settings } = useSettings();
   const { page, filters, searchInput, setSearchInput, setPage, setFilters } = useDateRangeParams({
     status: '',
+    paymentMethod: '',
   });
+  const ownToday = !hasAccess(user, ['voidsAndReturns', 'reports']);
   // An invoice search covers every day, so an older sale can still be found for a return.
   const searching = filters.search !== '';
+  const { dateFrom, dateTo, ...withoutDates } = filters;
+  // The server shows such a cashier only today, so no dates are sent.
   const salesQuery = useSales(
-    searching ? { page, status: filters.status, search: filters.search } : { page, ...filters },
+    searching || ownToday ? { page, ...withoutDates } : { page, dateFrom, dateTo, ...withoutDates },
   );
   const navigate = useNavigate();
   const findSale = useFindSaleByInvoice();
@@ -63,9 +70,15 @@ export function SalesPage() {
       id: 'invoice',
       header: 'Invoice',
       cell: (sale) => (
-        <Link to={`/sales/${sale.id}`} className="font-medium underline-offset-4 hover:underline">
-          {sale.invoiceNo}
-        </Link>
+        <>
+          <Link to={`/sales/${sale.id}`} className="font-medium underline-offset-4 hover:underline">
+            {sale.invoiceNo}
+          </Link>
+          {/* A sale made offline keeps the number of its temporary slip. */}
+          {sale.offlineNo && (
+            <span className="block text-xs text-muted-foreground">{sale.offlineNo}</span>
+          )}
+        </>
       ),
     },
     {
@@ -93,6 +106,12 @@ export function SalesPage() {
       cell: (sale) => formatMoney(sale.total, settings?.currencyLabel),
     },
     {
+      id: 'payment',
+      header: 'Payment',
+      className: 'hidden sm:table-cell',
+      cell: (sale) => PAYMENT_METHOD_LABELS[sale.paymentMethod],
+    },
+    {
       id: 'status',
       header: 'Status',
       className: 'pl-6',
@@ -105,8 +124,8 @@ export function SalesPage() {
       <PageHeader
         title="Sales"
         description={
-          user.role === 'cashier'
-            ? 'Your sales. Open one to print its receipt again.'
+          ownToday
+            ? 'Your sales today. Open one to print its receipt again.'
             : 'Every sale. Open one to reprint, void or take a return.'
         }
       />
@@ -115,7 +134,7 @@ export function SalesPage() {
         <Input
           type="search"
           className="min-w-48 flex-1"
-          placeholder="Scan a receipt or type its invoice number"
+          placeholder="Scan a receipt or type its invoice or slip number"
           aria-label="Search sales"
           maxLength={40}
           value={searchInput}
@@ -128,15 +147,18 @@ export function SalesPage() {
           options={STATUS_OPTIONS}
           onChange={(status) => setFilters({ status })}
         />
-        {searching ? (
-          <p className="py-2 text-sm text-muted-foreground">Searching sales from all dates.</p>
-        ) : (
-          <DateRangeFilter
-            dateFrom={filters.dateFrom}
-            dateTo={filters.dateTo}
-            onChange={setFilters}
-          />
-        )}
+        <FilterSelect
+          label="Filter by payment"
+          value={filters.paymentMethod}
+          options={PAYMENT_OPTIONS}
+          onChange={(paymentMethod) => setFilters({ paymentMethod })}
+        />
+        {!ownToday &&
+          (searching ? (
+            <p className="py-2 text-sm text-muted-foreground">Searching sales from all dates.</p>
+          ) : (
+            <DateRangeFilter dateFrom={dateFrom} dateTo={dateTo} onChange={setFilters} />
+          ))}
       </div>
 
       <DataTable
@@ -147,7 +169,7 @@ export function SalesPage() {
         query={salesQuery}
         pagination={salesQuery.data?.pagination}
         onPageChange={setPage}
-        emptyMessage="No sales match your filters."
+        emptyMessage={ownToday ? 'No sales today.' : 'No sales match your filters.'}
       />
     </div>
   );

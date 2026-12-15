@@ -1,0 +1,1694 @@
+<!doctype html>
+<html lang="ur-Latn">
+<head>
+<meta charset="utf-8">
+<title>Grocery POS User Manual (Roman Urdu)</title>
+<link rel="stylesheet" href="print.css">
+<style>
+  /* Roman Urdu footer; everything else comes from print.css. */
+  @page {
+    @bottom-left { content: 'Grocery POS User Manual (Roman Urdu)'; }
+    @bottom-right { content: 'Safha ' counter(page) ' / ' counter(pages); }
+  }
+  @page :first {
+    @bottom-left { content: none; }
+    @bottom-right { content: none; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Roman Urdu edition of manual.html. Build: node docs/manual/build-pdf.mjs --lang=ur
+     Keep the content of <main> flat (headings are direct children) so the contents page works.
+     A screenshot slot is a figure element with data-shot set to the image name (no .png) and the caption inside.
+     When manual.html changes, carry the same change over to this file. -->
+
+<section class="cover">
+  <div class="kicker">User manual (Roman Urdu)</div>
+  <h1>Grocery POS</h1>
+  <div class="subtitle">Point of sale system se apni dukaan kaise chalayein: bechna, khareedna, stock, customer khata, cash, accounts aur reports.</div>
+  <div class="roles">
+    <div><strong>Owner</strong><span>Super admin. Staff, permissions, settings, audit log, reports aur backups.</span></div>
+    <div><strong>Manager</strong><span>Products, suppliers, purchase orders, stock, customers, void aur return, paise ke accounts, kharche, reports.</span></div>
+    <div><strong>Cashier</strong><span>Till, scanning, discount, khata sale, receipt aur cash count.</span></div>
+  </div>
+  <svg class="art" viewBox="0 0 600 150" width="100%" aria-hidden="true">
+    <g fill="none" stroke="#fff" stroke-opacity="0.35" stroke-width="2">
+      <rect x="10" y="40" width="130" height="70" rx="12"/>
+      <rect x="235" y="40" width="130" height="70" rx="12"/>
+      <rect x="460" y="40" width="130" height="70" rx="12"/>
+      <path d="M140 75 H225 M218 68 L226 75 L218 82 M365 75 H450 M443 68 L451 75 L443 82"/>
+    </g>
+    <g fill="#fff" font-family="Segoe UI, Arial" font-size="15" text-anchor="middle" fill-opacity="0.9">
+      <text x="75" y="81">Khareedein</text><text x="300" y="81">Stock</text><text x="525" y="81">Bechein</text>
+    </g>
+  </svg>
+  <div class="foot"><span>Dukaan ke owner, managers aur cashiers ke liye</span><span>Edition: December 2026</span></div>
+</section>
+
+<section class="toc toc-page">
+  <h2>Fehrist</h2>
+  <ol id="toc-list"></ol>
+</section>
+
+<main>
+
+<!-- ===================================================================== -->
+<h2 class="chapter" id="about"><span class="num">1</span>Is manual ke baare mein</h2>
+
+<p>Ye manual batata hai ke apni dukaan mein Grocery POS (point of sale) system kaise chalana hai. Ye teen qisam ke logon ke liye hai: <strong>owner</strong>, <strong>managers</strong> aur <strong>cashiers</strong>. Aap ko poora manual parhne ki zaroorat nahi. Pehle chapter 2 aur 3 parhein, phir apne kaam wala hissa.</p>
+
+<table>
+  <tr><th style="width:28%">Agar aap hain</th><th>Ye parhein</th></tr>
+  <tr><td>Cashier</td><td>Chapter 2, 3 aur Hissa A (till). Quick reference card (chapter 20) till ke paas rakhein.</td></tr>
+  <tr><td>Manager</td><td>Chapter 2, 3, Hissa A (taa ke till par madad kar sakein) aur Hissa B.</td></tr>
+  <tr><td>Owner</td><td>Sab kuch. Hissa C sirf aap ke liye hai.</td></tr>
+</table>
+
+<h3>Ye manual kaise parhein</h3>
+<ul>
+  <li><span class="ui">Bold</span> alfaaz bilkul waise likhe hain jaise screen par nazar aate hain: buttons, menu items, boxes aur tabs. App English mein hai, is liye ye naam English mein hi hain.</li>
+  <li><span class="ui">Products</span> &gt; row menu &gt; <span class="ui">Edit</span> jaisa raasta ka matlab hai: menu mein <span class="ui">Products</span> kholein, product ki line par teen dots wala menu dabayein, phir <span class="ui">Edit</span> dabayein.</li>
+  <li>Keyboard ki keys aisi dikhti hain: <kbd>F9</kbd>, <kbd>Esc</kbd>, <kbd>Enter</kbd>.</li>
+  <li>Number wale steps isi tarteeb se karein.</li>
+  <li>Hare <strong>Karein</strong> aur laal <strong>Na karein</strong> boxes har kaam ke usool batate hain. In par amal karein. Ye aap ke stock, cash aur data ki hifazat karte hain.</li>
+  <li>Raqam Rs mein dikhayi gayi hai. Aap ki dukaan koi aur currency label bhi rakh sakti hai (Settings dekhein).</li>
+</ul>
+
+<div class="note"><strong>Tasweeron ke baare mein</strong>Screenshots ek farzi dukaan "Madina Super Store" ke sample data se liye gaye hain. Aap ki dukaan mein naam, prices aur stock alag honge. Buttons aur screens wohi hain.</div>
+
+<!-- ===================================================================== -->
+<h2 class="chapter" id="system"><span class="num">2</span>System ka poora nizaam</h2>
+
+<p>System mein har cheez aapas mein judi hui hai. Jo product aap add karte hain, woh purchase order par khareeda jata hai, godaam (warehouse) mein receive hota hai, shop mein shift hota hai, till par bikta hai aur reports mein ginta hai. Har step pichle step ke nateeje par chalta hai. Ye silsila samajh liya to poora system samajh aa jayega.</p>
+
+<h3>Poori tasveer</h3>
+
+<div class="lanes">
+  <div class="lane"><div class="name">1. Setup<small>Manager</small></div>
+    <div class="chain"><span class="chip">Category</span><span class="arrow">&rarr;</span><span class="chip key">Product</span><span class="arrow">&rarr;</span><span class="chip">Units (250 g, 1 kg, Box of 8)</span><span class="arrow">&rarr;</span><span class="chip">Barcodes</span><span class="arrow">&rarr;</span><span class="chip">Labels</span></div></div>
+  <div class="lane"><div class="name">2. Khareedari<small>Manager</small></div>
+    <div class="chain"><span class="chip">Supplier</span><span class="arrow">&rarr;</span><span class="chip key">Purchase order</span><span class="arrow">&rarr;</span><span class="chip">+ Bill ke taxes</span><span class="arrow">&rarr;</span><span class="chip">Mark as ordered</span><span class="arrow">&rarr;</span><span class="chip key">Receive (kaat ke saath)</span></div></div>
+  <div class="lane"><div class="name">3. Rakhna aur shift karna<small>Manager</small></div>
+    <div class="chain"><span class="chip key">Godaam ka stock</span><span class="arrow">&rarr;</span><span class="chip">Transfer</span><span class="arrow">&rarr;</span><span class="chip key">Shop ka stock</span><span class="chip">Adjust</span><span class="chip">Count</span><span class="chip">Convert</span><span class="chip">Process</span><span class="chip">Expiry</span></div></div>
+  <div class="lane"><div class="name">4. Bechna<small>Cashier</small></div>
+    <div class="chain"><span class="chip">Scan ya search</span><span class="arrow">&rarr;</span><span class="chip key">Till par sale</span><span class="arrow">&rarr;</span><span class="chip">Receipt</span><span class="arrow">&rarr;</span><span class="chip key">Sales page</span></div></div>
+  <div class="lane"><div class="name">5. Paisa<small>Manager, cashier</small></div>
+    <div class="chain"><span class="chip">Supplier balance</span><span class="arrow">&larr;</span><span class="chip">payments, returns</span><span class="chip">Customer khata</span><span class="arrow">&larr;</span><span class="chip">khata payments</span><span class="chip key">Accounts (cash, bank, wallet)</span><span class="arrow">&larr;</span><span class="chip">money in, payments, kharche</span></div></div>
+  <div class="lane"><div class="name">6. Nigrani<small>Owner, manager</small></div>
+    <div class="chain"><span class="chip key">Reports</span><span class="chip">Reorder</span><span class="chip">Stock movements</span><span class="chip">Audit log</span><span class="chip">Backups</span></div></div>
+</div>
+
+<h3>Stock ka safar</h3>
+<p>Dukaan mein stock ki sirf do jagah hain: <strong>warehouse</strong> (godaam ya store room) aur <strong>shop</strong> (shelves). Till sirf shop ke stock se bechta hai.</p>
+
+<div class="diagram">
+<svg viewBox="0 0 720 300" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#0f766e"/></marker>
+    <marker id="ahg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#8a94a6"/></marker>
+  </defs>
+  <g font-size="14" font-weight="600" text-anchor="middle">
+    <rect x="10" y="110" width="130" height="62" rx="10" fill="#f5f7fa" stroke="#9aa5b5"/>
+    <text x="75" y="137">Supplier</text><text x="75" y="155" font-size="10.5" font-weight="400" fill="#5b6475">maal bhejta, bill deta</text>
+    <rect x="205" y="110" width="130" height="62" rx="10" fill="#e6f4f2" stroke="#0f766e" stroke-width="1.6"/>
+    <text x="270" y="137">Warehouse</text><text x="270" y="155" font-size="10.5" font-weight="400" fill="#5b6475">godaam ka stock</text>
+    <rect x="400" y="110" width="130" height="62" rx="10" fill="#e6f4f2" stroke="#0f766e" stroke-width="1.6"/>
+    <text x="465" y="137">Shop</text><text x="465" y="155" font-size="10.5" font-weight="400" fill="#5b6475">shelf stock, yahan bikta</text>
+    <rect x="590" y="110" width="120" height="62" rx="10" fill="#f5f7fa" stroke="#9aa5b5"/>
+    <text x="650" y="137">Customer</text><text x="650" y="155" font-size="10.5" font-weight="400" fill="#5b6475">payment ya khata</text>
+  </g>
+  <g stroke="#0f766e" stroke-width="2" fill="none" marker-end="url(#ah)">
+    <path d="M140 141 H200"/>
+    <path d="M335 141 H395"/>
+    <path d="M530 141 H585"/>
+    <path d="M75 108 C75 40, 465 40, 465 105"/>
+  </g>
+  <g font-size="11.5" text-anchor="middle" fill="#0f766e" font-weight="600">
+    <text x="170" y="132">Receive</text>
+    <text x="365" y="132">Transfer</text>
+    <text x="558" y="132">Sale</text>
+    <text x="270" y="50">Shop only cheezein (gosht, chicken) seedha shop mein receive hoti hain</text>
+  </g>
+  <g stroke="#8a94a6" stroke-width="1.6" fill="none" stroke-dasharray="5 4" marker-end="url(#ahg)">
+    <path d="M270 174 C270 245, 75 245, 75 177"/>
+    <path d="M650 174 C650 245, 465 245, 465 177"/>
+  </g>
+  <g font-size="11" text-anchor="middle" fill="#5b6475">
+    <text x="172" y="258">Supplier return (debit note)</text>
+    <text x="558" y="258">Sale return (wapis shelf par)</text>
+    <text x="170" y="190">kaat minus</text>
+  </g>
+  <g font-size="11" fill="#5b6475">
+    <text x="10" y="290">Aur bhi: Adjust stock (opening stock, wastage, damage, expired), Stock counts, Conversions (bori se khula) aur Expiry removal.</text>
+  </g>
+</svg>
+</div>
+
+<h3>Paise ka safar</h3>
+<table>
+  <tr><th style="width:22%">Hisaab</th><th style="width:26%">Kab barhta hai</th><th style="width:26%">Kab kam hota hai</th><th>Kahan dekhein</th></tr>
+  <tr><td><strong>Supplier balance</strong> (jo aap ne supplier ko dena hai)</td><td>Jab aap purchase order receive karte hain (taxes ke saath poora bill, kaat samet).</td><td>Jab aap supplier payment record karein, receive par payment karein (<span class="ui">Paid now</span>), ya maal wapis karein (debit note). Dene se zyada payment supplier ke paas advance ban jati hai.</td><td><span class="ui">Suppliers</span> &gt; supplier &gt; <span class="ui">Statement</span>. Sab suppliers: <span class="ui">Finance</span> &gt; <span class="ui">Overview</span>, ya <span class="ui">Reports</span> &gt; <span class="ui">Supplier payables</span>.</td></tr>
+  <tr><td><strong>Customer khata</strong> (jo customer ne aap ko dena hai)</td><td>Jab cashier bill ka kuch hissa <span class="ui">On khata</span> daale.</td><td>Jab customer payment kare (<span class="ui">Record payment</span>), ya khata sale void ya return ho.</td><td><span class="ui">Customers</span> &gt; customer &gt; <span class="ui">Statement</span>.</td></tr>
+  <tr><td><strong>Paise ka account</strong> (dukaan ka cash, bank account, wallet)</td><td>Jab manager ya owner koi cash count approve kare (us shakhs ke period ka hawale kiya hua cash aur baqi aamdani), aap <span class="ui">Money in</span> add karein, ya kisi doosre account se paisa is mein aaye.</td><td>Jab aap is se supplier ko payment ya koi kharcha karein, ya paisa bahar bhejein (maslan cash bank mein).</td><td><span class="ui">Finance</span> &gt; <span class="ui">Accounts</span> &gt; account. Chapter 15 dekhein.</td></tr>
+</table>
+<p>Sales accounts mein tab jati hain jab manager ya owner bechne wale shakhs ka cash count approve kare (chapter 14), sale ke waqt nahi. Jo sales manager ya owner khud till par karein, un ka bhi yahi tareeqa hai: woh bhi apna drawer ginte hain.</p>
+
+<div class="example"><strong>Misaal: chawal ki ek bori shuru se aakhir tak</strong>
+Manager Al-Rehman Traders se 50 kg Basmati Chawal Rs 330 per kg par 18% GST ke saath order karta hai. Maal aata hai to ek phati bori ki wajah se 2 kg zaya ho jata hai (kaat). Manager 50 kg receive karta hai, 2 kg kaat ke saath. Godaam mein 48 kg aata hai, supplier ko poore 50 kg plus GST dena hai, aur asal cost per kg thori barh jati hai. Manager 20 kg shop mein transfer karta hai. Cashier till par "5 kg bag" bechta hai. Shop ka stock 5 kg kam hota hai, sale Sales page par aati hai, aur Reports mein profit asal cost (tax aur kaat samet) se nikalta hai.</div>
+
+<h3>Kaun kya kar sakta hai</h3>
+<p>Teen roles hain. Har shakhs ka apna account hai. Login kabhi share na karein: system har sale aur har tabdeeli ke saath naam record karta hai.</p>
+
+<table>
+  <tr><th style="width:46%">Kaam</th><th>Owner (super admin)</th><th>Manager</th><th>Cashier</th></tr>
+  <tr><td>Till par bechna</td><td class="yes">Haan</td><td class="yes">Haan *</td><td class="yes">Haan</td></tr>
+  <tr><td>Discount dena</td><td class="yes">Koi bhi raqam</td><td class="yes">Koi bhi raqam</td><td class="part">Limit tak</td></tr>
+  <tr><td>Sales dekhna</td><td class="yes">Sab</td><td class="yes">Sab</td><td class="part">Aaj ki apni (switch on ho to sab)</td></tr>
+  <tr><td>Customers add karna, khata payment lena</td><td class="yes">Haan</td><td class="yes">Haan</td><td class="yes">Haan</td></tr>
+  <tr><td>Band karne se pehle apne drawer ka cash ginna (agar aap ne till par becha)</td><td class="yes">Haan</td><td class="yes">Haan</td><td class="yes">Haan</td></tr>
+  <tr><td>Customer ki credit limit lagana, khata payment void karna</td><td class="yes">Haan</td><td class="yes">Haan *</td><td class="part">Switch on ho to</td></tr>
+  <tr><td>Sale void karna, return lena (internet ke baghair cash refund bhi)</td><td class="yes">Haan</td><td class="yes">Haan *</td><td class="part">Switch on ho to</td></tr>
+  <tr><td>Products, categories, barcodes, labels</td><td class="yes">Haan</td><td class="yes">Haan *</td><td class="part">Switch on ho to</td></tr>
+  <tr><td>Packs dekhna (har pack kitna aaya, bika aur bacha)</td><td class="yes">Haan</td><td class="yes">Haan</td><td class="part">Switch on ho to</td></tr>
+  <tr><td>Stock: adjust, transfer, count, convert, process, expiry</td><td class="yes">Haan</td><td class="yes">Haan *</td><td class="part">Switch on ho to</td></tr>
+  <tr><td>Suppliers, purchase orders, auto orders, receiving, payments, returns</td><td class="yes">Haan</td><td class="yes">Haan *</td><td class="part">Switch on ho to</td></tr>
+  <tr><td>Supplier payment void karna</td><td class="yes">Haan</td><td class="part">Switch on ho to</td><td class="part">Switch on ho to</td></tr>
+  <tr><td>Finance: paise ke accounts, money in, paisa shift karna, kharche</td><td class="yes">Haan</td><td class="yes">Haan *</td><td class="part">Switch on ho to</td></tr>
+  <tr><td>Money in, accounts ke darmiyan move ya kharcha void karna</td><td class="yes">Haan</td><td class="no">Nahi</td><td class="no">Nahi</td></tr>
+  <tr><td>Reports, reorder, Stock overview, Product report, profit, aur cost prices, margins aur stock value dekhna</td><td class="yes">Haan</td><td class="yes">Haan *</td><td class="part">Aaj ki apni sales (Dashboard), switch on ho to sab</td></tr>
+  <tr><td>Sab ke cash counts dekhna (<span class="ui">Cash counts</span>)</td><td class="yes">Haan</td><td class="yes">Haan</td><td class="part">Switch on ho to</td></tr>
+  <tr><td>Cash count approve ya reject karna (approve karna period ka paisa accounts mein bhejta hai). Manager apna count review nahi kar sakta.</td><td class="yes">Haan</td><td class="yes">Haan</td><td class="no">Nahi</td></tr>
+  <tr><td>Staff accounts, staff permissions</td><td class="yes">Haan</td><td class="no">Nahi</td><td class="no">Nahi</td></tr>
+  <tr><td>Settings (dukaan ki details, discount limit, scale)</td><td class="yes">Haan</td><td class="no">Nahi</td><td class="no">Nahi</td></tr>
+  <tr><td>Audit log</td><td class="yes">Haan</td><td class="no">Nahi</td><td class="no">Nahi</td></tr>
+</table>
+<p class="muted">* Owner ye cheezein har manager ke liye band kar sakta hai. "Switch on ho to": cashier shuru mein sirf bech sakta hai, aur owner har cashier ke liye ye cheezein on kar sakta hai. <span class="ui">Void supplier payments</span> manager ke liye bhi tab tak band rehta hai jab tak owner usay on na kare. Jis cashier ka <span class="ui">Voids and returns</span> ya <span class="ui">Reports</span> switch on ho, use har cashier ki sales nazar aati hain. Chapter 16 mein "Staff permissions" dekhein. Jis manager ya cashier ka <span class="ui">Reports</span> switch off ho, use dukaan ki cost prices, margins, profit aur stock value kahin nazar nahi aate. Supplier bill ki prices (purchase orders, receiving, supplier statements, debit notes) phir bhi nazar aati hain.</p>
+
+<h3>Sunehri usool</h3>
+<p>System in usoolon par khud amal karwata hai. Jo kaam inhein toray, system usay mana kar deta hai aur message dikhata hai.</p>
+<ol>
+  <li><strong>Stock zero se neeche sirf tab jata hai jab cashier till par ijazat de, ya offline till ka bill sync ho.</strong> Jitna stock system mein us jagah par hai, us se zyada aap transfer, return ya nikaal nahi sakte. Pehle stock theek karein (receive, transfer ya adjust).</li>
+  <li><strong>Till pehle shop ke stock se bechta hai.</strong> Shop ka stock kam ho to till poochta hai, phir baqi godaam se ya minus mein kaatta hai. Shop khaali hone se pehle stock transfer karein.</li>
+  <li><strong>Price system se aati hai.</strong> Agar cart khula ho aur price badal jaye, to sale ruk jati hai aur cashier ko naya total dikhta hai.</li>
+  <li><strong>Cashier ka discount mehdood hai</strong>, owner ki setting ke mutabiq. Manager aur owner zyada de sakte hain.</li>
+  <li><strong>Customer apni credit limit se zyada udhaar nahi le sakta.</strong> Limit 0 ka matlab hai bilkul khata nahi.</li>
+  <li><strong>Jis cheez ki history ho woh delete nahi hoti.</strong> Staff, categories, suppliers aur customers deactivate hote hain, delete nahi. Product sirf tab delete hota hai jab woh kabhi stock mein nahi aaya, bika nahi, order ya count nahi hua (ghalti se bana hua); warna usay deactivate karein. Sales void hoti hain, delete nahi. Is tarah history aur reports durust rehti hain.</li>
+  <li><strong>Har ahem tabdeeli record hoti hai</strong> audit log mein, karne wale ke naam ke saath.</li>
+</ol>
+
+<h3>Units, wazan aur paise</h3>
+<ul>
+  <li>Har product <span class="ui">By weight (kg)</span>, <span class="ui">By volume (L)</span> ya <span class="ui">By piece</span> bikta hai. Ye product add karte waqt chuna jata hai aur baad mein kabhi badla nahi ja sakta.</li>
+  <li><strong>Sale price</strong> per kg, per L ya per piece hoti hai. <strong>Unit</strong> woh size ya pack hai jo aap bechte hain, jaise 250 g, 1 kg ya Box of 8. Ek product ke sab units ka stock ek hi hota hai.</li>
+  <li>Bill ka total qareebi rupee tak round hota hai. Farq <span class="ui">Round off</span> mein dikhta hai.</li>
+  <li>Bills par koi sales tax nahi. Purchase taxes (jaise GST) sirf supplier bills par hain. Aap inhein har purchase order par khud likhte hain, aur ye aap ki cost barhate hain.</li>
+</ul>
+
+<!-- ===================================================================== -->
+<h2 class="chapter" id="getting-started"><span class="num">3</span>Shuruaat (sab ke liye)</h2>
+
+<h3>Sign in</h3>
+<ol class="steps">
+  <li>Dukaan ke PC par browser mein POS kholein.</li>
+  <li>Apna <span class="ui">Email</span> aur <span class="ui">Password</span> likhein.</li>
+  <li><span class="ui">Sign in</span> dabayein.</li>
+</ol>
+<figure data-shot="login" class="medium">Sign-in ka page.</figure>
+<p>Accounts owner banata hai. Koi "sign up" button nahi hai. Password bhool jayein to owner se poochein (Troubleshooting dekhein).</p>
+
+<h3>Menu</h3>
+<p>Menu screen ke baayein taraf hai. Chhoti screen par upar baayein kone mein menu button daba kar kholein. Aap ko sirf woh pages nazar aate hain jo aap ka role istemal kar sakta hai.</p>
+<table>
+  <tr><th style="width:45%">Menu item</th><th>Kis ko nazar aata hai</th></tr>
+  <tr><td><span class="ui">Dashboard</span></td><td>Sab ko</td></tr>
+  <tr><td><span class="ui">Point of sale</span> (till)</td><td>Har us shakhs ko jise bechne ki ijazat hai</td></tr>
+  <tr><td><span class="ui">Sales</span></td><td>Sab ko (cashier sirf apni aaj ki sales dekhta hai, jab tak owner ne us ke liye <span class="ui">Voids and returns</span> ya <span class="ui">Reports</span> on na kiya ho)</td></tr>
+  <tr><td><span class="ui">Customers</span></td><td>Har us shakhs ko jise bechne ki ijazat hai</td></tr>
+  <tr><td><span class="ui">Reports</span></td><td>Manager aur owner (agar reports on hon)</td></tr>
+  <tr><td><span class="ui">Cash counts</span></td><td>Manager aur owner (cashier sirf tab jab <span class="ui">Reports</span> on ho)</td></tr>
+  <tr><td>Catalog: <span class="ui">Products</span>, <span class="ui">Price change</span>, <span class="ui">Categories</span></td><td>Manager aur owner (<span class="ui">Price change</span> ke liye <span class="ui">Catalog</span> switch on hona chahiye)</td></tr>
+  <tr><td>Inventory: <span class="ui">Stock overview</span>, <span class="ui">Transfers</span>, <span class="ui">Stock movements</span>, <span class="ui">Expiry</span>, <span class="ui">Stock counts</span>, <span class="ui">Conversions</span>, <span class="ui">Processing</span></td><td>Manager aur owner (<span class="ui">Stock overview</span> ke liye reports on honi chahiye)</td></tr>
+  <tr><td>Purchasing: <span class="ui">Purchase orders</span>, <span class="ui">Auto orders</span>, <span class="ui">Suppliers</span>, <span class="ui">Reorder</span></td><td>Manager aur owner (<span class="ui">Reorder</span> ke liye reports on honi chahiye)</td></tr>
+  <tr><td>Finance: <span class="ui">Overview</span>, <span class="ui">Accounts</span>, <span class="ui">Supplier payments</span>, <span class="ui">Expenses</span></td><td>Manager aur owner</td></tr>
+  <tr><td>Admin: <span class="ui">Staff</span>, <span class="ui">Settings</span>, <span class="ui">Audit log</span></td><td>Sirf owner</td></tr>
+  <tr><td><span class="ui">My profile</span></td><td>Sab ko</td></tr>
+</table>
+<p>Jab owner cashier ke liye kisi manager page ki zaroorat wala switch on kare, to cashier ko woh page bhi nazar aata hai, maslan <span class="ui">Catalog</span> se <span class="ui">Products</span> aur <span class="ui">Categories</span>, ya <span class="ui">Accounts and expenses</span> se Finance ke pages (chapter 16 mein "Staff permissions" dekhein). Admin sirf owner ke liye rehta hai.</p>
+
+<h3>Dashboard</h3>
+<p>Sign in ke baad pehla page Dashboard hai.</p>
+<ul>
+  <li>Upar aaj ki sales dikhti hain. Cashier ko sirf apni sales nazar aati hain, aur woh bhi sirf aaj ki (jab tak owner ne us ke liye <span class="ui">Reports</span> on na kiya ho).</li>
+  <li>Owner, aur jis ki bhi reports on hon, doosre din bhi check kar sakte hain: cards ke upar <span class="ui">From</span> aur <span class="ui">To</span> dates se din chunein. Phir cards aur payments un dinon ke hote hain, welcome ke neeche wali line batati hai ke kaun se din hain (maslan "Sales at the shop from 01-Dec-2026 to 05-Dec-2026."), aur payments wale card ka naam <span class="ui">Payments</span> ho jata hai.</li>
+  <li><span class="ui">Payments today</span> batata hai ke har payment method (Cash, JazzCash, Easypaisa, Bank transfer, Card) se kitna aaya, us tareeqe se wapis kiye gaye refunds minus kar ke. Khata is mein shamil nahi. <span class="ui">Cash in drawer today</span> woh cash hai jo aaj ki sales se, cash refunds ke baad, drawer mein hona chahiye.</li>
+  <li><span class="ui">Open the till</span> aap ko <span class="ui">Point of sale</span> page par le jata hai.</li>
+  <li>Manager aur owner ko <span class="ui">Needs attention</span> bhi nazar aata hai: <span class="ui">Low in the shop</span>, <span class="ui">Low in the warehouse</span>, <span class="ui">Expired batches</span> aur <span class="ui">Auto orders to check</span> (woh orders jo system ne kam stock par khud draft kiye, chapter 10 mein "Auto orders" dekhein). Line par click karein to list khul jati hai.</li>
+  <li>Owner, aur jis ki bhi reports on hon, unhein <span class="ui">This month at a glance</span> bhi nazar aata hai: is mahine ki sales, pichla mahina, pichle mahine ke muqable mein farq, is mahine ka profit, aur chaar charts (<span class="ui">Daily sales</span>, <span class="ui">Monthly sales</span>, <span class="ui">Top products</span>, <span class="ui">Sales by category</span>). <span class="ui">All reports</span> Reports page kholta hai. Chapter 14 dekhein.</li>
+  <li><span class="ui">Active sessions</span> un devices ki list hai jahan aap signed in hain. <span class="ui">Sign out everywhere</span> aap ko sab jagah se sign out kar deta hai, is device se bhi.</li>
+</ul>
+<figure data-shot="dashboard">Owner ka Dashboard: From aur To dates (shuru mein aaj), un dinon ki sales aur payments, "Needs attention" apni chaar lines ke saath (aakhri Auto orders to check hai) aur "This month at a glance" ka shuru.</figure>
+<figure data-shot="dashboard-cashier">Cashier ke Dashboard par sirf us ki aaj ki sales hoti hain.</figure>
+<figure data-shot="payments-today">Dashboard par Payments today: har method se kitna aaya, aur Cash in drawer today.</figure>
+
+<h3>My profile</h3>
+<p><span class="ui">My profile</span> par aap <span class="ui">Profile picture</span> laga sakte hain, apna naam badal sakte hain (<span class="ui">Save name</span>), email badal sakte hain (<span class="ui">Change email</span>, mojooda password chahiye) aur password badal sakte hain (<span class="ui">Change password</span>, ye aap ko doosre devices se sign out kar deta hai). <span class="ui">Appearance</span> mein <span class="ui">Light</span>, <span class="ui">Dark</span> ya <span class="ui">System</span> chun sakte hain. Screen ke upar suraj ya chaand wala button bhi light aur dark badalta hai. Ye pasand sirf isi browser mein save hoti hai.</p>
+
+<h3>Keyboard shortcuts</h3>
+<p>Screen ke upar <span class="ui">Keyboard shortcuts</span> button (keyboard wala icon) dabayein, app header mein ya till bar mein, ya jab aap kisi box mein type nahi kar rahe to <kbd>?</kbd> dabayein. Ek window khulti hai jis mein woh saare shortcuts hain jo aap istemal kar sakte hain. Is mein sirf woh keys aati hain jin ke pages aur kaam aap ke role aur permissions mein hain.</p>
+<p>Till ke ilawa har page par <kbd>Alt</kbd> ke saath number dabane se menu ka page khulta hai. Jab aap kisi box mein type kar rahe hon to ye keys kuch nahi karti.</p>
+<table>
+  <tr><th style="width:18%">Key</th><th>Kya kholti hai</th><th style="width:18%">Key</th><th>Kya kholti hai</th></tr>
+  <tr><td><kbd>Alt+1</kbd></td><td><span class="ui">Dashboard</span></td><td><kbd>Alt+5</kbd></td><td><span class="ui">Reports</span></td></tr>
+  <tr><td><kbd>Alt+2</kbd></td><td><span class="ui">Point of sale</span></td><td><kbd>Alt+6</kbd></td><td><span class="ui">Products</span></td></tr>
+  <tr><td><kbd>Alt+3</kbd></td><td><span class="ui">Sales</span></td><td><kbd>Alt+7</kbd></td><td><span class="ui">Purchase orders</span></td></tr>
+  <tr><td><kbd>Alt+4</kbd></td><td><span class="ui">Customers</span></td><td><kbd>Alt+8</kbd></td><td><span class="ui">Transfers</span></td></tr>
+</table>
+<p>Sirf woh pages khulte hain jo aap ko menu mein nazar aate hain. Till ki apni keys hain: chapter 4 mein "Till ke keyboard shortcuts" dekhein.</p>
+
+<h3>Sign out</h3>
+<ol class="steps">
+  <li>Upar daayein taraf <span class="ui">Sign out</span> dabayein.</li>
+  <li>Tasdeeq ke liye dobara <span class="ui">Sign out</span> dabayein.</li>
+</ol>
+<div class="rules">
+  <div class="do"><h5>Karein</h5><ul><li>Jab bhi till ya PC chhorein, sign out karein.</li><li>Har dafa apna hi account istemal karein.</li><li>Agar lage ke kisi ne password dekh liya hai to password badal dein.</li></ul></div>
+  <div class="dont"><h5>Na karein</h5><ul><li>Apna password share na karein, na kisi ko apne naam se bechne dein.</li><li>Password till par likh kar na rakhein.</li><li>Raat ko till signed in na chhorein.</li></ul></div>
+</div>
+
+<!-- ===================================================================== -->
+<h2 class="part" id="part-a">Hissa A. Cashier</h2>
+<p class="part-intro">Till par cashier ka saara kaam: scan aur wazan karna, discount, khata sale, sale complete karna aur print karna, receipt dobara print karna, purani sales dhoondna, band karne se pehle cash ginna, aur internet band ho to bechna. Manager aur owner bhi yahi till istemal karte hain.</p>
+
+<h2 class="chapter" id="till"><span class="num">4</span>Till kholein</h2>
+
+<h3>Till kholein</h3>
+<ol class="steps">
+  <li>Apne account se sign in karein.</li>
+  <li>Menu mein <span class="ui">Point of sale</span> dabayein (ya Dashboard par <span class="ui">Open the till</span>).</li>
+  <li>Ek cheez scan kar ke dekh lein ke scanner chal raha hai. Aap foran bechna shuru kar sakte hain.</li>
+</ol>
+<div class="rules">
+  <div class="do"><h5>Karein</h5><ul><li>Sirf apne naam se bechein. Har sale mein likha jata hai ke kis ne ki.</li></ul></div>
+  <div class="dont"><h5>Na karein</h5><ul><li>Jis till par koi aur signed in ho us par na bechein. Usay sign out karein aur khud sign in karein.</li></ul></div>
+</div>
+
+<h3>Till ki screen</h3>
+<p>Till poori screen par hota hai. Top bar mein dukaan ka naam, <span class="ui">Cashier:</span> ke saath aap ka naam, <span class="ui">Sales</span>, <span class="ui">Keyboard shortcuts</span> button (keyboard wala icon), light ya dark button aur <span class="ui">Sign out</span> hota hai. Managers ko <span class="ui">Back to app</span> bhi nazar aata hai, jo wapis menu par le jata hai. Internet band ho to top bar mein laal <span class="ui">Offline</span> badge aata hai, aur jab bills sync ke intezar mein hon to <span class="ui">N to sync</span> button (chapter 8 dekhein).</p>
+<ul>
+  <li><strong>Baayein:</strong> search box (yahan scan ya type karein) aur <strong>cart</strong>, jis mein har line, us ki ginti aur price hai.</li>
+  <li><strong>Daayein:</strong> <span class="ui">Customer</span>, <span class="ui">Subtotal</span>, <span class="ui">Discount</span>, <span class="ui">Total</span>, <span class="ui">Cash received (F4)</span>, note wale buttons, <span class="ui">Other</span> (doosre payment tareeqe), <span class="ui">Change</span> aur complete ke do buttons.</li>
+</ul>
+<figure data-shot="till-cart">Cart ke saath till: 1.25 kg chicken (custom wazan), aur scan kiye hue 1 kg Daal Mash, Box of 8 biscuit, ghee ke do pouch aur 5 kg atta, Rs 20 discount aur Rs 5,000 cash received.</figure>
+
+<h3>Till ke keyboard shortcuts</h3>
+<p>Ye list screen par dekhne ke liye till bar mein keyboard wala button dabayein, ya <kbd>?</kbd> dabayein.</p>
+<table>
+  <tr><th style="width:18%">Key</th><th>Kya karti hai</th></tr>
+  <tr><td><kbd>F2</kbd></td><td>Search box par jati hai (scan ke liye tayyar)</td></tr>
+  <tr><td><kbd>F4</kbd></td><td><span class="ui">Cash received</span> box par jati hai</td></tr>
+  <tr><td><kbd>F6</kbd></td><td><span class="ui">Price check</span> kholti hai</td></tr>
+  <tr><td><kbd>F8</kbd></td><td><span class="ui">Complete &amp; print</span> (sale complete aur receipt print)</td></tr>
+  <tr><td><kbd>F9</kbd></td><td><span class="ui">Complete sale</span> (bina print)</td></tr>
+  <tr><td><kbd>Esc</kbd></td><td>Cart khaali karti hai (pehle poochti hai)</td></tr>
+  <tr><td><kbd>Alt+H</kbd></td><td>Bill ko <span class="ui">Hold</span> karti hai</td></tr>
+  <tr><td><kbd>Alt+R</kbd></td><td><span class="ui">Held bills</span> kholti hai</td></tr>
+  <tr><td><kbd>Alt+T</kbd></td><td><span class="ui">Return</span> kholti hai (owner, aur returns permission wala staff)</td></tr>
+  <tr><td><kbd>Alt+C</kbd></td><td>Customer chunein</td></tr>
+  <tr><td><kbd>Alt+I</kbd></td><td><span class="ui">Discount</span> box par jati hai</td></tr>
+  <tr><td><kbd>Alt+K</kbd></td><td><span class="ui">On khata</span> box par jati hai (customer chunne ke baad)</td></tr>
+  <tr><td><kbd>Alt+X</kbd></td><td><span class="ui">Exact</span> cash</td></tr>
+  <tr><td><kbd>Alt+O</kbd></td><td><span class="ui">Other</span> kholti hai (JazzCash, Easypaisa, Bank transfer, Card)</td></tr>
+  <tr><td><kbd>Alt+S</kbd></td><td><span class="ui">Sales</span> kholti hai</td></tr>
+  <tr><td><kbd>Alt+B</kbd></td><td>Wapis dashboard par (manager aur owner)</td></tr>
+</table>
+<p>Ye keys search box mein cursor hone par bhi kaam karti hain, lekin jab screen par koi aur window khuli ho to nahi. Pehle usay band karein. Jab <span class="ui">Sale complete</span> window khuli ho, to <kbd>Alt+P</kbd> receipt print karti hai aur <kbd>Alt+N</kbd> nayi sale shuru karti hai.</p>
+<figure data-shot="keyboard-shortcuts" class="medium">Till par Keyboard shortcuts window. Is mein sirf woh keys hain jo ye cashier istemal kar sakta hai.</figure>
+
+<!-- ===================================================================== -->
+<h2 class="chapter" id="selling"><span class="num">5</span>Sale karein</h2>
+
+<h3>Barcode scan karein</h3>
+<ol class="steps">
+  <li>Dekh lein ke cursor upar search box mein hai. Shak ho to <kbd>F2</kbd> dabayein.</li>
+  <li>Cheez scan karein. Woh seedhi cart mein chali jati hai.</li>
+  <li>Ek aur add karne ke liye wohi cheez dobara scan karein.</li>
+</ol>
+<p>Har pack ya size ka apna barcode ho sakta hai. Pack ka barcode woh pack us ki apni price par add karta hai. Misaal ke taur par, biscuit ka "Box of 8" barcode scan karne se box, box wali price par add hota hai, aur promo pack ka barcode promo pack promo price par add karta hai.</p>
+
+<h3>Naam ya SKU se dhoondein</h3>
+<ol class="steps">
+  <li>Search box mein naam ka kuch hissa (ya SKU, dukaan ka chhota code) likhein.</li>
+  <li>List mein har match ke saath us ka stock <span class="ui">in shop</span> aur price dikhti hai.</li>
+  <li>Product par click karein.</li>
+</ol>
+<p>Agar aap kisi pack ka poora barcode likh kar Enter ki jagah product par click karein (maslan promo pack ya Box of 8), to woh pack seedha cart mein jata hai, size window nahi khulti. Naam likh kar click karein to neeche wali size window khulti hai.</p>
+<p>Naam ke saath laal warning ka nishaan ho to us product ka shop mein <strong>expired stock</strong> hai. Jo cheez bech rahe hain us ki date check karein aur manager ko batayein.</p>
+
+<h3>Size chunein ya custom wazan likhein</h3>
+<p>Jab product ke sizes (units) hon, ya woh wazan ya volume se bikta ho, to naam se chunne par ek window khulti hai. Upar rate aur shop ka stock likha hota hai, misaal "Rs 120/kg · 15 kg in shop".</p>
+<ul>
+  <li>Unit ka button dabayein (misaal: <span class="ui">250 g</span>, <span class="ui">1 kg</span>, <span class="ui">Box of 8</span>). Us par price likhi hoti hai.</li>
+  <li>Har unit button par ye bhi likha hota hai ke shop ka stock kitne units ke liye kaafi hai. Misaal: shop mein 15 kg atta ho to <span class="ui">5 kg</span> bag par <span class="ui">Enough for 3</span> aur <span class="ui">10 kg bag</span> par <span class="ui">Enough for 1</span>.</li>
+  <li>Agar shop mein ek unit se bhi kam ho to button par laal <span class="ui">Not enough in shop</span> likha hota hai. Button phir bhi kaam karta hai; sale complete karte waqt till poochega (neeche "Jab shop ka stock kam ho" dekhein). Behtar hai ke manager ko batayein taa ke woh godaam se stock transfer kare.</li>
+  <li>Ya <span class="ui">Custom quantity</span> mein miqdaar likhein (misaal: 1.25 kg chicken ke liye 1.25). <span class="ui">Price</span> batata hai kitne ki banti hai. <span class="ui">Add to cart</span> dabayein.</li>
+</ul>
+<figure data-shot="pos-units" class="medium">Cooking Oil chunte hue jab shop mein 1 L hai: 1 L button par "Enough for 1" aur 5 L tin par "Not enough in shop". Custom 0.5 L ki price per L rate se banti hai.</figure>
+<p>Jo product piece se bikta ho aur us ke units na hon, woh seedha cart mein chala jata hai.</p>
+
+<h3>Scale label wali tuli hui cheezein</h3>
+<p>Agar aap ki dukaan label scale istemal karti hai (gosht, daal ya khuli cheezon ke liye), to cheez scale par tolein aur jo label print ho usay scan karein. Product bilkul usi wazan ke saath add hota hai, price per kg rate se. Aap ko kuch type nahi karna.</p>
+<p>Agar screen par "No product has scale code ..." aaye, to scale par product number kisi product se match nahi karta. Manager ko batayein.</p>
+
+<h3>Line badlein ya hatayein</h3>
+<ul>
+  <li>Ginti badalne ke liye <span class="ui">-</span> aur <span class="ui">+</span> dabayein, ya ginti type karein.</li>
+  <li>Line hatane ke liye us par dustbin wala button dabayein.</li>
+  <li><span class="ui">Clear (Esc)</span> <span class="ui">Clear cart</span> se tasdeeq ke baad sab kuch hata deta hai.</li>
+</ul>
+<p>Ek sale mein zyada se zyada 200 lines ho sakti hain. Agar till ye bataye, to ye sale complete karein aur nayi shuru karein.</p>
+
+<h3>Bill hold karein (Alt+H)</h3>
+<p>Ek customer ki bari tokri till par hai aur agle customer ke paas sirf ek do cheezein hain. Bare bill ko hold karein, jaldi wale customer ko pehle nipta dein, phir bara bill wapas layein.</p>
+<ol class="steps">
+  <li><span class="ui">Hold (Alt+H)</span> dabayein.</li>
+  <li>Chahein to naam ya note likhein (maslan "Neeli shirt wale uncle") aur <span class="ui">Hold bill</span> dabayein. Cart ab khaali hai.</li>
+  <li>Agle customer ko aam tareeqe se sale karein.</li>
+  <li><span class="ui">Held bills (Alt+R)</span> dabayein. Saath wala number batata hai kitne bill intezar mein hain. Har bill par note, items, total, waqt aur hold karne wale ka naam hota hai.</li>
+  <li>Bill par <span class="ui">Resume</span> dabayein. Us ki cheezein cart mein wapas aa jati hain. Sale aam tareeqe se mukammal karein.</li>
+</ol>
+<ul>
+  <li>Agar resume karte waqt cart mein cheezein hon, to wo bill us ki jagah hold ho jata hai, kuch zaya nahi hota.</li>
+  <li>Held bills isi till par rehte hain, page reload hone par bhi. Ye stock alag nahi rakhte, aur total aaj ki prices se banta hai.</li>
+  <li>Discount, customer aur cash yaad nahi rehte. Resume ke baad dobara likhein.</li>
+  <li>Zyada se zyada 20 bill hold ho sakte hain. Jo bill nahi chahiye, use <span class="ui">Held bills</span> mein dabbe (bin) wale button se delete karein.</li>
+</ul>
+
+<h3>Price check (F6)</h3>
+<p>Jab customer pooche "ye kitne ka hai?" tab istemal karein. Cart mein kuch add nahi hota.</p>
+<ol class="steps">
+  <li><span class="ui">Price check (F6)</span> dabayein.</li>
+  <li>Cheez scan karein ya us ka naam likhein.</li>
+  <li>Window rate, har unit ki price (scan kiya hua pack highlight hota hai, barcode likh kar click karne par bhi) aur stock <span class="ui">in shop</span> dikhati hai.</li>
+  <li>Khuli miqdaar ki price ke liye <span class="ui">Custom quantity</span> mein likhein. Scale label wazan khud bhar deta hai.</li>
+  <li>Band karne ke liye <kbd>Esc</kbd> dabayein ya window se bahar click karein.</li>
+</ol>
+<figure data-shot="price-check" class="medium">500 g Daal Mash ka barcode scan karne ke baad Price check. Scan kiya hua unit highlight hai.</figure>
+
+<h3>Discount dein</h3>
+<ol class="steps">
+  <li><span class="ui">Discount</span> mein raqam likhein. Ye rupees mein raqam hai, percent nahi.</li>
+  <li><span class="ui">Total</span> update ho jata hai.</li>
+</ol>
+<p>Cashier sirf utna discount de sakta hai jitni limit owner ne rakhi hai (bill ka percent). Zyada dein to screen batati hai ke aap zyada se zyada kitna de sakte hain aur "Ask a manager for more" likha aata hai. Limit 0 ho to cashier koi discount nahi de sakta. Manager ya owner subtotal tak koi bhi discount de sakte hain.</p>
+<div class="rules">
+  <div class="do"><h5>Karein</h5><ul><li>Discount sirf tab dein jab dukaan ki policy ijazat de.</li><li>Bara discount ho to manager ko bulayein. Manager till par sign in kar ke sale complete kar sakta hai.</li></ul></div>
+  <div class="dont"><h5>Na karein</h5><ul><li>Quantity badal kar ya sasta unit chun kar price kam na karein. Is se stock aur reports kharab hote hain.</li><li>Bara discount dene ke liye kisi aur ka login istemal na karein.</li></ul></div>
+</div>
+
+<h3>Cash lein aur sale complete karein</h3>
+<ol class="steps">
+  <li><kbd>F4</kbd> dabayein aur customer jo cash de woh <span class="ui">Cash received (F4)</span> mein likhein. Ya <span class="ui">Exact</span> ya note ka button (Rs 500, Rs 1,000, Rs 5,000) dabayein.</li>
+  <li><span class="ui">Change</span> check karein. Agar <span class="ui">Short by</span> likha ho, to customer ne poore paise nahi diye.</li>
+  <li><span class="ui">Complete sale (F9)</span> dabayein, ya receipt bhi print karne ke liye <span class="ui">Complete &amp; print (F8)</span>.</li>
+</ol>
+<p><span class="ui">Cash received</span> khaali chhorein to till usay exact raqam samajhta hai.</p>
+<p><span class="ui">Sale complete</span> window receipt dikhati hai. Customer ko baqi paise aur receipt dein. Kaghaz ki copy chahiye to <span class="ui">Print receipt</span> dabayein, phir <span class="ui">New sale</span>.</p>
+<figure data-shot="sale-complete" class="medium">Sale complete window, receipt, Print receipt aur New sale ke saath.</figure>
+
+<h3>JazzCash, Easypaisa, bank transfer ya card se payment lein</h3>
+<p>Har bill shuru mein cash par hota hai. Agar customer kisi aur tareeqe se de:</p>
+<ol class="steps">
+  <li>Note wale buttons ke saath <span class="ui">Other</span> dabayein (ya <kbd>Alt+O</kbd>).</li>
+  <li><span class="ui">JazzCash</span>, <span class="ui">Easypaisa</span>, <span class="ui">Bank transfer</span> ya <span class="ui">Card</span> chunein.</li>
+  <li><span class="ui">Cash received</span> box, note wale buttons aur <span class="ui">Change</span> ki jagah "Paid by JazzCash: Rs ..." aa jata hai. Pakka kar lein ke customer ne bilkul itni hi raqam bheji hai.</li>
+  <li>Chahein to <span class="ui">Reference</span> mein transaction ID likhein.</li>
+  <li><span class="ui">Complete sale (F9)</span> ya <span class="ui">Complete &amp; print (F8)</span> dabayein.</li>
+</ol>
+<figure data-shot="pos-other-menu" class="small">Till par Other menu: JazzCash, Easypaisa, Bank transfer aur Card.</figure>
+<figure data-shot="pos-paid-by" class="small">"Paid by JazzCash" wala till, Reference mein transaction ID ke saath.</figure>
+<ul>
+  <li>Ek bill sirf ek tareeqe se paid hota hai. Wapis cash par aane ke liye <span class="ui">Cash</span> dabayein (ya <kbd>F4</kbd>, ya exact cash ke liye <kbd>Alt+X</kbd>). Agli sale phir cash se shuru hoti hai.</li>
+  <li>Khata customer bill ka kuch hissa khata par daal kar baqi chune hue tareeqe se de sakta hai.</li>
+  <li>Receipt par cash aur change ki jagah "Paid by: JazzCash (Ref ...)" likha hota hai.</li>
+</ul>
+<div class="rules">
+  <div class="do"><h5>Karein</h5><ul><li>Sale complete karne se pehle customer ke phone par, ya apne account mein, dekh lein ke paise waqai aa gaye.</li><li>Reference mein transaction ID likhein, taa ke baad mein payment mil sake.</li></ul></div>
+  <div class="dont"><h5>Na karein</h5><ul><li>Ek bill par kuch cash aur kuch JazzCash na lein. Bill sirf ek tareeqe se paid hota hai.</li></ul></div>
+</div>
+
+<h3>Receipt</h3>
+<p>Receipt 80 mm receipt paper par print hoti hai. Is par dukaan ka naam, pata aur phone, invoice number (misaal INV-000008), date, cashier, har cheez apne size ke saath, subtotal, discount, round off, total, cash aur change (ya non-cash bill par "Paid by: JazzCash (Ref ...)"), aur Settings wala footer text hota hai. Khata sale par <span class="ui">On khata</span> raqam aur customer ka naya <span class="ui">Khata balance</span> bhi hota hai. Receipt ke aakhir mein invoice number ka barcode hota hai, taa ke usay scan kar ke sale dobara dhoondi ja sake.</p>
+<p><strong>Offer ki bachat:</strong> jis unit ki apni price us ki auto price se kam ho, woh <strong>offer</strong> hai (misaal Surf Excel "Offer" Rs 470, jab "Regular" Rs 500 ka hai; chapter 9 dekhein).</p>
+<ul>
+  <li><strong>Cart</strong> mein aisi line par har pack ki bachat likhi hoti hai, misaal <span class="ui">Offer · Rs 470 (Rs 30 off)</span>.</li>
+  <li><strong>Receipt</strong> par us line ke neeche poori line ki bachat hoti hai, misaal do Offer packs par "Offer: Rs 60 off".</li>
+  <li>Totals ke baad "You saved Rs ..." likha hota hai: tamam offers ki bachat plus bill ka discount. Koi bachat na ho to ye line nahi aati.</li>
+</ul>
+<p>Internet band ho to receipt ki jagah temporary slip milti hai, jis par <span class="ui">Invoice</span> ki jagah <span class="ui">Slip</span> likha hota hai (chapter 8 dekhein).</p>
+<figure data-shot="receipt-print" class="receipt">Offer wali print hui receipt (80 mm): Surf Excel (Offer) line ke neeche "Offer: Rs 30 off", aur totals ke baad "You saved Rs 50" (offer aur Rs 20 discount). Neeche wala barcode Sales page par yehi sale kholta hai.</figure>
+
+<div class="rules">
+  <div class="do"><h5>Karein</h5><ul><li>Paise lene se pehle screen ka total check karein.</li><li>Baqi paise customer ke saamne counter par ginein.</li><li>Customer ko receipt chahiye ho to <kbd>F8</kbd> istemal karein.</li></ul></div>
+  <div class="dont"><h5>Na karein</h5><ul><li>"Pakka karne ke liye" complete do dafa na dabayein. Sale kabhi do dafa charge nahi hoti, lekin window ka intezar karein.</li><li>Jo cheez scan na ho, usay koi aur product type kar ke na bechein. Manager ko bulayein.</li></ul></div>
+</div>
+
+<h3>Jab shop ka stock kam ho</h3>
+<p>Agar system mein shop ka stock cart se kam hai, to till sale nahi rokta. Ek window har kam wale product ko dikhati hai:</p>
+<ul>
+  <li><span class="ui">Take from the warehouse?</span>: godaam mein kaafi stock hai. <span class="ui">Take from warehouse</span> dabayein. Pehle shop ka stock katta hai aur baqi godaam ke stock se.</li>
+  <li><span class="ui">Not enough stock, even in the warehouse</span>: laal line batati hai ke kaun sa stock minus mein jayega, misaal "The warehouse stock goes to -600 g". Sale complete karne ke liye <span class="ui">Sell anyway</span> dabayein. Shop only product (jaise gosht) shop mein minus mein jata hai.</li>
+  <li><span class="ui">Cancel</span> se cart waisa hi rehta hai. Kam wali lines par "Only ... in the shop" likha hota hai, taake aap quantity kam karein ya line hata dein.</li>
+</ul>
+<p>Minus wale product par Products page par <span class="ui">Minus stock</span> likha aata hai. Agla stock jo aaye (purchase order, transfer ya adjustment) pehle minus poora karta hai, aur <span class="ui">Reorder</span> usay suggested quantity mein jor deta hai. Sale void ho to stock wapas wahin jata hai jahan se kata tha.</p>
+
+<h3>Jab till sale se mana kare</h3>
+<p>Cart hamesha mehfooz rehta hai, is liye masla theek kar ke dobara complete daba sakte hain. Sale kabhi do dafa charge nahi hoti.</p>
+<table>
+  <tr><th style="width:30%">Message</th><th style="width:33%">Matlab</th><th>Kya karein</th></tr>
+  <tr><td>"Not enough stock in the shop for the highlighted items"</td><td>Shop ka stock kam tha aur aap ne <span class="ui">Cancel</span> dabaya. Line par "Only ... in the shop" likha hota hai.</td><td>Quantity kam karein ya line hata dein, ya dobara complete kar ke ijazat dein. Manager ko batayein, shayad godaam se stock transfer karna pare.</td></tr>
+  <tr><td>"Prices changed (the new total is ...)"</td><td>Till load hone ke baad manager ne price badli.</td><td>Cart ab nayi prices dikhata hai. Customer ko naya total batayein aur dobara complete karein.</td></tr>
+  <tr><td>"Some items are no longer for sale"</td><td>Koi product band kar diya gaya.</td><td>Highlight wali lines hata dein.</td></tr>
+  <tr><td>"Could not reach the server, and khata and other payment methods need it"</td><td>Internet ya server band hai, aur ye khata ya JazzCash, Easypaisa, bank ya card wali sale hai. (Cash sale till khud offline save kar leta hai, chapter 8.)</td><td>Cart mehfooz hai. Customer se cash lein aur complete karein, ya bill hold kar ke internet aane par complete karein.</td></tr>
+  <tr><td>"The discount cannot be more than the subtotal" ya "Ask a manager for more"</td><td>Discount bohat zyada hai.</td><td>Discount kam karein, ya manager ko bulayein.</td></tr>
+  <tr><td>"No product found for ..."</td><td>Scan kiya hua barcode kisi product par nahi.</td><td>Product naam se dhoondein. Manager ko barcode add karne ka kahein.</td></tr>
+</table>
+
+<!-- ===================================================================== -->
+<h2 class="chapter" id="khata-till"><span class="num">6</span>Till par khata (customer ka udhaar)</h2>
+
+<p><strong>Khata</strong> customer ka dukaan ke saath chalta hua udhaar ka hisaab hai. Khata customer bill ka kuch hissa ya poora bill baad mein de sakta hai. Har customer ki ek <strong>credit limit</strong> hoti hai: zyada se zyada kitna udhaar ho sakta hai. Ye manager lagata hai. Limit 0 ka matlab hai koi udhaar nahi.</p>
+
+<h3>Khata par bechein</h3>
+<ol class="steps">
+  <li>Hamesha ki tarah cheezein cart mein daalein.</li>
+  <li><span class="ui">Customer</span> mein <span class="ui">Walk-in customer</span> par click karein aur naam ya phone se dhoondein.</li>
+  <li>Customer chunein. Naya ho to <span class="ui">Add new customer</span> dabayein (naye customer ki limit 0 hoti hai, is liye khata par khareedne se pehle manager ko limit lagani hogi).</li>
+  <li>Jo raqam us ke khate mein daalni hai woh <span class="ui">On khata</span> mein likhein. Hint batata hai ke us par pehle kitna baqi hai aur us ki credit limit kya hai.</li>
+  <li><span class="ui">Cash due</span> batata hai ke woh abhi kitna dega. Woh cash lein aur sale complete karein, ya baqi raqam JazzCash, Easypaisa, bank transfer ya card se lene ke liye <span class="ui">Other</span> dabayein.</li>
+</ol>
+<figure data-shot="pos-khata" class="small">Khata customer ka checkout: Rs 3,000 khata par, baqi cash mein.</figure>
+<p>Receipt par <span class="ui">On khata</span> raqam aur us ka naya <span class="ui">Khata balance</span> hota hai.</p>
+
+<table>
+  <tr><th style="width:38%">Message</th><th>Kya karein</th></tr>
+  <tr><td>Credit limit se zyada</td><td>Customer ka udhaar limit se barh jayega. Khata par kam daalein aur zyada cash lein, ya manager se limit barhwayein.</td></tr>
+  <tr><td>"No credit limit set for this customer"</td><td>Limit 0 hai. Pehle manager ko limit lagani hogi.</td></tr>
+  <tr><td>Inactive customer</td><td>Manager ne ye customer band kar diya hai. Woh khata par nahi khareed sakta.</td></tr>
+</table>
+
+<h3>Khata ki payment lein</h3>
+<ol class="steps">
+  <li><span class="ui">Customers</span> kholein aur customer par click karein.</li>
+  <li><span class="ui">Payments</span> tab kholein aur <span class="ui">Record payment</span> dabayein.</li>
+  <li><span class="ui">Amount</span> likhein (chahein to note bhi) aur <span class="ui">Record payment</span> dabayein.</li>
+</ol>
+<p>Customer apne baqi se zyada nahi de sakta. Khata payment sirf owner, aur <span class="ui">Customers and khata</span> permission wala staff, void kar sakta hai.</p>
+
+<div class="rules">
+  <div class="do"><h5>Karein</h5><ul><li>Hamesha sahi customer chunein. Phone number check karein.</li><li>Customer ko woh receipt dein jis par us ka naya khata balance hai.</li><li>Har khata payment usi waqt record karein jab cash lein.</li></ul></div>
+  <div class="dont"><h5>Na karein</h5><ul><li>Saath mein kaghaz ke register mein khata na likhein. System hi record hai.</li><li>Manager ki ijazat ke baghair kisi aur ke khate mein sale na daalein, chahe ghar ka fard hi kyun na ho.</li></ul></div>
+</div>
+
+<!-- ===================================================================== -->
+<h2 class="chapter" id="receipts"><span class="num">7</span>Receipts aur purani sales</h2>
+
+<h3>Receipt dobara print karein</h3>
+<ol class="steps">
+  <li><span class="ui">Sales</span> kholein (menu mein, ya till par <span class="ui">Sales</span> button).</li>
+  <li>Manager aur owner <span class="ui">From</span> aur <span class="ui">To</span> dates se din chunte hain (shuru mein aaj). Cashier ko sirf apni aaj ki sales dikhti hain, is liye us ke paas dates nahi hotin, jab tak owner ne us ke liye <span class="ui">Voids and returns</span> ya <span class="ui">Reports</span> on na kiya ho (phir woh manager ki tarah din chunta hai).</li>
+  <li>Sale ki line par click karein.</li>
+  <li><span class="ui">Print receipt</span> dabayein.</li>
+</ol>
+<p>In switches ke baghair cashier kal ya us se pehle ki sale nahi khol sakta, receipt scan kar ke bhi nahi. Aisi receipt manager se dobara print karwayein.</p>
+
+<h3>Receipt scan kar ke sale dhoondein</h3>
+<ol class="steps">
+  <li><span class="ui">Sales</span> kholein.</li>
+  <li>"Scan a receipt or type its invoice or slip number" wale box mein click karein.</li>
+  <li>Receipt ka barcode scan karein, ya number likhein (misaal <code>12</code> ya <code>INV-000012</code>) aur <kbd>Enter</kbd> dabayein. Offline temporary slip ka number (misaal <code>OFF-K7Q2-000001</code>) bhi chalta hai, jab woh sync ho chuki ho.</li>
+</ol>
+<p>Sale khul jati hai: kya khareeda, kab, kis cashier ne becha aur payment kaise hui. Manager, owner aur jin cashiers ka <span class="ui">Voids and returns</span> ya <span class="ui">Reports</span> on ho, un ke liye ye tamam dates mein dhoondta hai. Baqi cashier sirf apni aaj ki sales khol sakta hai. <span class="ui">Sales</span> ki list mein <span class="ui">Payment</span> column hai, aur payment filter se sirf ek payment method ki sales dekh sakte hain.</p>
+<figure data-shot="sales">Sales page. Upar wale box mein receipt ka barcode scan karein to woh sale khul jati hai.</figure>
+
+<h3>Band karne se pehle cash ginein</h3>
+<p>Dukaan band karne se pehle apne drawer ka cash ginein aur count save karein. System isay us cash se milata hai jo drawer mein hona chahiye, taa ke aap ko aur manager ko foran pata chal jaye ke cash kam hai ya zyada. Jo bhi till par bechta hai, woh apna drawer khud ginta hai: cashiers, managers aur owner. Managers aur owner counts <span class="ui">Cash counts</span> par dekhte hain (chapter 14).</p>
+<p>Har count aap ka <strong>counting period</strong> band karta hai: aap ke pichle approve hue count se ab tak sab kuch. Ye shift nahi hai, aur har shakhs ka apna period hota hai. Aap din mein ek se zyada dafa gin sakte hain, maslan dopahar ko manager ko cash dete waqt aur phir band karte waqt.</p>
+<ol class="steps">
+  <li><span class="ui">Point of sale</span> page par, upar till bar mein <span class="ui">Cash count</span> dabayein. Right side par ek panel khulta hai jo batata hai ke aap ke drawer mein kitna cash hona chahiye, maslan "Not counted yet today. Your drawer should hold Rs 12,450." Us ke neeche "Your next count covers everything since ..." aap ke pichle approve hue count ka waqt batata hai (pehle count se pehle "This is your first count, so it covers all your sales so far.").</li>
+  <li><span class="ui">Count cash</span> dabayein.</li>
+  <li>Note ginein aur har note ki ginti likhein: Rs 5,000, 1,000, 500, 100, 50, 20 aur 10. Jo note aap ke paas nahi, us ka box khaali chhor dein.</li>
+  <li>Saare sikkon ka total <span class="ui">Coins (total)</span> mein likhein.</li>
+  <li><span class="ui">Keep in drawer (float)</span> mein woh cash likhein jo aap chhutte ke liye drawer mein chhorte hain, maslan Rs 2,000. Aap ka agla count isi se shuru hota hai. Sab kuch hawale karna ho to khaali chhor dein.</li>
+  <li>Window ke neeche dekhein. <span class="ui">Expected</span> woh cash hai jo drawer mein hona chahiye, us ke upar <span class="ui">Opening float</span>, <span class="ui">Cash sales</span>, <span class="ui">Cash refunds</span> aur <span class="ui">Khata received</span> alag likhe hote hain. <span class="ui">Counted</span> woh cash hai jo aap ne likha. <span class="ui">Difference</span> batata hai: <span class="ui">Matches</span> (barabar), <span class="ui">Over by Rs ...</span> (zyada) ya <span class="ui">Short by Rs ...</span> (kam, laal mein). <span class="ui">Hand over</span> gina hua cash minus jo aap rakhte hain: ye cash manager ko dein.</li>
+  <li><span class="ui">Goes to the accounts after approval</span> ke neeche window batati hai ke aap kitna cash hawale karenge aur period ki JazzCash, Easypaisa, bank aur card ki raqam kitni hai, har ek apne account ke saath. Manager ke approve karne tak kuch nahi hilta.</li>
+  <li>Agar aap ko pata hai ke cash kyun kam ya zyada hai, to <span class="ui">Note (optional)</span> mein likhein. Phir <span class="ui">Save count</span> dabayein.</li>
+</ol>
+<figure data-shot="cash-count-dialog" class="medium">Band karte waqt Count cash: drawer ke note aur sikke, float ke taur par rakhe Rs 2,000, Expected ke upar opening float, cash sales, cash refunds aur khata received, laal mein "Short by Rs 50" note ke saath, hawale karne wala cash, aur approval ke baad accounts mein kya jayega.</figure>
+<p><span class="ui">Expected</span> cash ye hai:</p>
+<ul>
+  <li><span class="ui">Opening float</span>: jo cash aap ne pichle approve hue count par drawer mein rakha (pehle count se pehle Rs 0),</li>
+  <li>plus us ke baad ki aap ki cash sales,</li>
+  <li>minus us ke baad aap ke bills ke cash refunds aur voids (chahe paisa manager ne wapas diya ho),</li>
+  <li>plus us ke baad aap ki li hui khata payments (void hui payment nahi ginti).</li>
+</ul>
+<p>JazzCash, Easypaisa, bank transfer aur card is mein shamil nahi, kyun ke woh paisa drawer mein nahi aata. Bill ka jo hissa khata par gaya, woh bhi shamil nahi.</p>
+<div class="example"><strong>Misaal: chhutte ke liye float</strong>Ayesha ke drawer mein Rs 12,450 hone chahiye aur woh Rs 12,450 ginti hai. Woh chhutte ke liye Rs 2,000 rakhti hai aur Rs 10,450 manager ko deti hai. Approval ke baad Rs 10,450 Cash in shop mein jata hai. Us ka agla count Rs 2,000 ke <span class="ui">Opening float</span> se shuru hota hai.</div>
+<p>Save karne ke baad <span class="ui">Cash count</span> panel aap ka aakhri count dikhata hai: <span class="ui">Counted at</span>, <span class="ui">Counted</span>, <span class="ui">Expected</span>, <span class="ui">Difference</span> aur us ka status: <span class="ui">Waiting for approval</span>, <span class="ui">Approved</span> (accounts mein kya gaya, us ke saath) ya <span class="ui">Rejected</span>.</p>
+<figure data-shot="cash-count-card" class="medium">Count ke baad till par Cash count panel: waqt, gina hua cash, expected cash, farq aur status, yahan Waiting for approval, is liye manager ke review karne tak Count cash band (grey) hai.</figure>
+<ul>
+  <li>Count till band ya lock nahi karta. Bechte rahein: save ke baad ki sales aap ke agle period mein jati hain.</li>
+  <li>Aap ka count <span class="ui">Waiting for approval</span> ki haalat mein save hota hai. Jab tak woh intezar mein hai, <span class="ui">Count cash</span> band (grey) rehta hai aur panel kehta hai "Your last count is waiting for approval. Count again after it is reviewed."</li>
+  <li>Phir manager ya owner <span class="ui">Approve</span> ya <span class="ui">Reject</span> dabata hai (manager ka apna count koi doosra manager ya owner review karta hai). Approve hone par aap ka hawale kiya hua cash aur period ki baqi aamdani dukaan ke accounts mein jati hai, aur aap ka agla period aap ke rakhe hue float se shuru hota hai. Reject ho to kuch nahi hilta aur aap ka period khula rehta hai, is liye agle count mein sab kuch dobara aata hai.</li>
+  <li>Aap gine hue cash se zyada nahi rakh sakte. Window phir kehti hai "Keep back no more than you counted".</li>
+  <li>Kuch likhe baghair <span class="ui">Save count</span> dabayein to window kehti hai "Enter the notes and coins in your drawer".</li>
+  <li>Agar aap ke kuch offline bills abhi sync nahi hue, to window ye batati hai, kyun ke expected cash mein woh shamil nahi. Pehle unhein sync karein (chapter 8 mein "Sync ke intezar mein bills" dekhein), phir ginein.</li>
+</ul>
+<div class="rules">
+  <div class="do"><h5>Karein</h5><ul><li>Har note ginein aur asal ginti likhein, chahe cash kam ho.</li><li>Agar pata ho ke cash kyun kam ya zyada hai, to note likhein.</li><li>Float wohi likhein jo asal mein drawer mein chhorte hain, aur baqi hawale karein.</li></ul></div>
+  <div class="dont"><h5>Na karein</h5><ul><li>Count barabar karne ke liye drawer mein cash na daalein, na nikalein. Har farq manager ko batayein.</li><li>Jab bills sync ke intezar mein hon to cash na ginein.</li></ul></div>
+</div>
+
+<!-- ===================================================================== -->
+<h2 class="chapter" id="offline"><span class="num">8</span>Jab internet band ho jaye</h2>
+
+<p>Internet ya server band ho jaye to bhi till chalta rehta hai. Till ne jo products aur prices aakhri dafa download kiye the, unhi se aap <strong>cash</strong> par bechte rehte hain. Har bill isi till par save hota hai aur internet wapis aate hi khud server par chala jata hai (is ko <strong>sync</strong> kehte hain). Customer ko ek temporary slip milti hai, jo sync hone par aam INV- invoice ban jati hai.</p>
+
+<h3>Kaise pata chalega ke till offline hai</h3>
+<ul>
+  <li>Till ke top bar mein laal <span class="ui">Offline</span> badge aata hai. Bari screen par saath mein likha hota hai <span class="ui">· prices from ...</span> aur date aur waqt: till ki prices us waqt ki hain.</li>
+  <li>Checkout mein <span class="ui">Customer</span> aur <span class="ui">Other</span> nazar nahi aate. Un ki jagah ye note hota hai: "Cash sales only while offline. Khata and other payment methods need the internet."</li>
+  <li>Jab tak koi bill sync ke intezar mein ho, top bar mein <span class="ui">N to sync</span> button hota hai, misaal <span class="ui">2 to sync</span>.</li>
+</ul>
+<p>Till tab bhi offline maana jata hai jab PC ka network chal raha ho lekin server jawab na de. Internet wapis aaye to badge khud gayab ho jata hai.</p>
+<figure data-shot="offline-till">Offline till: top bar mein "Offline · prices from ..." badge aur "3 to sync", aur checkout mein sirf cash wala note.</figure>
+
+<h3>Offline bechein (sirf cash)</h3>
+<ol class="steps">
+  <li>Hamesha ki tarah scan karein ya naam se dhoondein. Size wali window, <span class="ui">Price check (F6)</span> aur <span class="ui">Hold (Alt+H)</span> bhi chalte hain.</li>
+  <li>Discount de sakte hain, apni limit ke andar.</li>
+  <li>Cash lein (<span class="ui">Cash received (F4)</span>, <span class="ui">Exact</span> ya note wale buttons) aur <span class="ui">Complete sale (F9)</span> ya <span class="ui">Complete &amp; print (F8)</span> dabayein.</li>
+  <li><span class="ui">Sale complete</span> window temporary slip dikhati hai. Customer ko baqi paise aur slip dein, phir <span class="ui">New sale</span> dabayein.</li>
+</ol>
+<ul>
+  <li>Khata, JazzCash, Easypaisa, bank transfer aur card ke liye internet chahiye. Aisa customer ho to us se cash lein, ya bill hold kar ke internet aane par complete karein.</li>
+  <li>Agar internet sale ke beech band ho, aur till ne abhi <span class="ui">Offline</span> nahi dikhaya tha, to cash sale complete karne par till usay khud isi till par save kar leta hai. Sale do dafa nahi hoti.</li>
+  <li>Offline till stock ki kami par nahi rokta, kyun ke us ke paas server ka taaza stock nahi hota. Har offline bill till par dikhne wala shop stock foran kam kar deta hai. Sync par stock pehle shop se, phir godaam se katta hai, aur zaroorat ho to minus mein chala jata hai.</li>
+</ul>
+
+<h3>Temporary slip</h3>
+<p>Offline sale ka abhi invoice number nahi hota. Is liye us ki receipt ek <strong>temporary slip</strong> hoti hai:</p>
+<ul>
+  <li><span class="ui">Invoice</span> ki jagah <span class="ui">Slip</span> likha hota hai, aur number aisa hota hai: <code>OFF-K7Q2-000001</code>. Beech ke chaar harf is till ka code hain, aur aakhri number har offline sale par ek barhta hai.</li>
+  <li>Slip par likha hota hai: "Temporary slip. Your invoice number is given when the shop is back online."</li>
+  <li>Baqi sab aam receipt jaisa hai: cheezein, offer ki bachat, total, cash, change, aur neeche slip number ka barcode.</li>
+</ul>
+<p>Sync hone par sale ko agla INV- invoice number milta hai, aur us ki date wohi rehti hai jab woh biki thi. Sale apna slip number bhi rakhti hai:</p>
+<ul>
+  <li><span class="ui">Sales</span> page par slip ka barcode scan karein ya number likhein, to wohi sale khulti hai. List mein invoice number ke neeche slip number bhi likha hota hai.</li>
+  <li>Sale ke page par <span class="ui">Offline slip</span> row slip ka number dikhati hai.</li>
+  <li>Till par <span class="ui">Return (Alt+T)</span> mein bhi slip scan kar sakte hain, jab woh sync ho chuki ho.</li>
+</ul>
+<figure data-shot="offline-slip" class="receipt">Offline print hui temporary slip: "Slip" ke saath OFF- number, ye note ke invoice number internet wapis aane par milega, aur slip number ka barcode.</figure>
+
+<h3>Offline refund (manager)</h3>
+<p>Internet ke baghair sirf <strong>baghair receipt ka cash refund</strong> ho sakta hai. Ye sirf owner, ya woh manager ya cashier kar sakta hai jis ka <span class="ui">Voids and returns</span> switch on ho.</p>
+<ol class="steps">
+  <li><span class="ui">Return (Alt+T)</span> dabayein.</li>
+  <li>Wapis aayi har cheez scan karein, ya naam likh kar chunein. Pack ka barcode likh kar click karne se woh pack add hota hai. Refund till ki un prices par hota hai jo us ne aakhri dafa download ki thin.</li>
+  <li><span class="ui">Reason (optional)</span> likhein aur <span class="ui">Refund Rs ...</span> dabayein.</li>
+  <li>Message aata hai: "Refund saved on this till: give Rs ... back in cash. It syncs when the internet is back." Customer ko itna cash wapis dein.</li>
+</ol>
+<p>Cheezein foran till ke shop stock mein wapis aa jati hain. Offline mein receipt scan karein to ye message aata hai: "Returns from a receipt need the internet. Without it, scan or search the items to refund them." Receipt wala return aur void internet wapis aane par karein.</p>
+
+<h3>Sync ke intezar mein bills</h3>
+<p>Har offline bill (sale ya refund) isi till ke browser mein save hota hai, us shakhs ke naam se jis ne banaya. Internet wapis aate hi bills khud server par chale jate hain, pehle purane. Jab tak koi bill baqi ho, till har 30 second baad dobara koshish karta hai.</p>
+<ol class="steps">
+  <li>Top bar mein <span class="ui">N to sync</span> dabayein. <span class="ui">Offline bills</span> window khulti hai.</li>
+  <li>Har bill par slip number (refund par <span class="ui">Refund</span>), waqt, banane wale ka naam, raqam aur haal hota hai: <span class="ui">Waiting</span> (intezar mein) ya <span class="ui">Failed</span> (server ne mana kiya; wajah laal mein likhi hoti hai).</li>
+  <li>Foran bhejne ke liye <span class="ui">Sync now</span> dabayein.</li>
+  <li><span class="ui">Failed</span> bill ki wajah theek kar ke <span class="ui">Retry</span> dabayein. Retry sirf wohi shakhs kar sakta hai jis ka bill hai.</li>
+</ol>
+<ul>
+  <li>Bill sirf tab sync hota hai jab us ka banane wala is till par signed in ho. Kisi aur ke bill par likha hota hai "Syncs when ... signs in."</li>
+  <li>Bills sirf till par hi nahi, app ke har page se sync hote hain, jab tak us bill wala shakhs signed in ho.</li>
+  <li>Owner aur managers ko <span class="ui">Failed</span> bill par bin wala button nazar aata hai, aur tasdeeq ke liye <span class="ui">Remove bill</span>. Ye bill hamesha ke liye mita deta hai: us ke paise aur stock ki tabdeeli dukaan ke record mein kabhi nahi aati. Sirf tab karein jab pakka ho ke bill ghalat tha.</li>
+  <li>Sab sync ho jaye to button gayab ho jata hai, aur bills <span class="ui">Sales</span> page aur reports mein aa jate hain.</li>
+</ul>
+<figure data-shot="offline-bills" class="medium">Offline bills window: Ayesha Khan ki do cash sales sync ke intezar mein, aur manager ka ek refund jo usi manager ke sign in karne par sync hoga. Sync now intezar wale bills bhejta hai.</figure>
+
+<h3>Yaad rakhne wale usool</h3>
+<ul>
+  <li>Offline mein sirf <strong>cash sale</strong> aur <strong>cash refund</strong> hote hain.</li>
+  <li>Customer ko temporary slip (<code>OFF-XXXX-000000</code>) milti hai, jo sync par INV- invoice ban jati hai.</li>
+  <li>Till poora din offline chal sakta hai. Agar offline hote hue page reload ho ya PC restart ho, to till usi shakhs ke liye khulta hai jis ne pichle 24 ghante mein is PC par internet ke saath sign in kiya ya till khola.</li>
+  <li>Prices wohi hain jo till ne aakhri dafa download ki thin. Jo line aaj ki price se mukhtalif price par sync ho, woh owner ko <span class="ui">Audit log</span> mein "Offline sale at an older price" ke naam se nazar aati hai.</li>
+  <li>Bills har user ke naam se rakhe jate hain, aur tab sync hote hain jab wohi user signed in ho.</li>
+  <li>Refund sirf owner, ya woh manager ya cashier kar sakta hai jis ke paas returns ki permission ho.</li>
+</ul>
+<div class="rules">
+  <div class="do"><h5>Karein</h5><ul><li>Har subah internet ke saath sign in kar ke till kholein, taa ke till ke paas taaza products aur prices hon.</li><li>Internet aane ke baad dekhein ke <span class="ui">to sync</span> button gayab ho gaya. <span class="ui">Failed</span> bill ho to manager ko batayein.</li><li>Internet aane ke baad jis shakhs ke bills baqi hon, woh ek dafa isi till par sign in kare, taa ke us ke bills sync ho jayein.</li></ul></div>
+  <div class="dont"><h5>Na karein</h5><ul><li>Offline hote hue sign out na karein. Dobara sign in ke liye internet chahiye. (Bills phir bhi till par mehfooz rehte hain.)</li><li>Till ke browser ka site data ya history clear na karein, aur till ka browser na badlein. Jo bills sync nahi hue woh hamesha ke liye mit jate hain.</li></ul></div>
+</div>
+
+<!-- ===================================================================== -->
+<h2 class="part" id="part-b">Hissa B. Manager</h2>
+<p class="part-intro">Dukaan chalana: products ka catalog, suppliers se khareedari, godaam aur shop mein stock durust rakhna, customers aur khata, void aur return, reports parhna, aur dukaan ka paisa: accounts, supplier payments aur kharche. Owner bhi ye sab kar sakta hai.</p>
+
+<p>Ho sakta hai owner ne aap ke account ke liye kuch kaam band kar diye hon. Agar koi button nazar na aaye, ya screen par "The owner has turned this off for your account" likha aaye, to owner se poochein. Jis cashier ke liye owner ne in mein se kuch kaam on kiye hon, woh bhi yehi pages isi tarah istemal karta hai.</p>
+
+<h2 class="chapter" id="catalog"><span class="num">9</span>Products aur categories</h2>
+
+<h3>Categories</h3>
+<p>Categories aap ke products ko groups mein rakhti hain (misaal: Daal &amp; Chawal, Atta &amp; Flour, Ghee &amp; Oil). Ye product list, stock counts aur profit reports mein kaam aati hain.</p>
+<ol class="steps">
+  <li><span class="ui">Categories</span> kholein aur <span class="ui">Add category</span> dabayein.</li>
+  <li><span class="ui">Name</span> likhein aur <span class="ui">Add category</span> dabayein.</li>
+</ol>
+<p>Row menu mein <span class="ui">Rename</span> aur <span class="ui">Deactivate</span> hain. Deactivate category ke products system mein rehte hain, lekin jab tak aap <span class="ui">Activate</span> na dabayein, till unhein chhupa deta hai.</p>
+<figure data-shot="categories">Categories page.</figure>
+
+<h3>Product list</h3>
+<p><span class="ui">Products</span> kholein. List mein har product ki category, price, aur <span class="ui">Warehouse</span> aur <span class="ui">Shop</span> ka stock dikhta hai. Stock sab se bare pack mein bhi dikhta hai, misaal "10 × Box of 8 + 3 pcs (83 pcs)". <span class="ui">Low stock</span> badge ka matlab hai stock alert level par ya us se neeche hai. Filters se ek category, inactive products, ya <span class="ui">Low in warehouse</span> / <span class="ui">Low in shop</span> dekhein.</p>
+<p><strong>Product delete karein:</strong> row menu &gt; <span class="ui">Delete</span>. Sirf woh product delete hota hai jo kabhi stock mein nahi aaya, bika nahi, order ya count nahi hua, misaal ghalti se bana hua product. Baqi products ke liye window yehi batati hai aur <span class="ui">Deactivate instead</span> ka button deti hai: records mein product rehta hai, lekin till aur product list mein nazar nahi aata.</p>
+<figure data-shot="products">Products page, godaam aur shop ke stock ke saath.</figure>
+
+<h3>Product add karein</h3>
+<ol class="steps">
+  <li><span class="ui">Add product</span> dabayein.</li>
+  <li>Ye bharein:
+    <ul>
+      <li><span class="ui">Name</span>, jis naam se customer jaanta hai (ye receipt par print hota hai).</li>
+      <li><span class="ui">SKU (optional)</span>: aap ka apna chhota code, misaal DM-01.</li>
+      <li><span class="ui">Category</span>.</li>
+      <li><span class="ui">Sold</span>: <span class="ui">By weight (kg)</span>, <span class="ui">By volume (L)</span> ya <span class="ui">By piece</span>. <strong>Ye baad mein badla nahi ja sakta.</strong></li>
+      <li><span class="ui">Sale price</span> per kg, per L ya per piece.</li>
+      <li><span class="ui">Scale code (optional)</span>: sirf un tuli hui cheezon ke liye jo scale labels se bikti hain. Wohi number likhein jo scale par product number hai.</li>
+      <li><span class="ui">Low stock alert: warehouse</span> aur <span class="ui">Low stock alert: shop</span>: jab stock is had tak gire, product low dikhta hai, aur system us ka reorder khud draft karta hai (chapter 10 mein "Auto orders" dekhein).</li>
+      <li><span class="ui">Shop only</span>: taaza cheezon jaise gosht aur chicken ke liye tick karein. Ye kabhi godaam mein nahi rakhi jatin.</li>
+      <li><span class="ui">Active (shown at the till)</span>.</li>
+    </ul>
+  </li>
+  <li>Units add karein (neeche dekhein).</li>
+  <li><span class="ui">Add product</span> dabayein.</li>
+</ol>
+
+<h3>Units: sizes, packs aur un ke barcodes</h3>
+<p>Unit woh size ya pack hai jo aap bechte hain, jaise <span class="ui">250 g</span>, <span class="ui">1 kg</span> ya <span class="ui">Box of 8</span>. Sab units product ke ek hi stock se nikalte hain: Box of 8 bechne se stock se 8 packet kam hote hain.</p>
+<ul>
+  <li>Bana banaya size button dabayein (misaal <span class="ui">250 g</span>, <span class="ui">500 g</span>, <span class="ui">1 kg</span>), ya <span class="ui">Add unit</span>.</li>
+  <li><span class="ui">Label</span>: woh naam jo till aur receipt par dikhta hai.</li>
+  <li><span class="ui">Contains</span>: is unit mein product kitna hai (misaal 8 piece, ya 5 kg).</li>
+  <li><span class="ui">Barcode</span>: company ka barcode scan karein, ya dukaan ka naya barcode banane ke liye <span class="ui">Generate</span> dabayein (13 digit EAN-13 code jo 20 se shuru hota hai). Barcode INV- ya OFF- se shuru nahi ho sakta, kyun ke receipt aur offline slip ke number aise shuru hote hain.</li>
+  <li><span class="ui">Price</span>: sale price ke mutabiq chalne ke liye khaali chhorein (<span class="ui">Auto</span> dikhta hai). Fixed price ke liye price likhein, jaise promo pack ya discount wala bag. Fixed price ke neeche likha hota hai "Fixed price. Auto would be Rs ...". <span class="ui">Use auto price</span> fixed price hata deta hai.</li>
+  <li><strong>Offer:</strong> jis unit ki fixed price us ki auto price se kam ho, woh offer hai. Till cart mein us ki bachat dikhata hai, aur receipt par "Offer: Rs ... off" aur "You saved Rs ..." (chapter 5, "Receipt").</li>
+  <li><span class="ui">Remove unit</span> unit ko delete karta hai.</li>
+</ul>
+<figure data-shot="product-form" class="tall">Daal Mash edit karte hue: rate Rs 480 per kg, scale code 102, aur teen units apne barcodes ke saath.</figure>
+
+<div class="example"><strong>Misaalein</strong>
+Daal Mash Rs 480/kg, units 250 g, 500 g aur 1 kg ke saath, Rs 120, Rs 240 aur Rs 480 mein bikti hai. Rate badlein to units bhi saath badalte hain.<br>
+Chakki Atta Rs 120/kg: "5 kg" unit Rs 600 ka (auto), aur "10 kg bag" jis ki fixed price Rs 1,150 hai, rate badalne par bhi Rs 1,150 rehta hai.<br>
+Zeera Biscuits Rs 50 ka packet: "Packet" (company ka barcode) aur "Box of 8" (fixed Rs 380, stock se 8 packet nikalta hai).<br>
+10 kg bag (auto Rs 1,200) aur Box of 8 (auto Rs 400) ki fixed price auto se kam hai, is liye till inhein bhi offer ki tarah dikhata hai: Rs 50 aur Rs 20 off.</div>
+
+<div class="example"><strong>Company ka offer pack: Surf Excel Regular aur Offer</strong>
+Company Surf Excel ke do pack bhejti hai, dono par apna barcode: aam pack Rs 500 ka, aur offer pack Rs 470 ka. Inhein <strong>ek hi product</strong> banayein: Surf Excel, <span class="ui">By piece</span>, sale price Rs 500, aur do units:<br>
+"Regular": <span class="ui">Contains</span> 1, aam pack ka barcode, price khaali (auto Rs 500).<br>
+"Offer": <span class="ui">Contains</span> 1, offer pack ka barcode, fixed price Rs 470.<br>
+Dono barcode ek hi stock se bechte hain. Offer wala barcode scan karein to till Rs 470 lagata hai aur cart mein "Offer · Rs 470 (Rs 30 off)" dikhata hai. Kitne Regular aur kitne Offer pack aaye aur bike, ye <span class="ui">Packs</span> batata hai (neeche dekhein).</div>
+
+<div class="rules">
+  <div class="do"><h5>Karein</h5><ul><li><span class="ui">Sold</span> soch samajh kar chunein. Khuli daal, chawal aur chicken wazan se; packet piece se.</li><li>Har unit ko aisa barcode dein jo scan ho sake.</li><li>Gosht, chicken aur doosri taaza cheezon par <span class="ui">Shop only</span> tick karein.</li><li>Low stock alerts lagayein taa ke Dashboard aap ko khabardar kare aur auto orders reorder draft kar sakein.</li></ul></div>
+  <div class="dont"><h5>Na karein</h5><ul><li>Pack size ya company ke offer pack ke liye doosra product na banayein. Unit add karein, taa ke stock ek jagah rahe.</li><li>Do units par ek hi barcode na lagayein.</li><li>Ghalti theek karne ke liye product delete kar ke dobara na banayein. Edit karein, ya deactivate karein.</li></ul></div>
+</div>
+
+<h3>Product ka row menu</h3>
+<p><span class="ui">Products</span> ki har line ke menu mein <span class="ui">Edit</span>, <span class="ui">Adjust stock</span>, <span class="ui">Convert stock</span>, <span class="ui">Print labels</span> aur <span class="ui">Stock history</span> hain. Saath mein:</p>
+<ul>
+  <li><span class="ui">Product report</span>: is product ki poori report (stock, value, sales, khareedari aur history). Sirf owner aur reports permission wale staff ko nazar aata hai. Chapter 11 mein "Product report" dekhein.</li>
+  <li><span class="ui">Packs</span>: har pack kitna aaya, bika aur bacha. Sirf un products par jin ke units hon. Neeche dekhein.</li>
+</ul>
+
+<h3>Har pack kitna (Packs)</h3>
+<p>Jab ek product ke kai packs hon (misaal Surf Excel ke Regular aur Offer, ya biscuit ka Packet aur Box of 8), to sab ka stock ek hai. <span class="ui">Packs</span> window phir bhi alag alag batati hai ke har pack kitna aaya, kitna bika aur kitna bacha.</p>
+<ol class="steps">
+  <li><span class="ui">Products</span> &gt; row menu &gt; <span class="ui">Packs</span>. <span class="ui">Packs: ...</span> window product ke naam ke saath khulti hai.</li>
+  <li><span class="ui">From</span> aur <span class="ui">To</span> se din chunein. Shuru mein is mahine ki pehli tareekh se aaj tak hota hai.</li>
+</ol>
+<ul>
+  <li><span class="ui">Bought</span>: un dino mein receive hue purchase orders ki is pack wali lines (kaat ke baad), packs mein. Aadha pack fraction mein aata hai, misaal 12.5. Is ke liye purchase order par pack lines banayein (chapter 10, "Purchase order banayein").</li>
+  <li><span class="ui">Sold</span>: mukammal sales mein bike packs.</li>
+  <li><span class="ui">Returned</span>: return ho kar wapis stock mein aaye packs.</li>
+  <li><span class="ui">Left (estimate)</span>: Bought - Sold + Returned, sirf chune hue dino ka. Ye andaza hai.</li>
+  <li><span class="ui">No pack</span> row: woh khareedari aur sales jo kisi pack ke baghair hui (khula wazan, ya purchase order ki aam line), kg, L ya pieces mein. Jo pack product se hata diya gaya, woh bhi yahan ginta hai.</li>
+  <li>Neeche <span class="ui">Total stock now</span>: shop + godaam = is waqt ka kul stock.</li>
+</ul>
+<p>Sab packs ka stock aur cost ek hi hai. Is liye damage, stock counts aur adjustments sirf kul stock mein nazar aate hain, pack ki lines mein nahi. Window ke neeche note bhi yehi kehta hai.</p>
+<figure data-shot="packs" class="medium">Is mahine Surf Excel ke packs: 48 Regular aur 24 Offer packs khareede gaye, un ki sales, ek Offer pack wapis aaya, Left (estimate), No pack row, aur neeche Total stock now.</figure>
+
+<h3>Barcode labels print karein</h3>
+<p>Labels un cheezon ke liye hain jin par company ka barcode nahi (dukaan mein pack ki hui khuli daal, ghar ke bane packs, shelf labels).</p>
+<ol class="steps">
+  <li>Dekh lein ke units ke barcodes hain (<span class="ui">Edit</span> mein scan karein ya <span class="ui">Generate</span> dabayein).</li>
+  <li>Product ke menu mein <span class="ui">Print labels</span> dabayein.</li>
+  <li>Har unit ke kitne labels chahiye, chunein.</li>
+  <li><span class="ui">Show price on labels</span> sirf tab tick karein jab price print karni ho. Ye <strong>shuru mein off hota hai</strong>, kyun ke prices aksar badalti hain aur packet par purani price se till par behas hoti hai.</li>
+  <li><span class="ui">Print ... labels</span> dabayein aur label printer chunein.</li>
+</ol>
+<figure data-shot="barcode-labels" class="medium">Zeera Biscuits ke labels: 3 Packet labels aur 1 Box of 8 label.</figure>
+<figure data-shot="labels-print" class="small">Print hue labels (50 mm chaure): naam, unit aur barcode.</figure>
+
+<h3>Price badlein</h3>
+<ol class="steps">
+  <li><span class="ui">Products</span> &gt; row menu &gt; <span class="ui">Edit</span>.</li>
+  <li><span class="ui">Sale price</span> (aur agar fixed unit prices hon to woh bhi) badlein aur save karein.</li>
+</ol>
+<p>Till taqreeban do minute mein, ya page reload hone par, nayi price le leta hai. Jo cart purani price par khula tha, woh complete par ruk jata hai aur naya total dikhata hai. Har price ki tabdeeli audit log mein hoti hai.</p>
+
+<h3>Ek saath kai prices badlein (Price change)</h3>
+<ol class="steps">
+  <li><span class="ui">Price change</span> kholein (menu mein Catalog ke neeche).</li>
+  <li>Har cheez ka barcode scan karein, ya naam se dhoond kar chunein. Woh list mein aa jati hai. Akeli cheez ka barcode product ki apni price badalta hai; promo pack ya box ka barcode us pack ki price badalta hai.</li>
+  <li>Har line ki <span class="ui">New price</span> likhein. <span class="ui">Change</span> column rupees aur percent mein farq dikhata hai. Khuli cheez ki line woh sizes bhi dikhati hai jo naye rate ke saath badlenge, maslan "Also changes: 500 g Rs 240 &rarr; Rs 250".</li>
+  <li><span class="ui">Update ... prices</span> dabayein, phir window mein <span class="ui">Update prices</span>. Sab prices ek saath badal jati hain, aur till inhein foran istemal karta hai.</li>
+</ol>
+<p>List page par rehti hai (refresh ke baad bhi) jab tak aap usay update na karein ya <span class="ui">Clear list</span> na dabayein. Agar is dauran kisi aur ne in mein se koi price badal di ho, to kuch bhi save nahi hota: woh line laal ho jati hai aur us ki nayi maujooda price dikhati hai. Usay check karein aur dobara <span class="ui">Update ... prices</span> dabayein.</p>
+
+<!-- ===================================================================== -->
+<h2 class="chapter" id="buying"><span class="num">10</span>Suppliers aur purchase orders</h2>
+
+<h3>Supplier add karein</h3>
+<ol class="steps">
+  <li><span class="ui">Suppliers</span> kholein aur <span class="ui">New supplier</span> dabayein.</li>
+  <li><span class="ui">Name</span>, <span class="ui">Phone</span>, <span class="ui">Address</span> aur <span class="ui">Notes</span> bharein.</li>
+  <li><span class="ui">Opening balance</span>: agar aap ne unhein pehle se paisa dena hai to <span class="ui">We owe them (unpaid)</span> rehne dein, aur agar POS shuru karne se pehle aap unhein advance de chuke hain to <span class="ui">We paid them in advance (advance)</span> chunein. Phir <span class="ui">Opening amount</span> likhein (kuch nahi to 0). Opening advance <span class="ui">Advance</span> ki shakal mein dikhta hai, aur un ki agli deliveries mein kat jata hai. Opening balance sirf supplier add karte waqt lagta hai; baad mein badla nahi ja sakta.</li>
+  <li><span class="ui">Bank accounts</span> ke neeche har us account ke liye <span class="ui">Add bank account</span> dabayein jis mein aap unhein paisa bhejte hain (5 tak): <span class="ui">Bank or wallet</span> (maslan HBL ya JazzCash), <span class="ui">Account title</span> aur <span class="ui">Account number or IBAN</span>. Payment karte waqt ek click se ye bhar jata hai (chapter 15).</li>
+  <li><span class="ui">Add supplier</span> dabayein.</li>
+</ol>
+<figure data-shot="suppliers">Suppliers page: har supplier ka balance (Unpaid, Advance ya Paid up) aur upar balance ka filter.</figure>
+
+<h3>Purchase order kaise chalta hai</h3>
+<div class="lanes">
+  <div class="lane"><div class="name">Status</div><div class="chain"><span class="chip">Draft</span><span class="arrow">&rarr;</span><span class="chip">Ordered</span><span class="arrow">&rarr;</span><span class="chip key">Received</span><span class="chip">ya Cancelled (Draft ya Ordered se)</span></div></div>
+</div>
+<ul>
+  <li><strong>Draft:</strong> abhi sab kuch badal sakte hain.</li>
+  <li><strong>Ordered:</strong> supplier ko bhej diya. Ab edit nahi ho sakta (taxes bhi nahi).</li>
+  <li><strong>Received:</strong> maal aa gaya. Stock andar gaya aur supplier ka balance barh gaya. Ye ek hi dafa hota hai aur wapis nahi hota. Jo maal wapis bhejna ho us ke liye supplier return istemal karein.</li>
+</ul>
+
+<h3>Purchase order banayein</h3>
+<ol class="steps">
+  <li><span class="ui">Purchase orders</span> kholein aur <span class="ui">New purchase order</span> dabayein.</li>
+  <li><span class="ui">Supplier</span> chunein aur chahein to <span class="ui">Expected date (optional)</span> bhi.</li>
+  <li>Products scan karein ya dhoondein, quantity aur cost (per kg, per L ya per piece) likhein. Pack ka barcode scan karne se us pack ki line banti hai aur us pack ki quantity add hoti hai: "Box of 8" do dafa scan karein to <span class="ui">Zeera Biscuits · Box of 8</span> line par 16 packet aate hain (neeche "Pack lines" dekhein).</li>
+  <li><strong>Taxes (optional):</strong> agar supplier bill par tax lagata hai, to items ke neeche <span class="ui">Add tax</span> dabayein, har tax ke liye ek dafa. Tax ka naam likhein (misaal GST), <span class="ui">Type</span> chunein (<span class="ui">Percent of the goods</span>, jaise 17.5, ya <span class="ui">Fixed amount</span>, jaise Rs 500) aur value likhein. Bin (kooray daan) wala button tax hata deta hai.</li>
+  <li>Totals check karein: form mein <span class="ui">Subtotal</span>, har tax aur us ki raqam, <span class="ui">Total</span>, aur har product ki tax samet cost dikhti hai, misaal "Basmati Chawal with tax: Rs 480/kg".</li>
+  <li><span class="ui">Save draft</span> dabayein.</li>
+  <li>Jab order supplier ko bhejein, <span class="ui">Mark as ordered</span> dabayein. Is ke baad order, taxes samet, edit nahi ho sakta.</li>
+</ol>
+<p><strong>Pack lines:</strong> jis product ke units hon, us ki line par naam ke neeche ek dropdown hota hai, jis mein <span class="ui">No pack</span> aur us product ke packs hote hain. Pack chunein to line us pack ki ho jati hai aur us ka naam "Product · Pack" ban jata hai, misaal <span class="ui">Surf Excel · Offer</span>.</p>
+<ul>
+  <li>Pack ka barcode scan karne se pack line khud banti hai. Wohi barcode dobara scan karein to usi line ki quantity barhti hai. Pack ka barcode likh kar product par click karne se bhi yehi hota hai.</li>
+  <li>Naam se dhoond kar chunne par aam line banti hai (<span class="ui">No pack</span>). Dropdown se usay kisi pack ki line bana sakte hain.</li>
+  <li>Har product aur pack order par sirf ek dafa aa sakta hai. Jo pack pehle se list par ho, usay doosri line par chunein to "... is already on the list." aata hai. Ek product ki aam line aur us ke har pack ki line saath saath ho sakti hain, misaal <span class="ui">Surf Excel · Regular</span>, <span class="ui">Surf Excel · Offer</span> aur <span class="ui">Surf Excel</span>.</li>
+  <li>Quantity aur cost phir bhi kg, L ya piece mein hain, aur sab packs product ke ek hi stock mein jate hain. Pack line sirf ye yaad rakhti hai ke kaun sa pack aaya, taa ke <span class="ui">Packs</span> (chapter 9) har pack ka hisaab dikha sake.</li>
+  <li>Receive window aur order ke page par bhi line ka naam pack ke saath hota hai. <span class="ui">Direct stock-in</span> ka form bhi yehi hai.</li>
+</ul>
+<figure data-shot="po-form" class="tall">Draft purchase order pack lines ke saath (Carton of 12, 1 L aur 5 L tin, har ek ka naam "Product · Pack" aur us ki pack list), do tax rows (GST aur fixed freight), bill ka total aur har line ki tax samet cost.</figure>
+
+<h3>Pichli dafa kitne ka liya tha? (purchase history)</h3>
+<p>Order form mein <span class="ui">Last cost</span> ka column hai jis mein har product ki pichli khareed dikhti hai, misaal <span class="ui">Rs 420/kg</span> aur us ke neeche tareekh. Jo product pehle kabhi nahi liya, us par <span class="ui">Not bought before</span> likha hota hai. Receive window mein bhi yehi column hai.</p>
+<ol class="steps">
+  <li>Last cost ke neeche <span class="ui">History</span> dabayein.</li>
+  <li>Window mein us product ki saari pichli khareedain hoti hain, nayi sab se upar: kis date ko maal aaya, supplier aur PO number, kitna liya (aur kaat agar thi), per kg, L ya piece cost, aur line ka total tax ke saath.</li>
+  <li>Purani khareedon ke liye <span class="ui">Next</span> aur <span class="ui">Previous</span> dabayein. Band karne ke liye <kbd>Esc</kbd> dabayein. Aap ke order ki lines waisi hi rehti hain.</li>
+</ol>
+<p>Ye costs supplier ke bill ki prices hain, tax se pehle. Jo bhi purchase orders khol sakta hai, wo inhein dekh sakta hai, bilkul order ki prices ki tarah.</p>
+
+<h3>Order par purchase taxes</h3>
+<p>Purchase taxes woh taxes aur charges hain jo supplier bill mein lagata hai, jaise GST ya freight (kiraya). Taxes ki koi pakki list nahi: aap har order par woh likhte hain jo supplier ke bill par hain. Customer ke bills mein ye kabhi nahi judte.</p>
+<ul>
+  <li><strong>Percent</strong> tax (<span class="ui">Percent of the goods</span>) maal ke subtotal ka percent hota hai, 100 tak, do decimal tak (jaise 17.5).</li>
+  <li><strong>Fixed</strong> tax (<span class="ui">Fixed amount</span>) poore bill par ek raqam hota hai.</li>
+  <li>Ek order par 10 tak taxes ho sakte hain, har ek ka naam alag.</li>
+  <li>Taxes sirf draft order mein badal sakte hain. Maal aane par Receive window mein final bill ke mutabiq phir badal sakte hain.</li>
+  <li>Order ke <span class="ui">Total</span> mein taxes shamil hain, aur yehi total aap ne supplier ko dena hai.</li>
+  <li>Taxes aap ki asal cost barhate hain. Order receive hone par har line ko taxes ka hissa milta hai, is liye per kg, L ya piece cost mein tax shamil hota hai. Reports mein margins aur profit isi asal cost se nikalte hain.</li>
+  <li>Kaun: manager ya cashier jis ka <span class="ui">Purchase orders</span> switch on ho (order form) ya <span class="ui">Receive stock</span> switch on ho (Receive window), aur owner.</li>
+</ul>
+
+<h3>Order receive karein (kaat ke saath)</h3>
+<p><strong>Kaat</strong> woh stock hai jo shelf tak pohanchne se pehle zaya ho jata hai: bori ka wazan, mitti, nami, phate packet. Misaal ke taur par, 50 kg ki bori jis mein 48 kg kaam ka chawal ho, us mein 2 kg kaat hai. Supplier phir bhi poore 50 kg ka bill deta hai.</p>
+<ol class="steps">
+  <li>Order kholein aur <span class="ui">Receive</span> dabayein.</li>
+  <li>Har line par <span class="ui">Received</span> (0 ka matlab nahi aaya), <span class="ui">Cost</span> aur <span class="ui">Expiry (optional)</span> check karein.</li>
+  <li><span class="ui">Kaat (optional)</span>: jitna zaya hua woh likhein, misaal 2 kg.</li>
+  <li><strong>Taxes:</strong> order ke taxes pehle se bhare hote hain. Unhein badlein, naya add karein (<span class="ui">Add tax</span>) ya hata dein (bin wala button), taa ke supplier ke final bill se mil jayein.</li>
+  <li><span class="ui">Supplier invoice number (optional)</span> likhein.</li>
+  <li><span class="ui">Paid now</span> likhein (kuch nahi diya to 0). Baqi raqam aap ke dene wale hisaab mein judh jati hai; bill se zyada diya to zyada raqam advance ban jati hai. Abhi payment karein to <span class="ui">From account</span> chunein jis se paisa gaya, aur chahein to <span class="ui">Paid to</span> aur <span class="ui">Reference</span> likhein aur slip ki photo lagayein (chapter 15 mein "Supplier ko payment karein" dekhein).</li>
+  <li>Total check karein aur <span class="ui">Receive Rs ...</span> dabayein.</li>
+</ol>
+<figure data-shot="po-receive">PO-000004 receive karte hue: khule chawal par 2 kg kaat, pack line "Chakki Atta · 10 kg bag", GST order se bhara hua, freight final bill se add kiya, invoice number likha hua. "With tax" asal cost per kg dikhata hai.</figure>
+<p>Receive dabane par kya hota hai:</p>
+<ul>
+  <li>Stock <strong>warehouse</strong> (godaam) mein jata hai. Shop only cheezein (chicken, gosht) seedhi <strong>shop</strong> mein jati hain. Line par <span class="ui">To warehouse</span> ya <span class="ui">To shop</span> likha hota hai.</li>
+  <li>Kaat ho to sirf baqi stock andar jata hai (48 kg), lekin supplier ko poori quantity (50 kg) ka dena hai. Is liye cost per kg thori barh jati hai.</li>
+  <li>Percent tax jo maal asal mein aaya us par dobara hisaab hota hai. Fixed tax order wala hi rehta hai.</li>
+  <li>Har line <span class="ui">With tax</span> dikhati hai: taxes ke hisse samet us ki cost per kg, L ya piece. Kaat is ko barhata hai, kyun ke wahi bill kam stock par baanta jata hai.</li>
+  <li>Supplier balance taxes samet poore total se barhta hai, <span class="ui">Paid now</span> minus kar ke. Abhi di gayi raqam chune hue account se nikal jati hai.</li>
+  <li>Jin products ki expiry date ho, unka us date ke saath batch banta hai (Expiry dekhein).</li>
+  <li>Audit log ki "Order received" entry final taxes dikhati hai, misaal "Purchase taxes: GST 20%: Rs 4,000".</li>
+</ul>
+<div class="example"><strong>Misaal</strong>50 kg chawal Rs 20,000 ke, 20% GST ke saath Rs 24,000 ke parte hain, yani chawal asal mein Rs 480 per kg ka para, Rs 400 ka nahi. Sale price Rs 480 ko dekh kar rakhein. Order ke page par tax lines aur <span class="ui">Cost incl. tax</span> column hota hai (is mein kaat bhi shamil hai).</div>
+<figure data-shot="po-detail" class="tall">Receive hua order: tax lines, kaat, aur Cost incl. tax column (is mein kaat bhi shamil hai).</figure>
+
+<div class="rules">
+  <div class="do"><h5>Karein</h5><ul><li>Receive dabane se pehle delivery tolein aur ginein.</li><li>Kaat imaandari se record karein. Ye supplier ke hisaab se kaat report mein aati hai, taa ke aap supplier se baat kar sakein.</li><li>Packed khane ki expiry date likhein.</li><li>Supplier ka invoice number likhein, taa ke un ke bill se milaa sakein.</li></ul></div>
+  <div class="dont"><h5>Na karein</h5><ul><li>Maal dukaan mein aane se pehle order receive na karein.</li><li>Ek hi delivery do dafa receive na karein (system ek order ka doosra Receive mana kar deta hai, lekin usi maal ka naya order dobara gin liya jayega).</li><li>Kaat chhupane ke liye received quantity kam na karein. Kaat wala box istemal karein taa ke supplier ka bill durust rahe.</li></ul></div>
+</div>
+
+<h3>Direct stock-in</h3>
+<p>Jo maal bina order ke aaye (misaal roz ki chicken delivery):</p>
+<ol class="steps">
+  <li><span class="ui">Purchase orders</span> par <span class="ui">Direct stock-in</span> dabayein.</li>
+  <li>Supplier chunein aur jo aaya us ki list banayein.</li>
+  <li>Bill par taxes hon to isi form par <span class="ui">Add tax</span> se add karein.</li>
+  <li><span class="ui">Continue to receive</span> dabayein aur "Order receive karein" ki tarah mukammal karein. Taxes Receive window mein phir bhi badal sakte hain.</li>
+</ol>
+<figure data-shot="purchase-orders">Purchase orders ki list: drafts, ordered aur received orders.</figure>
+
+<h3>Supplier ka page aur payments</h3>
+<p>List mein har supplier ka balance hai:</p>
+<ul>
+  <li><span class="ui">Unpaid Rs ...</span>: maal aaya aur payment abhi baqi hai. Aap ne unhein dena hai.</li>
+  <li><span class="ui">Advance Rs ...</span>: aap ka paisa un ke paas hai, pehle diya gaya ya wapis kiye maal ka. Un ki agli deliveries mein kat jata hai.</li>
+  <li><span class="ui">Paid up</span>: kisi taraf kuch baqi nahi.</li>
+</ul>
+<p>List ke upar balance ka filter <span class="ui">All balances</span>, ya sirf <span class="ui">Unpaid</span>, <span class="ui">Advance</span> ya <span class="ui">Paid up</span> dikhata hai.</p>
+<p>Supplier par click karein to <span class="ui">Balance</span>, un ke bank accounts aur chaar tabs nazar aate hain:</p>
+<ul>
+  <li><span class="ui">Statement</span>: khareedari, payments aur returns, chalte hue balance ke saath.</li>
+  <li><span class="ui">Payments</span>: har payment, kis account se gayi, kis ko di, reference, order aur photos ke saath. <span class="ui">Record payment</span> se supplier ko payment karein (chapter 15 mein "Supplier ko payment karein" dekhein). <span class="ui">Void</span> payment cancel karta hai (wajah likhna zaroori hai); ye sirf owner aur <span class="ui">Void supplier payments</span> switch wale staff ko nazar aata hai.</li>
+  <li><span class="ui">Purchase orders</span>: is supplier ke orders.</li>
+  <li><span class="ui">Returns</span>: wapis bheja gaya maal (neeche dekhein).</li>
+</ul>
+<figure data-shot="supplier-detail" class="tall">Supplier ka page: balance (Unpaid Rs 17,975.60), mehfooz bank accounts, aur statement mein opening balance, ek khareedari, do payments aur chalta hua balance.</figure>
+
+<h3>Supplier ko maal wapis karein (debit note)</h3>
+<ol class="steps">
+  <li>Supplier kholein aur <span class="ui">Returns</span> tab par jayein.</li>
+  <li><span class="ui">Return items</span> dabayein.</li>
+  <li><span class="ui">Return from</span> chunein (warehouse ya shop) aur cheezein aur quantity add karein. Cost khaali chhorein to is supplier ki aakhri cost (taxes samet) lagti hai. Cost kam kar sakte hain, barha nahi sakte.</li>
+  <li><span class="ui">Reason (optional)</span> likhein aur <span class="ui">Record return</span> dabayein.</li>
+</ol>
+<p>Stock bahar jata hai aur total aap ke dene wale hisaab se kam ho jata hai. Supplier ke liye debit note print karne ke liye return par <span class="ui">Print</span> dabayein. Sirf wohi products wapis ja sakte hain jo isi supplier se receive hue. Agar returns aap ke dene se zyada hon, to supplier par <span class="ui">Advance</span> dikhta hai, aur un ki agli deliveries mein kat jata hai.</p>
+<figure data-shot="supplier-return">Supplier ka Returns tab, do pise hue biscuit packets ke debit note ke saath.</figure>
+
+<h3>Reorder suggestions</h3>
+<p><span class="ui">Reorder</span> un products ki list deta hai jo kam parne wale hain. Ye pichle 30 din ki sales aur dono jagah ka stock dekhta hai.</p>
+<ol class="steps">
+  <li><span class="ui">Reorder</span> kholein aur <span class="ui">Days to cover</span> likhein (misaal 14).</li>
+  <li>Jo products order karne hain un par tick karein aur har ek ka supplier chunein.</li>
+  <li><span class="ui">Create draft orders</span> dabayein. Har supplier ka ek draft banta hai.</li>
+  <li>Har draft kholein, check karein, phir <span class="ui">Mark as ordered</span> dabayein.</li>
+</ol>
+<figure data-shot="reorder">Reorder page, mashwara di gayi quantities poore packs tak round ki hui.</figure>
+
+<h3>Auto orders (stock kam hone par khud bane drafts)</h3>
+<p>Jab kisi product ka stock kam ho jaye, to system us ka purchase order khud draft kar deta hai. Aap ne sirf draft check kar ke bhejna hai. Upar wala <span class="ui">Reorder</span> waisa hi hai: woh draft banane ka haath wala tareeqa hai.</p>
+<p><strong>Draft kab banta hai?</strong></p>
+<ul>
+  <li>Jab stock product ke low stock alert tak gir jaye, us jagah par jahan woh khareed kar aata hai: <strong>warehouse</strong> (godaam), ya <span class="ui">Shop only</span> cheezon (jaise chicken) ke liye <strong>shop</strong>. Har tabdeeli ginti hai: sale, transfer, adjustment, stock count, conversion, supplier return, aur offline bills jab sync hon.</li>
+  <li>Aam product shop mein kam ho to draft nahi banta. Us ke liye godaam se transfer karein.</li>
+  <li>Agar product pehle se kisi draft ya ordered purchase order par ho, ya inactive ho, to draft nahi banta.</li>
+  <li><strong>Kitna:</strong> pichle 30 din ki sales (returns minus kar ke) plus shuru mein 20% (Auto orders page par badal sakte hain, neeche dekhein), upar ki taraf round, pcs, g ya ml mein. 20% par 50 bike to 60, 100 bike to 120.</li>
+  <li><strong>Kis se:</strong> product ke aakhri receive hue purchase order ka supplier aur cost. Jo product kabhi kisi supplier se receive nahi hua, ya jis ki pichle 30 din mein koi sale nahi hui, us ka draft nahi banta.</li>
+  <li><strong>Har supplier ka ek draft:</strong> usi supplier ka doosra product kam ho to woh usi supplier ke draft mein judh jata hai.</li>
+</ul>
+<div class="example"><strong>Misaal</strong>Zeera Biscuits ka godaam alert 40 packet hai, aur pichle 30 din mein 100 packet bike. Shop mein transfer ke baad godaam mein 38 packet bachte hain, to system Hamza Distributors se aakhri price par 120 packet (100 plus shuru wala 20%) ka draft bana deta hai. Jab usi supplier ka Surf Excel kam ho, woh isi draft mein judh jata hai.</div>
+<div class="note"><strong>Pehle low stock alerts lagayein</strong>Auto orders sirf un products ke liye chalte hain jin ka <span class="ui">Low stock alert: warehouse</span> (shop only cheezon ke liye <span class="ui">Low stock alert: shop</span>) 0 se zyada ho. Ye <span class="ui">Products</span> &gt; row menu &gt; <span class="ui">Edit</span> mein lagayein (chapter 9 mein "Product add karein" dekhein).</div>
+<p><strong>Drafts check karein aur bhejein:</strong></p>
+<ol class="steps">
+  <li><span class="ui">Auto orders</span> kholein (menu mein, Purchasing ke neeche). Is ke saath wala number batata hai ke kitne drafts intezar mein hain. Dashboard par bhi ye <span class="ui">Auto orders to check</span> mein dikhta hai. Dono har minute taaza hote hain.</li>
+  <li>Har draft ek card hai: supplier, PO number aur kab draft hua. Har product ke liye <span class="ui">Stock now</span> (godaam aur shop), <span class="ui">Sold (30 days)</span>, <span class="ui">Order</span>, <span class="ui">Unit cost</span> aur <span class="ui">Total</span>, aur neeche <span class="ui">Order total</span>.</li>
+  <li>Badalna ho to <span class="ui">Edit</span> dabayein. Purchase order ka aam form khulta hai: quantity, price, lines ya supplier badlein aur draft save karein.</li>
+  <li>Jab order supplier ko bhejein, <span class="ui">Mark as ordered</span> dabayein aur confirm karein. Draft is page se hat kar <span class="ui">Purchase orders</span> mein ordered ban kar aa jata hai. Maal aane par usay aam tareeqe se receive karein ("Order receive karein" dekhein).</li>
+  <li>Nahi chahiye to <span class="ui">Cancel</span> dabayein.</li>
+</ol>
+<p>Automatic drafts <span class="ui">Purchase orders</span> ki list mein (Draft filter mein bhi) tab tak nahi aate jab tak ordered mark na hon. Un ke order page par likha hota hai "Created ..., automatically when stock ran low".</p>
+<p><span class="ui">Low stock on no order</span> un kam stock wale products ki list hai jo kisi draft ya ordered order par nahi, un ke stock, sales, aakhri supplier aur ek note ke saath:</p>
+<ul>
+  <li>"Never received from a supplier: order it once from Purchase orders." Pehli dafa is ka aam purchase order banayein. Receive hone ke baad auto orders is ke liye bhi chalte hain.</li>
+  <li>"No sales in the last 30 days." Sales hi nahi, to order ka hisaab nahi banta. Zaroorat ho to khud order karein.</li>
+  <li>"Check low stock now drafts ...": is ka draft ban sakta hai, misaal jab is ka draft cancel hua ho, ya ye pehle se kam tha.</li>
+</ul>
+<p><span class="ui">Check low stock now</span> dabayein to is list ke har us product ka draft ban jata hai jis ka draft ban sakta hai. Message batata hai ke kitne add hue, ya "Nothing new to draft." Cancel hua draft khud dobara nahi banta, jab tak stock alert se upar ja kar phir na gire, ya koi <span class="ui">Check low stock now</span> na dabaye.</p>
+<p><strong>Kitna extra order ho, ye badlein:</strong></p>
+<ol class="steps">
+  <li><span class="ui">Auto orders</span> par <span class="ui">Extra on top of sales (%)</span> mein 0 se 200 tak poora number likhein, maslan 30.</li>
+  <li><span class="ui">Save</span> dabayein. Screen kehti hai "New drafts will order the sales plus 30%."</li>
+</ol>
+<p>0 se 200 ke bahar ka number likhein to "Enter a whole number from 0 to 200" aata hai. Sales ke 30 din wohi rehte hain. Pehle se bane drafts ki quantity nahi badalti; naya percent sirf naye drafts par lagta hai. Tabdeeli <span class="ui">Audit log</span> mein settings change (<span class="ui">Reorder extra percent</span>) ki shakal mein aati hai.</p>
+<p>Kaun: manager, owner aur jin cashiers ka <span class="ui">Purchase orders</span> switch on ho, page dekh sakte hain. <span class="ui">Edit</span>, <span class="ui">Cancel</span>, <span class="ui">Mark as ordered</span>, <span class="ui">Check low stock now</span> aur <span class="ui">Extra on top of sales (%)</span> ke liye <span class="ui">Purchase orders</span> switch on hona chahiye.</p>
+<figure data-shot="auto-orders">Auto orders: upar Extra on top of sales (%), phir Hamza Distributors ka automatic draft, Surf Excel aur Zeera Biscuits ke saath, jo tab bana jab ek transfer ne inhein godaam ke alert tak pohancha diya. Neeche Low stock on no order: Chai Patti ka draft Check low stock now se ban sakta hai, aur Daal Chana kabhi kisi supplier se receive nahi hua.</figure>
+
+<!-- ===================================================================== -->
+<h2 class="chapter" id="stock"><span class="num">11</span>Stock: godaam aur shop</h2>
+
+<p>Dukaan ki do jagah hain: <strong>warehouse</strong> (godaam) aur <strong>shop</strong>. Till shop ke stock se bechta hai, aur godaam se ya minus mein sirf tab jab cashier ijazat de (dekhein <span class="ui">Jab shop ka stock kam ho</span>) ya offline till ka bill sync ho (chapter 8). Koi aur tabdeeli jo stock ko manfi kar de, woh poori ki poori mana ho jati hai. Har tabdeeli <span class="ui">Stock movements</span> mein baad wale balance ke saath likhi jati hai.</p>
+<div class="note"><strong>Cost pending</strong>Jo maal stock aane se pehle bik gaya (minus mein bika), us ki asal cost abhi maloom nahi. Jab tak stock nahi aata, Reports, Dashboard, stock overview, product report aur sale par <span class="ui">Cost pending</span> likha aata hai, aur profit mein un ki cost shamil nahi hoti. Jab purchase receive ho (ya stock cost ke saath aaye), asal cost un sales mein unhi dino par jud jati hai jab woh biki thin, aur warning hat jati hai.</div>
+
+<h3>Stock shop mein transfer karein</h3>
+<ol class="steps">
+  <li><span class="ui">Transfers</span> kholein aur <span class="ui">New transfer</span> dabayein.</li>
+  <li><span class="ui">From</span> aur <span class="ui">To</span> chunein (aam taur par warehouse se shop).</li>
+  <li>Har product scan karein ya dhoondein aur quantity likhein. Pack ka barcode scan karne se us pack ki quantity add hoti hai.</li>
+  <li><span class="ui">Move to shop</span> (ya <span class="ui">Move to warehouse</span>) dabayein.</li>
+</ol>
+<figure data-shot="transfer-new" class="medium">Godaam se shop ka naya transfer.</figure>
+<p>Stock foran shift ho jata hai. Shop only products transfer nahi ho sakte (woh kabhi godaam mein hote hi nahi).</p>
+<figure data-shot="transfers">Transfers ki list.</figure>
+<div class="rules">
+  <div class="do"><h5>Karein</h5><ul><li>Shelf khaali hone se pehle transfer karein. Har subah Dashboard par <span class="ui">Low in the shop</span> dekhein.</li><li>Jitna shelf par le gaye, bilkul utna hi transfer karein.</li></ul></div>
+  <div class="dont"><h5>Na karein</h5><ul><li>Transfer record kiye baghair stock shelf par na le jayein. Cheez shelf par hogi lekin till godaam se kaatne ka poochega.</li><li>Agar stock asal mein godaam mein hai to shop ki kami adjustment se theek na karein. Transfer karein.</li></ul></div>
+</div>
+
+<h3>Stock adjust karein</h3>
+<p><span class="ui">Adjust stock</span> (product menu) us stock ke liye hai jo khareedari, transfer ya sale ke baghair badle.</p>
+<ol class="steps">
+  <li><span class="ui">Location</span> chunein.</li>
+  <li><span class="ui">Reason</span> chunein: <span class="ui">Opening stock</span>, <span class="ui">Stock in</span>, <span class="ui">Wastage</span>, <span class="ui">Damage</span>, <span class="ui">Expired</span>, <span class="ui">Count correction</span> ya <span class="ui">Other</span>. <span class="ui">Other</span> ke liye <span class="ui">Add stock</span> ya <span class="ui">Remove stock</span> chunein.</li>
+  <li>Quantity likhein. <span class="ui">Count correction</span> ke liye <span class="ui">Counted quantity on hand</span> likhein, farq system khud nikaal leta hai.</li>
+  <li>Aane wale stock ke liye <span class="ui">Cost (optional)</span> aur <span class="ui">Expiry date (optional)</span> bhi daal sakte hain.</li>
+  <li><span class="ui">Save adjustment</span> dabayein.</li>
+</ol>
+<figure data-shot="adjust-stock" class="medium">Daal Chana ka Adjust stock.</figure>
+<div class="rules">
+  <div class="do"><h5>Karein</h5><ul><li><span class="ui">Opening stock</span> sirf ek dafa istemal karein, jab POS shuru karein.</li><li>Sahi wajah chunein. Wastage, damage aur expired history mein alag alag dikhte hain.</li><li>Kuch bhi ghair mamooli ho to note likhein.</li></ul></div>
+  <div class="dont"><h5>Na karein</h5><ul><li>Supplier ke maal ke liye <span class="ui">Stock in</span> istemal na karein. Purchase order ya direct stock-in karein, taa ke supplier balance aur cost durust rahein.</li><li>Chori ya ghalti chhupane ke liye adjust na karein. Ginein, aur note likhein.</li></ul></div>
+</div>
+
+<h3>Stock movements aur stock history</h3>
+<p><span class="ui">Stock movements</span> har stock tabdeeli (sales, khareedari, transfers, returns, adjustments, counts, conversions) baad wale balance ke saath dikhata hai. Product ke menu mein <span class="ui">Stock history</span> ek product ki yehi list dikhati hai. "Ye stock kahan gaya?" ka jawab is se milta hai. Har movement ki cost sirf reports permission ke saath nazar aati hai.</p>
+<figure data-shot="movements">Stock movements: har tabdeeli, baad wale balance ke saath.</figure>
+
+<h3>Stock overview</h3>
+<p>Menu mein Inventory &gt; <span class="ui">Stock overview</span> ek hi page par poori dukaan ka stock dikhata hai: godaam aur shop mein kitna hai, us ki cost kitni hai, woh kitne mein bikega, aur chune hue dino mein har product kitna bika. Ye page sirf owner aur us staff ko nazar aata hai jis ki reports on hon.</p>
+<ul>
+  <li>Upar <span class="ui">From</span> aur <span class="ui">To</span> se din chunein. Shuru mein is mahine ki pehli tareekh se aaj tak hota hai. Din sirf sales wale columns badalte hain; stock aur value hamesha is waqt ki hoti hai.</li>
+  <li>Cards: <span class="ui">Warehouse value</span>, <span class="ui">Shop value</span>, <span class="ui">Total stock value</span> (average cost par), <span class="ui">Retail value</span> (sale price par) aur <span class="ui">Expected profit</span> (retail value minus stock value, neeche margin ke saath).</li>
+  <li>Retail value per kg, L ya piece wali sale price se nikalti hai; offer aur pack ki prices is mein istemal nahi hotin. Minus stock 0 gina jata hai. Cards har product ke hain, aur table ki <span class="ui">Total</span> line sirf list wale products ki.</li>
+  <li>Table mein har product ki line: <span class="ui">Warehouse</span>, <span class="ui">Shop</span> aur <span class="ui">Total</span> stock, <span class="ui">Avg cost</span>, <span class="ui">Last cost</span>, <span class="ui">Sale price</span>, <span class="ui">Stock value</span>, <span class="ui">Retail value</span>, <span class="ui">Expected profit</span>, <span class="ui">Margin %</span>, aur chune hue dino ki <span class="ui">Sold</span>, <span class="ui">Revenue</span> aur <span class="ui">Profit earned</span>.</li>
+  <li>Naam se dhoondein, category ya location (<span class="ui">All locations</span>, <span class="ui">Warehouse</span>, <span class="ui">Shop</span>) se filter karein, aur <span class="ui">By stock value</span>, <span class="ui">By revenue</span> ya <span class="ui">By name</span> se tarteeb dein. <span class="ui">CSV</span> filter wali poori list download karta hai.</li>
+  <li>Product ke naam par click karein to us ki <span class="ui">Product report</span> unhi dino ke saath khulti hai.</li>
+</ul>
+<figure data-shot="stock-overview">Shop ke filter ke saath Stock overview: upar paanch value cards, filters, aur har product ki line us ke shop stock, cost, value, expected profit aur margin ke saath. Chune hue dinon ke sales columns right side par aage hain.</figure>
+
+<h3>Product report</h3>
+<p>Product report ek product ki poori kahani ek page par hai. Isay kholne ke do raaste hain: <span class="ui">Stock overview</span> mein product ke naam par click karein, ya <span class="ui">Products</span> &gt; row menu &gt; <span class="ui">Product report</span>. Dono ke liye reports permission chahiye. Upar <span class="ui">Stock overview</span> button wapis list par le jata hai.</p>
+<ul>
+  <li><strong>Upar ke cards:</strong> <span class="ui">Warehouse stock</span>, <span class="ui">Shop stock</span> aur <span class="ui">Total stock</span> (minus ho to <span class="ui">Minus stock</span> likha aata hai), <span class="ui">Avg cost</span>, <span class="ui">Last cost</span>, <span class="ui">Sale price</span>, <span class="ui">Stock value</span>, <span class="ui">Retail value</span> aur <span class="ui">Expected profit</span>.</li>
+  <li><span class="ui">Sales and purchases</span>: chune hue dino (<span class="ui">From</span>, <span class="ui">To</span>) mein <span class="ui">Sold</span>, <span class="ui">Revenue</span>, <span class="ui">Cost of goods sold</span>, <span class="ui">Profit</span> (margin ke saath), <span class="ui">Refunds</span> (aur kitna wapis aaya) aur <span class="ui">Bought</span> (tax samet raqam ke saath). Revenue bill discount aur returns ke baad hai, bilkul profit report ki tarah.</li>
+  <li><span class="ui">By month</span>: pichle 12 mahino ka revenue aur profit ka chart, aur table (<span class="ui">Month</span>, <span class="ui">Sold</span>, <span class="ui">Revenue</span>, <span class="ui">Profit</span>, <span class="ui">Bought</span>).</li>
+  <li>Neeche chaar tabs:
+    <ul>
+      <li><span class="ui">Stock history</span>: har stock tabdeeli, jagah, baad wala balance aur kis ne ki. <span class="ui">Open</span> us sale, order ya count ko kholta hai.</li>
+      <li><span class="ui">Purchases</span>: har khareed: date, supplier, order, quantity (aur kaat), cost aur tax samet total.</li>
+      <li><span class="ui">Sales</span>: har sale line: invoice, quantity, <span class="ui">Sold as</span>, line total, kitna return hua aur status.</li>
+      <li><span class="ui">Price changes</span>: sale price, average cost, last cost aur unit prices ki tabdeeliyan, purani aur nayi value aur kis ne ki.</li>
+    </ul>
+  </li>
+</ul>
+<figure data-shot="product-report">Surf Excel ki product report ka upar wala hissa: stock aur value ke cards, aur is mahine ke Sales and purchases. By month aur chaaron tabs (Stock history, Purchases, Sales, Price changes) page par neeche hain.</figure>
+
+<h3>Expiry dates (FEFO)</h3>
+<p>Jo stock expiry date ke saath aata hai woh <strong>batch</strong> ki shakal mein rakha jata hai. Sales, transfers aur removals ke liye system hamesha woh batch istemal karta hai jo pehle expire ho (FEFO: first expiry, first out, yani jo pehle expire ho woh pehle nikle).</p>
+<ol class="steps">
+  <li><span class="ui">Expiry</span> kholein.</li>
+  <li><span class="ui">Expired</span> tab mein expire ho chuke batches hain. <span class="ui">Expiring soon</span> mein woh batches hain jo <span class="ui">Expiring within</span> mein chune gaye dino ke andar expire honge.</li>
+  <li>Batch par <span class="ui">Remove</span> dabayein, phir <span class="ui">Remove stock</span>, taa ke woh expired ke taur par nikal jaye.</li>
+</ol>
+<figure data-shot="expiry">Expiry page.</figure>
+<p>Jab kisi product ka shop mein expired stock ho to till warning ka nishaan dikhata hai.</p>
+<div class="rules">
+  <div class="do"><h5>Karein</h5><ul><li>Purana stock shelf par aage rakhein, jaisa system maanta hai.</li><li>Har hafte <span class="ui">Expiring soon</span> dekhein aur un cheezon par offer lagayein.</li></ul></div>
+  <div class="dont"><h5>Na karein</h5><ul><li>Expired khana na bechein. Shelf se bhi hatayein aur system se bhi.</li></ul></div>
+</div>
+
+<h3>Stock counts</h3>
+<p>Stock count shelf par asal maal ko system ke stock se milata hai aur farq theek karta hai.</p>
+<ol class="steps">
+  <li><span class="ui">Stock counts</span> kholein aur <span class="ui">New count</span> dabayein.</li>
+  <li><span class="ui">Location</span> chunein aur chahein to ek <span class="ui">Category</span>. <span class="ui">Start count</span> dabayein.</li>
+  <li>Shelves ginein. Barcode scan karne se us line mein ek pack judta hai, ya gini hui quantity likhein.</li>
+  <li>Kaam mehfooz karne ke liye <span class="ui">Save</span> dabayein. Baad mein wapis aa sakte hain.</li>
+  <li>Khatam ho jaye to <span class="ui">Complete count</span> dabayein aur tasdeeq karein.</li>
+</ol>
+<figure data-shot="stock-count" class="tall">Daal &amp; Chawal ka shop count jaari hai, gini hui lines aur un ke farq ke saath.</figure>
+<p>Jo gini hui line system se mukhtalif ho, woh aap ki ginti ke mutabiq theek ho jati hai. Jo lines khaali chhorein woh nahi badaltin. Mukammal count mein <span class="ui">Shortage</span>, <span class="ui">Excess</span> aur <span class="ui">Net variance</span> average cost par dikhte hain. Ye values sirf reports permission ke saath nazar aati hain; is ke baghair sirf quantities dikhti hain. <span class="ui">Cancel count</span> stock badle baghair count band kar deta hai. Line save hone ke baad jo sales hon, woh farq mein nahi ginti.</p>
+<div class="rules">
+  <div class="do"><h5>Karein</h5><ul><li>Ek waqt mein ek category ginein, jab dukaan mein rush na ho.</li><li>Har shelf ginte hi us line ko save karein.</li><li>Complete karne se pehle bari kami ki chhaan been karein.</li></ul></div>
+  <div class="dont"><h5>Na karein</h5><ul><li>Jo shelf nahi gini us ka number na likhein. Usay khaali chhorein.</li><li>Count khula ho to, ho sake to, us category ka receive ya transfer na karein.</li></ul></div>
+</div>
+
+<h3>Conversions (bori se khula stock)</h3>
+<p>Conversion tab karein jab bara pack khol kar khula bechein, misaal ek "Chakki Atta 50 kg bag" ko 50 kg khule "Chakki Atta" mein.</p>
+<ol class="steps">
+  <li><span class="ui">Products</span> par bag ka menu kholein aur <span class="ui">Convert stock</span> dabayein.</li>
+  <li><span class="ui">Location</span> chunein aur bag ki quantity likhein.</li>
+  <li><span class="ui">Convert into</span> mein khula product dhoondein aur us ki quantity likhein.</li>
+  <li>Reports permission ho to window shift hone wali value aur khule product ki nayi cost dikhati hai. Is ke baghair cost aur value chhupi rehti hai, lekin conversion waise hi hoti hai.</li>
+  <li>Agli dafa khud bharne ke liye <span class="ui">Remember this conversion for ...</span> tick karein.</li>
+  <li><span class="ui">Convert</span> dabayein.</li>
+</ol>
+<figure data-shot="convert-stock" class="medium">Atta ki ek 50 kg bori ko khule atta mein convert karte hue. Save ki hui recipe miqdaar khud bhar deti hai.</figure>
+<p>Menu mein <span class="ui">Conversions</span> har conversion ki list hai. Bag ki cost khule product mein chali jati hai, is liye profit durust rehta hai.</p>
+
+<h3>Processing (pisai ya mix karna, maslan chana daal se besan)</h3>
+<p>Ye tab istemal karein jab cheezein chakki (mill) par jayein aur kisi doosre product ki shakal mein wapis aayein, jaise chana daal se besan, ya kali mirch, zeera aur doosre masalon se garam masala. Jo product banega (maslan "Besan"), usay pehle <span class="ui">Products</span> par add karein.</p>
+<h4>Cheezein bhejein</h4>
+<ol class="steps">
+  <li><span class="ui">Processing</span> kholein aur <span class="ui">New processing</span> dabayein.</li>
+  <li><span class="ui">From</span> chunein (shuru mein <span class="ui">Warehouse</span>) aur chahein to <span class="ui">Mill or processed by (optional)</span> mein chakki ka naam likhein.</li>
+  <li><span class="ui">Make into</span> mein woh product dhoondein jo in cheezon se banega.</li>
+  <li><span class="ui">Items to send</span> mein har cheez scan karein ya dhoondein aur us ki quantity likhein.</li>
+  <li><span class="ui">Send for processing</span> dabayein. Cheezein abhi stock se nikal jati hain, aur order par <span class="ui">At processing</span> likha aata hai.</li>
+</ol>
+<h4>Jo wapis aaya, usay receive karein</h4>
+<ol class="steps">
+  <li>Order par <span class="ui">Receive</span> dabayein.</li>
+  <li><span class="ui">Received quantity</span> likhein, ya <span class="ui">Kaat</span> (chakki par kam hua wazan): ek likhne se doosra khud bhar jata hai. Misaal: 10 kg bheja aur 500 g kaat likha, to received mein 9.5 kg bhar jata hai, aur window "500 g (5%) of the 10 kg sent" dikhati hai. Kaat ka box sirf tab nazar aata hai jab bheji gayi har cheez naye product ki tarah naapi jaye (maslan sab kg mein).</li>
+  <li><span class="ui">To</span> chunein (naya stock kahan jayega).</li>
+  <li><span class="ui">Processing charge (optional)</span> likhein: chakki ne jitna liya. <span class="ui">Accounts and expenses</span> permission ho to <span class="ui">Paid from</span> mein woh account chunein jis se ye paisa nikle (balance zero se neeche ja sakta hai), ya <span class="ui">Not paid from an account</span> rehne dein.</li>
+  <li>Reports permission ho to window bheje gaye maal ki value, charge, total, naye product ki per kg cost, aur margin dikhati hai.</li>
+  <li><span class="ui">Catalog</span> switch ho aur till par price abhi badalni ho to <span class="ui">New sale price (optional)</span> likhein, warna khaali chhorein. Chahein to <span class="ui">Expiry date (optional)</span> aur <span class="ui">Note (optional)</span> bhi likh sakte hain.</li>
+  <li><span class="ui">Receive</span> dabayein.</li>
+</ol>
+<p>Naye stock ki cost bheji gayi cheezon ki value plus chakki ka charge hai, jo wapis aaye maal par baant di jati hai. Ye <span class="ui">Avg cost</span> mein mil jati hai aur <span class="ui">Last cost</span> ban jati hai, bilkul khareedari ki tarah. Agar cheezein asal mein bheji hi nahi gayin, to order par <span class="ui">Cancel</span> dabayein, phir <span class="ui">Cancel processing</span>: cheezein wapis wahin chali jati hain jahan se aayi thin.</p>
+
+<!-- ===================================================================== -->
+<h2 class="chapter" id="customers"><span class="num">12</span>Customers aur khata</h2>
+
+<p><span class="ui">Customers</span> har customer aur us ke baqi ki list hai. Sirf baqi wale customers dekhne ke liye <span class="ui">Owes money</span> tick karein.</p>
+<figure data-shot="customers">Customers page.</figure>
+
+<h3>Customer add karein aur credit limit lagayein</h3>
+<ol class="steps">
+  <li><span class="ui">Customers</span> kholein aur <span class="ui">New customer</span> dabayein.</li>
+  <li><span class="ui">Name</span>, <span class="ui">Phone</span> (ek phone sirf ek customer ka ho sakta hai), <span class="ui">Address</span> aur <span class="ui">Notes</span> likhein.</li>
+  <li><span class="ui">Credit limit</span> lagayein: ye customer zyada se zyada kitna udhaar rakh sakta hai. 0 ka matlab koi khata nahi.</li>
+  <li><span class="ui">Add customer</span> dabayein. Baad mein badalna ho to customer khol kar edit karein, phir <span class="ui">Save</span> dabayein.</li>
+</ol>
+<p>Credit limit sirf owner, ya customers permission wala manager ya cashier, laga ya badal sakta hai. Baqi bechne wale till se customer add kar sakte hain, hamesha limit 0 ke saath.</p>
+
+<h3>Khata ka page</h3>
+<p>Customer par click kar ke us ka khata kholein:</p>
+<ul>
+  <li><span class="ui">Statement</span>: chuni hui dates mein har khata sale, return, void aur payment, chalte hue balance ke saath. <span class="ui">Print statement</span> customer ke liye receipt paper par print karta hai.</li>
+  <li><span class="ui">Payments</span>: <span class="ui">Record payment</span> se payment lein. Manager payment void kar sakta hai (wajah ke saath). Is se raqam wapis khate mein aa jati hai.</li>
+</ul>
+<figure data-shot="customer-khata" class="tall">Bilal Ahmed ka khata: ek khata sale aur kuch payment, chalte hue balance ke saath.</figure>
+<div class="rules">
+  <div class="do"><h5>Karein</h5><ul><li>Har khata customer ki munasib limit rakhein, aur har mahine us ka jaiza lein.</li><li>Jab customer pooche kitna baqi hai, statement print kar dein.</li></ul></div>
+  <div class="dont"><h5>Na karein</h5><ul><li>Anjaan walk-in customers ko khata na dein.</li><li>Payment tab tak void na karein jab tak woh waqai ghalti se record na hui ho.</li></ul></div>
+</div>
+
+<!-- ===================================================================== -->
+<h2 class="chapter" id="voids"><span class="num">13</span>Sales, void aur return</h2>
+
+<p><span class="ui">Sales</span> kholein aur sale par click karein: cheezein, waqt, cashier, totals aur agar koi return hua ho. Har line ki cost sirf owner aur reports permission wale staff ko nazar aati hai.</p>
+<ul>
+  <li><span class="ui">Customer saved</span>: customer ki kul bachat, yani offers ki bachat plus bill ka discount. Ye row sirf tab aati hai jab koi bachat hui ho.</li>
+  <li><span class="ui">Offline slip</span>: agar sale offline till par hui thi, to us ki temporary slip ka number (chapter 8).</li>
+</ul>
+<figure data-shot="sale-detail" class="tall">Ek sale jis mein ghee ke ek pouch ka return hua.</figure>
+
+<h3>Poori sale void karein</h3>
+<ol class="steps">
+  <li>Sale kholein aur <span class="ui">Void sale</span> dabayein.</li>
+  <li><span class="ui">Reason</span> likhein aur <span class="ui">Void sale</span> dabayein.</li>
+</ol>
+<p>Har cheez wapis shop ke stock mein jati hai aur paise wapis kiye jate hain. Ye wapis nahi hota. Jis sale ka pehle return ho chuka ho, woh void nahi ho sakti.</p>
+
+<h3>Kuch cheezein return karein</h3>
+<ol class="steps">
+  <li>Sale kholein aur <span class="ui">Return items</span> dabayein.</li>
+  <li>Customer jo wapis laya woh likhein. Jo cheez biki rehni hai usay khaali chhorein. Pack (jaise Box of 8) poore packs mein hi wapis hota hai.</li>
+  <li>Jo cheezein dobara nahi bik saktin (misaal kharab gosht ya leak karta pouch), un par <span class="ui">Back to stock</span> ka tick hata dein.</li>
+  <li><span class="ui">Reason</span> likhein aur <span class="ui">Record return</span> dabayein.</li>
+</ol>
+<figure data-shot="return-items" class="medium">Return items window.</figure>
+<p>Refund bill discount ke baad di gayi price se nikalta hai. Khata wala hissa pehle customer ke khate se kam hota hai. Baqi raqam usi tareeqe se wapis karein jis se customer ne di thi: cash sale ho to cash, warna JazzCash, Easypaisa, bank transfer ya card se bhejein. Sale ke page par likha hota hai, misaal "Refund Rs 300 by JazzCash". Poori sale void karne par bhi yehi hota hai.</p>
+
+<h3>Till par return (receipt ke saath ya baghair)</h3>
+<p>Owner, aur returns permission wale managers aur cashiers ko till par <span class="ui">Return (Alt+T)</span> nazar aata hai.</p>
+<ol class="steps">
+  <li><span class="ui">Return (Alt+T)</span> dabayein.</li>
+  <li><strong>Receipt ke saath:</strong> receipt ke neeche wala barcode scan karein (ya <code>INV-000012</code> likh kar Enter dabayein). Us sale ki <span class="ui">Return items</span> window khul jati hai. Upar wale tareeqe se aage barhein.</li>
+  <li><strong>Receipt ke baghair:</strong> har cheez scan karein, ya naam likh kar chunein (khuli cheez par poochta hai kitni wapis aayi). Pack ka barcode likh kar click karne se woh pack add hota hai. Window mein <span class="ui">Refund in cash</span> nazar aata hai.</li>
+  <li><span class="ui">Reason (optional)</span> likhein aur <span class="ui">Refund Rs ...</span> dabayein. Customer ko itna cash wapis dein.</li>
+</ol>
+<figure data-shot="till-return" class="medium">Ketchup ki ek bottle aur biscuit ke do packet, baghair receipt ke wapis.</figure>
+<p>Receipt ke baghair refund aaj ki price par, cash mein hota hai, aur cheezein foran shop ke stock mein wapis chali jati hain. Return ek refund bill ki tarah save hota hai (misaal RFD-000001). Ye <span class="ui">Sales</span> mein <span class="ui">Returns (no receipt)</span> filter se milta hai. Reports isay refund ginti hain, sale nahi.</p>
+<p>Internet band ho to till par sirf baghair receipt ka cash refund hota hai: chapter 8 mein "Offline refund (manager)" dekhein.</p>
+<div class="note"><strong>Receipt kabhi product nahi samjhi jati</strong>Receipt number INV- se shuru hote hain (offline slip OFF- se), aur koi product barcode INV- ya OFF- se shuru nahi ho sakta. Is liye scan ya to receipt hota hai ya product, dono kabhi nahi. Agar cashier sale wali screen par receipt scan kare, to till batata hai ke ye receipt hai.</div>
+
+<div class="rules">
+  <div class="do"><h5>Karein</h5><ul><li>Hamesha asal wajah likhein. Owner inhein audit log mein parhta hai.</li><li>Refund se pehle cheez aur receipt check karein.</li></ul></div>
+  <div class="dont"><h5>Na karein</h5><ul><li>Customer ke jaane ke baad ghalat cheez "theek" karne ke liye sale void na karein. Return ya adjustment karein, aur note likhein.</li><li>Kharab cheezein wapis stock mein na daalein.</li></ul></div>
+</div>
+
+<!-- ===================================================================== -->
+<h2 class="chapter" id="reports"><span class="num">14</span>Reports</h2>
+
+<p><span class="ui">Reports</span> kholein aur <span class="ui">From</span> aur <span class="ui">To</span> se din chunein. Sales ke numbers un dino ki mukammal sales ke hain, dukaan ke time zone ke mutabiq. Stock aur supplier ke numbers is waqt ke hain. Ye page dekhne ke liye reports permission chahiye.</p>
+<div class="note"><strong>Cost sirf reports permission walon ko nazar aati hai</strong>Jis manager ya cashier ka <span class="ui">Reports</span> switch off ho, use dukaan ki cost prices kahin nazar nahi aatin: average aur last cost, margins, profit, stock value, stock movements ki cost, stock count ki values, conversion ki cost aur value, aur sale lines ki cost. Purchase orders, receiving, supplier statements aur debit notes par supplier bill ki prices phir bhi nazar aati hain, kyun ke order banane aur receive karne ke liye woh zaroori hain. Owner ko hamesha sab nazar aata hai.</div>
+<figure data-shot="reports">Reports page ka upar wala hissa: dates aur summary cards.</figure>
+
+<h3>This month at a glance (Dashboard par)</h3>
+<p>Dukaan kaisi chal rahi hai, is ka sab se jaldi jawab <span class="ui">Dashboard</span> par <span class="ui">This month at a glance</span> mein hai. Ise dekhne ke liye reports permission chahiye.</p>
+<ul>
+  <li><span class="ui">This month</span>: is mahine ab tak ki sales, refunds ke baad, aur bills ki ginti.</li>
+  <li><span class="ui">Last month</span>: poora pichla mahina.</li>
+  <li><span class="ui">Vs last month</span>: is mahine ka muqabla pichle mahine ke unhi dino se, taa ke aadha mahina bhi insaaf se compare ho.</li>
+  <li><span class="ui">Profit this month</span>: refunds ke baad gross profit.</li>
+  <li><span class="ui">Daily sales</span>: is mahine ke har din ka ek bar.</li>
+  <li><span class="ui">Monthly sales</span>: pichle 12 mahino mein har mahine ki sales aur gross profit.</li>
+  <li><span class="ui">Top products</span>: is mahine sab se zyada bikne wale, bill discount se pehle ki sales ke hisaab se.</li>
+  <li><span class="ui">Sales by category</span>: is mahine dukaan ka kaunsa hissa sab se zyada bikta hai, discount aur refunds ke baad.</li>
+</ul>
+<figure data-shot="reports-daily" class="medium">Daily sales: is mahine ke har din ka ek bar.</figure>
+<figure data-shot="reports-monthly" class="medium">Monthly sales: pichle 12 mahino ki sales aur gross profit.</figure>
+<figure data-shot="reports-top-products" class="medium">Is mahine ke top products (sab se zyada bikne wale).</figure>
+<figure data-shot="reports-categories" class="medium">Is mahine category ke hisaab se sales.</figure>
+
+<h3>Reports page par sales charts</h3>
+<p>Reports page aap ke chune hue kisi bhi dino ke liye hai:</p>
+<ul>
+  <li><strong>Summary cards</strong>: <span class="ui">Net sales</span>, <span class="ui">Sales</span> ki ginti, <span class="ui">Average basket</span> (ausat bill), <span class="ui">Refunds</span> aur <span class="ui">Gross profit</span>.</li>
+  <li><span class="ui">Sales by day</span>: chune hue har din ki aamdani, chart aur table mein. Refund usi din ginta hai jis din diya gaya.</li>
+  <li><span class="ui">Sales by month</span>: har mahine ki aamdani aur gross profit. Kitne mahine dikhane hain, chunein.</li>
+  <li><span class="ui">Sales by hour</span>: din ke sab se masroof ghante. Till par staff ki planning ke liye istemal karein.</li>
+  <li><span class="ui">Top products</span>: sab se zyada bikne wale, raqam ke hisaab se ya quantity ke hisaab se.</li>
+</ul>
+<figure data-shot="reports-by-month">Reports page par Sales by month.</figure>
+<figure data-shot="reports-by-hour">Sales by hour: din ke masroof auqaat.</figure>
+
+<h3>Tamam reports</h3>
+<table>
+  <tr><th style="width:26%">Report</th><th>Kya batati hai</th></tr>
+  <tr><td><span class="ui">Sales by cashier</span></td><td>Har cashier ki sales, net sales, aamdani, cost, gross profit aur margin.</td></tr>
+  <tr><td><span class="ui">Profit</span> (<span class="ui">By category</span>, <span class="ui">By product</span>)</td><td>Aap ne kya kamaya: aamdani (discount aur returns ke baad) minus cost. <strong>Margin</strong> aamdani ka percent mein profit hai. Cost mein purchase taxes aur kaat shamil hain.</td></tr>
+  <tr><td><span class="ui">Top products</span></td><td>Sab se zyada bikne wale, sales ki raqam ya quantity ke hisaab se (kg, L aur pieces alag alag compare hote hain).</td></tr>
+  <tr><td><span class="ui">Kaat</span></td><td>Delivery par zaya hua stock jis ka supplier ne bill diya, product aur supplier ke hisaab se, cost par (tax se pehle).</td></tr>
+  <tr><td><span class="ui">Dead stock</span></td><td>Stock mein pare woh products jo aap ke chune hue pichle <span class="ui">Days</span> mein bilkul nahi bike, aur un mein phansa hua paisa.</td></tr>
+  <tr><td><span class="ui">Product margins</span></td><td>Har product aur fixed price unit ke liye: aakhri cost, average cost, sale price aur margin. Nishaan: <span class="ui">No cost</span>, <span class="ui">Loss</span> (cost se kam par bika) aur <span class="ui">Low margin</span> (5% se kam). Sirf nishaan wali lines dekhne ke liye <span class="ui">Show only problems</span> tick karein.</td></tr>
+  <tr><td><span class="ui">Stock value</span></td><td>Godaam aur shop ke stock ki average cost par value, aur kitni cheezein low hain. Har product ki alag value aur sales ke liye <span class="ui">Stock overview</span> dekhein (chapter 11).</td></tr>
+  <tr><td><span class="ui">Payments</span></td><td>Har payment method (Cash, JazzCash, Easypaisa, Bank transfer, Card) ke liye: bills, kitni raqam aayi, us tareeqe se wapis kiye refunds aur net. Khata wale hisse shamil nahi. <span class="ui">CSV</span> button bhi hai.</td></tr>
+  <tr><td><span class="ui">Supplier payables</span></td><td>Aap ne suppliers ko kul kitna dena hai, aur sab se bare balance.</td></tr>
+</table>
+<figure data-shot="reports-profit">Category aur product ke hisaab se profit.</figure>
+<figure data-shot="reports-margins">Product margins, masle wale nishaanon ke saath.</figure>
+
+<h3>Export aur print</h3>
+<ul>
+  <li>Har table par <span class="ui">CSV</span> button hai. Ye table download karta hai jo Excel mein khulti hai.</li>
+  <li><span class="ui">Print / Save as PDF</span> tamam tables print karta hai, ya PDF mein save karta hai.</li>
+</ul>
+<div class="rules">
+  <div class="do"><h5>Karein</h5><ul><li>Har price change ya delivery ke baad <span class="ui">Product margins</span> dekhein.</li><li>Har mahine supplier ke hisaab se kaat ka muqabla karein.</li></ul></div>
+  <div class="dont"><h5>Na karein</h5><ul><li><span class="ui">No cost</span> nishaan wale products ke profit par bharosa na karein. Pehle unhein purchase order par receive karein ya cost daalein.</li></ul></div>
+</div>
+
+<h3>Cash counts</h3>
+<p>Jo bhi till par bechta hai, woh <span class="ui">Point of sale</span> page par <span class="ui">Cash count</span> se apna drawer khud ginta hai (chapter 7 mein "Band karne se pehle cash ginein" dekhein). Har count us shakhs ka counting period band karta hai: us ke pichle approve hue count se ab tak sab kuch. Saare counts dekhne ke liye menu mein <span class="ui">Cash counts</span> kholein. Shuru mein aaj ke counts dikhte hain. Doosre din <span class="ui">From</span> aur <span class="ui">To</span> se chunein. Manager aur owner ko ye page hamesha nazar aata hai. Cashier ko sirf <span class="ui">Reports</span> on hone par, aur woh approve nahi kar sakta.</p>
+<table>
+  <tr><th style="width:26%">Column</th><th>Kya dikhata hai</th></tr>
+  <tr><td><span class="ui">Period</span></td><td>Cashier ke pichle approve hue count (ya <span class="ui">First count</span>) se is count tak.</td></tr>
+  <tr><td><span class="ui">Cashier</span></td><td>Kis ne gina.</td></tr>
+  <tr><td><span class="ui">Expected</span></td><td>Drawer mein kitna cash hona chahiye tha: opening float, plus cash sales, minus cash refunds, plus khata received, har ek total ke neeche. JazzCash, Easypaisa, bank transfer aur card shamil nahi.</td></tr>
+  <tr><td><span class="ui">Counted</span></td><td>Cashier ne kitna cash gina, har note kitne the (misaal "4 × Rs 1,000") aur sikke (misaal "Coins Rs 10").</td></tr>
+  <tr><td><span class="ui">Short/Over</span></td><td><span class="ui">Matches</span> (barabar), <span class="ui">Over by Rs ...</span> (zyada) ya <span class="ui">Short by Rs ...</span> (kam, laal mein).</td></tr>
+  <tr><td><span class="ui">Kept in drawer</span></td><td>Chhutte ke liye cashier ka rakha hua float. Us ka agla period isi se shuru hota hai.</td></tr>
+  <tr><td><span class="ui">Handed over</span></td><td>Gina hua cash minus float: woh cash jo aap cashier se lete hain.</td></tr>
+  <tr><td><span class="ui">Note</span></td><td>Cashier ka note, agar likha ho.</td></tr>
+  <tr><td><span class="ui">Status</span></td><td><span class="ui">Waiting for approval</span>, <span class="ui">Approved</span> ya <span class="ui">Rejected</span>, kis ne review kiya aur wajah ke saath.</td></tr>
+  <tr><td><span class="ui">Sent to accounts</span></td><td>Approval ke baad har account mein kitna gaya.</td></tr>
+</table>
+<p><span class="ui">Waiting for approval</span> filter kisi bhi din ke intezar wale counts dikhata hai, taa ke aap kal ka count subah approve kar sakein. Har cashier ka sirf ek count intezar mein ho sakta hai, aur aap ke review karne ke baad woh dobara gin sakta hai.</p>
+<h4>Count approve ya reject karein (manager ya owner)</h4>
+<p>Manager ke apne count par <span class="ui">Approve</span> aur <span class="ui">Reject</span> buttons ki jagah <span class="ui">Your own count</span> likha aata hai: usay koi doosra manager ya owner review karta hai. Owner apna count khud approve kar sakta hai.</p>
+<ol class="steps">
+  <li>Count check karein: <span class="ui">Expected</span>, <span class="ui">Counted</span>, <span class="ui">Short/Over</span>, <span class="ui">Kept in drawer</span>, <span class="ui">Handed over</span> aur cashier ka note. Har <span class="ui">Short by</span> ke baare mein poochein, aur hawale kiya hua cash cashier se lein.</li>
+  <li><span class="ui">Approve</span> dabayein. Window batati hai ke approve karne se kya jayega, maslan "Approving sends Rs 10,450 cash handed over and Rs 300 JazzCash from Ayesha Khan's count to the accounts set in Settings." Window mein <span class="ui">Approve</span> dabayein.</li>
+  <li>Count ghalat ho to is ki jagah <span class="ui">Reject</span> dabayein, <span class="ui">Reason (optional)</span> likhein aur <span class="ui">Reject count</span> dabayein.</li>
+</ol>
+<p>Approve karne par period ka paisa <span class="ui">Settings</span> &gt; <span class="ui">Sales money</span> (chapter 17) mein chune hue accounts mein jata hai:</p>
+<ul>
+  <li><strong>hawale kiya hua</strong> cash (expected nahi) Cash wale account mein;</li>
+  <li>cashier ki period ki JazzCash, Easypaisa, Bank transfer aur Card ki raqam (sales minus refunds) un ke accounts mein.</li>
+</ul>
+<p>Har account ki history mein ye <span class="ui">Sales takings</span> ki shakal mein, count se link ho kar, dikhta hai. Float kahin nahi bheja jata aur sale nahi ginta: us se cashier ka agla period shuru hota hai. Kami ya zyadti count par rehti hai; account mein sirf woh cash jata hai jo asal mein hawale hua. Har approval sirf apne period ka paisa bhejta hai aur pehle approvals ka bheja hua kabhi nahi badalta.</p>
+<p>Reject karne par kuch nahi hilta aur cashier ka period khula rehta hai: us ke agle count mein sab kuch dobara aata hai. Agar do manager ek hi waqt ek hi count approve karein, to sirf ek approval chalti hai; doosre ko "This cash count is already reviewed" nazar aata hai. Approvals aur rejections audit log mein <span class="ui">Cash count approved</span> aur <span class="ui">Cash count rejected</span> ki shakal mein aate hain.</p>
+<div class="example"><strong>Misaal: ek din mein do counts</strong>Ayesha ka pehla count dopahar 2 baje hai: Rs 12,450 expected aur itna hi gina. Woh Rs 2,000 rakhti hai aur Rs 10,450 hawale karti hai, aur manager approve kar deta hai: Rs 10,450 Cash in shop mein jata hai. Raat 10 baje us ka agla count Rs 2,000 float se shuru hota hai. Us ne Rs 6,000 ki cash sales ki aur Rs 500 khata liya, to <span class="ui">Expected</span> Rs 8,500 hai. Woh Rs 8,450 ginti hai (<span class="ui">Short by Rs 50</span>), Rs 2,000 rakhti hai aur Rs 6,450 hawale karti hai. Isay approve karne par Rs 6,450 jata hai; dopahar 2 baje bheje gaye Rs 10,450 nahi badalte.</div>
+<p>Jo sales manager ya owner khud till par karein, woh bhi isi tarah, un ke apne cash count se, jati hain. Unhein <span class="ui">Money in</span> se add na karein.</p>
+<div class="warn"><strong>Choose a finance account for Cash</strong>Jab tak Cash ka, ya us count mein kisi aur payment ka, account <span class="ui">Settings</span> &gt; <span class="ui">Sales money</span> mein na chuna ho ya band ho, count approve nahi ho sakta. <span class="ui">Approve</span> window phir ye laal warning dikhati hai (maslan "Choose a finance account for Cash and Card"): "A count with this money cannot be approved until one is chosen in Settings under Sales money." Us ka <span class="ui">Approve</span> button band (grey) hota hai. Owner ko <span class="ui">Open Settings</span> link milta hai; manager ko "Ask the owner to choose one." likha nazar aata hai. Jab tak Cash ka account na ho, page ke title ke neeche bhi yehi warning aati hai.</div>
+<figure data-shot="cash-counts">Aaj ke Cash counts. Ayesha Khan ne do dafa gina. Usman Tariq ne pehla count approve kiya: us ka hawale kiya hua cash Cash in shop mein aur JazzCash ki aamdani JazzCash wallet mein gayi, aur us ke float se Ayesha ka agla period shuru hua. Band karte waqt ka count, ek aur sale aur ek khata payment ke baad, Rs 50 kam hai, us ke note ke saath, aur Approve aur Reject ke saath intezar mein hai.</figure>
+<figure data-shot="finance-sales-takings" class="tall">Pehla count approve hone ke baad Cash in shop: aakhri line, Sales takings, Ayesha ka hawale kiya hua cash add karti hai, us ke cash count ke reference ke saath.</figure>
+<div class="rules">
+  <div class="do"><h5>Karein</h5><ul><li>Har shaam cash counts dekhein, har cashier se hawale kiya hua cash lein, aur har count approve ya reject karein.</li><li>Har <span class="ui">Short by</span> ke baare mein usi din poochein, jab cashier ko din yaad ho.</li></ul></div>
+  <div class="dont"><h5>Na karein</h5><ul><li>Cashier ko cash gine baghair band na karne dein. Jis din count na ho, us ki yahan koi line nahi hoti.</li><li>Hawale kiya hua cash haath mein aane se pehle count approve na karein.</li></ul></div>
+</div>
+
+<!-- ===================================================================== -->
+<h2 class="chapter" id="finance"><span class="num">15</span>Finance: accounts, supplier payments aur kharche</h2>
+
+<p><span class="ui">Finance</span> ke pages batate hain ke dukaan ka paisa kahan hai aur kya diya gaya: kis supplier ko, kitna, kis account se (cash, kaunsa bank, kaunsa wallet), kis ke haath, kab, kis order ke liye, slip ki photo ke saath. Dukaan ke baqi kharche bhi yahin hain, paise mein ya stock se li gayi cheezon mein.</p>
+<table>
+  <tr><th style="width:26%">Page</th><th>Kya dikhata hai</th></tr>
+  <tr><td><span class="ui">Overview</span></td><td>Sab accounts ka paisa, suppliers ka hisaab, aur chune hue dinon ki payments aur kharche.</td></tr>
+  <tr><td><span class="ui">Accounts</span></td><td>Har woh jagah jahan dukaan paisa rakhti hai, balance aur history ke saath.</td></tr>
+  <tr><td><span class="ui">Supplier payments</span></td><td>Har supplier ko di gayi har payment.</td></tr>
+  <tr><td><span class="ui">Expenses</span></td><td>Bills, chhote cash kharche aur dukaan ke apne istemal ki cheezein.</td></tr>
+</table>
+<p>Kis ko: manager aur owner ko ye pages nazar aate hain. Cashier ko tab nazar aate hain jab owner us ke liye <span class="ui">Accounts and expenses</span> on kare (aur <span class="ui">Supplier payments</span> page <span class="ui">Supplier payments</span> switch se bhi). Accounts, money in, move aur kharche add karne ke liye <span class="ui">Accounts and expenses</span> chahiye; supplier ko payment ke liye <span class="ui">Supplier payments</span>, aur supplier payment void karne ke liye <span class="ui">Void supplier payments</span>. Money in, move ya kharcha sirf owner void kar sakta hai.</p>
+
+<h3>Paise ke accounts</h3>
+<p>Account woh jagah hai jahan dukaan paisa rakhti hai: dukaan ka cash, bank account, ya JazzCash ya Easypaisa wallet.</p>
+<ol class="steps">
+  <li><span class="ui">Finance</span> &gt; <span class="ui">Accounts</span> kholein aur <span class="ui">Add account</span> dabayein.</li>
+  <li><span class="ui">Name</span> likhein, maslan "Cash in shop" ya "Meezan Bank".</li>
+  <li><span class="ui">Type</span> chunein: <span class="ui">Cash</span>, <span class="ui">Bank</span> ya <span class="ui">Wallet</span>.</li>
+  <li>Bank ke liye <span class="ui">Bank name</span>, <span class="ui">Account title</span> aur <span class="ui">Account number or IBAN</span> likhein. Wallet ke liye <span class="ui">Wallet (JazzCash, Easypaisa)</span>, <span class="ui">Account title</span> aur <span class="ui">Mobile number</span>.</li>
+  <li><span class="ui">Opening balance</span> likhein: is waqt is account mein kitna paisa hai (kuch nahi to 0).</li>
+  <li><span class="ui">Add account</span> dabayein.</li>
+</ol>
+<figure data-shot="finance-accounts">Finance &gt; Accounts: dukaan ka cash, ek bank account aur ek JazzCash wallet, har ek ke balance ke saath. Har line par Money in aur Edit, upar Move money aur Add account.</figure>
+<p>Type aur opening balance baad mein badle nahi ja sakte. <span class="ui">Edit</span> se naam aur bank ki details badalti hain. Jo account band kar dein us ka <span class="ui">Active</span> hata dein: us mein naya paisa nahi aata, aur us ki history rehti hai. List ke upar filter se <span class="ui">All accounts</span> chunein to inactive bhi nazar aate hain.</p>
+
+<h3>Money in aur paisa shift karna</h3>
+<p>Till ki saari sales accounts mein tab jati hain jab un ke cash counts approve hon (chapter 14). Baqi paise ke liye <span class="ui">Money in</span> istemal karein, maslan owner ka apna paisa.</p>
+<ol class="steps">
+  <li>Account ki line par (ya us ke page par) <span class="ui">Money in</span> dabayein.</li>
+  <li><span class="ui">Amount</span> aur <span class="ui">Where it came from</span> likhein, maslan "Owner ka paisa".</li>
+  <li><span class="ui">Date and time</span> khaali chhorein (abhi ke liye), ya jab hua tha woh waqt chunein.</li>
+  <li>Deposit slip ho to us ki photo lagayein, aur <span class="ui">Add money</span> dabayein.</li>
+</ol>
+<p>Jab paisa ek account se doosre mein jaye, maslan cash bank mein jama ho:</p>
+<ol class="steps">
+  <li><span class="ui">Move money</span> dabayein.</li>
+  <li><span class="ui">From</span> aur <span class="ui">To</span> chunein, <span class="ui">Amount</span> likhein, aur chahein to <span class="ui">Note</span>, maslan "Branch mein jama kiya".</li>
+  <li><span class="ui">Move money</span> dabayein. Paisa ek account se nikal kar usi waqt doosre mein aa jata hai.</li>
+</ol>
+
+<h3>Account ki history</h3>
+<p>Account par click karein to us ka page khulta hai: balance aur details, aur chune hue dinon ki har tabdeeli (default aaj, <span class="ui">From</span> aur <span class="ui">To</span> badal sakte hain).</p>
+<ul>
+  <li>Upar <span class="ui">Balance before these dates</span>, neeche <span class="ui">Balance at the end</span>.</li>
+  <li>Har line: <span class="ui">Date</span>, <span class="ui">Type</span> (Opening balance, Money in, Moved in, Moved out, Supplier payment, Expense, Sales takings ya Reversal), <span class="ui">Reference</span>, <span class="ui">Details</span>, <span class="ui">In</span>, <span class="ui">Out</span>, us ke baad ka <span class="ui">Balance</span> aur photos. Photo par click karein to bari dikhti hai.</li>
+  <li>Supplier payment ke reference par click karein to supplier khulta hai, kharche ke reference par kharcha.</li>
+</ul>
+<figure data-shot="finance-account-ledger" class="tall">Meezan Bank account: opening balance, order receive karte waqt supplier ko payment, dukaan se aaya cash, bank se settle hui card sales (slip ki photo ke saath) aur bijli ka bill, har ek ke baad ka balance.</figure>
+<div class="note"><strong>Balance zero se neeche ja sakta hai</strong>Sales accounts mein sirf cash count approve hone par jati hain, is liye us se pehle cash se supplier ya kharche ki payment <span class="ui">Cash in shop</span> ko zero se neeche le ja sakti hai. Intezar wale cash counts approve karein to theek ho jata hai. Cashier jo float drawer mein rakhta hai, woh tab tak kisi account mein nahi jab tak koi agla count usay hawale na kare. Har bank aur wallet account ko har mahine us ki statement se milayein.</div>
+<p>Owner account ke page se money in ya move ko <span class="ui">Void</span> kar sakta hai (wajah zaroori hai). Paisa wapis ho jata hai aur list mein <span class="ui">Reversal</span> ki line aati hai. Supplier payments aur kharche apne apne page se void hote hain.</p>
+
+<h3>Supplier ko payment karein</h3>
+<ol class="steps">
+  <li><span class="ui">Suppliers</span> kholein, supplier par click karein aur <span class="ui">Payments</span> tab kholein.</li>
+  <li><span class="ui">Record payment</span> dabayein aur <span class="ui">Amount</span> likhein.</li>
+  <li><span class="ui">From account</span> chunein: cash, bank ya wallet jis se paisa gaya. Har account ke saath us ka balance dikhta hai.</li>
+  <li><span class="ui">Paid to (optional)</span>: un ka bank account, ya woh shakhs jis ne cash liya (maslan "Rashid ko diya"). Supplier ke mehfooz bank accounts is ke neeche buttons ki shakal mein aate hain; ek dabayein to bhar jata hai.</li>
+  <li><span class="ui">Reference (optional)</span>: transaction ID ya cheque number.</li>
+  <li><span class="ui">Date and time</span> check karein (default abhi). Agar paisa kisi ek order ka hai to <span class="ui">For purchase order (optional)</span> chunein.</li>
+  <li><span class="ui">Photos (receipt, bank slip)</span> ke neeche <span class="ui">Add photo</span> dabayein aur slip ki photo lein ya chunein. Photo nazar aane tak intezar karein. Photo par cross use hata deta hai.</li>
+  <li><span class="ui">Record payment</span> dabayein.</li>
+</ol>
+<figure data-shot="finance-record-payment" class="tall">Upar likha hai ke Al-Rehman Traders ke Rs 17,975.60 unpaid hain. Unhein Meezan Bank se Rs 15,000, un ke mehfooz HBL account mein, transfer reference, order aur bank slip ki photo ke saath.</figure>
+<p>Raqam chune hue account se nikal jati hai aur supplier ke hisaab se kam hoti hai.</p>
+<div class="note"><strong>Pehle payment (advance)</strong>Window ke upar likha hota hai ke abhi kitna unpaid hai. Aap us se zyada de sakte hain, maslan agli delivery ke liye. Phir <span class="ui">Amount</span> box batata hai ke kitna advance mein rakha gaya, aur supplier par <span class="ui">Advance Rs ...</span> dikhta hai. Un ki agli delivery pehle advance mein se katti hai.</div>
+<p><span class="ui">Payments</span> tab par <span class="ui">Void</span> ghalat payment cancel karta hai (wajah zaroori hai). Owner hamesha kar sakta hai. Manager ya cashier sirf tab kar sakta hai jab owner ne us ka <span class="ui">Void supplier payments</span> switch on kiya ho, jo shuru mein band hota hai (pehle se maujood managers ke liye bhi). Is ke baghair <span class="ui">Void</span> button nahi hota. Supplier ka hisaab phir barh jata hai aur paisa usi account mein wapis aa jata hai jis se gaya tha.</p>
+<p><strong>Sab payments ek list mein:</strong> <span class="ui">Finance</span> &gt; <span class="ui">Supplier payments</span> mein sab suppliers ki payments hain, nayi sab se upar, default is mahine ki. Supplier, account ya din chun kar list chhoti karein.</p>
+<figure data-shot="finance-payments">Supplier payments: har payment kis account se gayi, kis ko di, reference, order aur photos.</figure>
+
+<h3>Kharche (Expenses)</h3>
+<p>Kharcha woh paisa hai jo dukaan ke liye diya gaya, ya woh cheezein jo shelf se dukaan ke apne istemal ke liye li gayin, ya dono: bijli ka bill, rickshaw, office ke liye chai aur biscuit.</p>
+<ol class="steps">
+  <li><span class="ui">Finance</span> &gt; <span class="ui">Expenses</span> kholein aur <span class="ui">Add expense</span> dabayein.</li>
+  <li><span class="ui">Category</span> chunein. Ye list owner Settings mein rakhta hai (chapter 17).</li>
+  <li><span class="ui">Paid to</span> likhein: koi shakhs ya jagah, maslan Office.</li>
+  <li><span class="ui">Amount</span> likhein aur <span class="ui">From account</span> chunein. Agar sirf cheezein gayin to amount khaali chhorein.</li>
+  <li><span class="ui">Date and time</span> khaali chhorein (abhi ke liye). Chahein to <span class="ui">Reference (optional)</span> (bill number) aur <span class="ui">Note (optional)</span> likhein.</li>
+  <li><span class="ui">Items from stock (optional)</span>: <span class="ui">Take items from</span> chunein (<span class="ui">Shop</span> ya <span class="ui">Warehouse</span>), phir har product scan ya search karein aur miqdaar likhein.</li>
+  <li>Bill ki photo lagayein aur <span class="ui">Add expense</span> dabayein.</li>
+</ol>
+<figure data-shot="finance-add-expense" class="tall">Office ka kharcha: Cash in shop se doodh aur cheeni ke Rs 650, aur shop ki shelf se 250 g chai aur biscuit ka ek dabba, bill ki photo ke saath.</figure>
+<p>Paisa account se nikal jata hai aur cheezein stock se (<span class="ui">Stock movements</span> mein <span class="ui">Expense</span> ki shakal mein dikhti hain). Cheezein un ki average cost par gini jati hain.</p>
+<p><span class="ui">Expenses</span> page par sab kharche hain, naya sab se upar, default is mahine ke. Upar <span class="ui">Paid out</span> aur, agar aap cost dekh sakte hain, <span class="ui">Items from stock at cost</span>. Void hue kharche nahi gine jate. Category, account, status aur din se filter karein, ya number ya paid to se search karein. Kharche par click karein to us ki cheezein aur photos nazar aati hain.</p>
+<figure data-shot="finance-expenses">Expenses page: bank se bijli ka bill, cash se doodh aur rickshaw, safai ke liye li gayi Surf Excel ki bottle, aur do dafa likha gaya rickshaw ka kiraya jo void hua.</figure>
+<p>Owner kharcha khol kar <span class="ui">Void expense</span> daba sakta hai (wajah zaroori hai). Cheezein stock mein aur paisa account mein wapis aa jata hai.</p>
+
+<h3>Slips aur bills ki photos</h3>
+<ul>
+  <li>Har payment, money in aur kharche par 5 tak photos lag sakti hain. Phone ya tablet par <span class="ui">Add photo</span> camera khol sakta hai.</li>
+  <li>Browser har photo bhejne se pehle chhoti kar deta hai, taa ke jaldi upload ho.</li>
+  <li>Photos dukaan ke apne server par rehti hain, internet par nahi, aur sirf woh staff dekh sakta hai jo woh page khol sakta hai. Backups mein bhi copy hoti hain (chapter 18).</li>
+</ul>
+
+<h3>Finance overview</h3>
+<p>Dukaan ka paisa ek nazar mein dekhne ke liye <span class="ui">Finance</span> &gt; <span class="ui">Overview</span> kholein.</p>
+<ul>
+  <li><span class="ui">In accounts</span>: is waqt sab active accounts mein kitna paisa hai.</li>
+  <li><span class="ui">Unpaid to suppliers</span>: jo maal aaya aur us ki payment abhi baqi hai. <span class="ui">Advance with suppliers</span>: jo paisa pehle de diya, ya wapis kiya gaya maal, jo un ki agli deliveries mein kat jata hai. Dono is waqt ke hain.</li>
+  <li><span class="ui">Paid to suppliers</span> aur <span class="ui">Expenses</span>: chune hue dinon mein kya diya (default is mahina). Expenses card sirf paisa ginta hai, stock se li gayi cheezein nahi.</li>
+  <li>Cards ke neeche: har account ka balance, category ke hisaab se kharche (ek par click karein to woh kharche khulte hain), sab se zyada unpaid wale suppliers aur advance wale suppliers.</li>
+</ul>
+<figure data-shot="finance-overview" class="tall">Is mahine ka Finance overview.</figure>
+<div class="rules">
+  <div class="do"><h5>Karein</h5><ul><li>Har shaam cash counts approve karein, aur bank le jaya gaya cash <span class="ui">Move money</span> se record karein.</li><li>Wohi account chunein jis se paisa sach mein gaya, aur har bank slip aur bill ki photo lagayein.</li><li>Har bank aur wallet account ko har mahine us ki statement se milayein.</li></ul></div>
+  <div class="dont"><h5>Na karein</h5><ul><li>Drawer se supplier ko record kiye baghair payment na karein. Cash count aur supplier ka hisaab dono ghalat ho jayenge.</li><li>Ek bill do dafa na likhein. Ho jaye to owner se ek void karwayein.</li></ul></div>
+</div>
+
+<!-- ===================================================================== -->
+<h2 class="part" id="part-c">Hissa C. Owner (super admin)</h2>
+<p class="part-intro">Owner Hissa B ka sab kuch kar sakta hai, aur saath mein staff accounts, staff permissions, dukaan ki settings, audit log aur backups.</p>
+
+<h2 class="chapter" id="staff"><span class="num">16</span>Staff aur permissions</h2>
+
+<h3>Staff member add karein</h3>
+<ol class="steps">
+  <li><span class="ui">Staff</span> kholein aur <span class="ui">Add staff</span> dabayein.</li>
+  <li><span class="ui">Name</span>, <span class="ui">Email</span> likhein, <span class="ui">Role</span> chunein aur <span class="ui">Password</span> likhein (kam az kam 8 characters, ek harf aur ek number ke saath).</li>
+  <li><span class="ui">Create account</span> dabayein.</li>
+  <li>Us shakhs ko email aur password batayein. Kahein ke <span class="ui">My profile</span> par password badal le.</li>
+</ol>
+<figure data-shot="staff">Staff page.</figure>
+
+<h3>Staff account badlein</h3>
+<p>Har line mein <span class="ui">Role</span> ki list aur ek menu hai jis mein:</p>
+<ul>
+  <li><span class="ui">Edit name</span></li>
+  <li><span class="ui">Set password</span>: naya password lagata hai. Woh shakhs har jagah se sign out ho jata hai.</li>
+  <li><span class="ui">Permissions</span> (managers aur cashiers ke liye, neeche dekhein)</li>
+  <li><span class="ui">Sign out everywhere</span></li>
+  <li><span class="ui">Deactivate</span> / <span class="ui">Activate</span>: deactivate shakhs sign in nahi kar sakta. Staff kabhi delete nahi hota, is liye purani sales par us ka naam rehta hai.</li>
+</ul>
+<p>Role ya password badalne, ya account deactivate karne se woh shakhs sign out ho jata hai. Aap apna role nahi badal sakte, na khud ko deactivate kar sakte hain.</p>
+
+<h3>Staff permissions</h3>
+<ol class="steps">
+  <li><span class="ui">Staff</span> par manager ya cashier ka menu kholein aur <span class="ui">Permissions</span> dabayein.</li>
+  <li>Manager ke liye: jo kaam usay nahi karna, woh band kar dein. <span class="ui">Void supplier payments</span> alag hai: woh tab tak band rehta hai jab tak aap on na karein. Cashier ke liye: bechne ke ilawa jo kaam woh kar sakta hai, woh on kar dein.</li>
+  <li><span class="ui">Save</span> dabayein.</li>
+</ol>
+<figure data-shot="staff-permissions" class="medium">Manager ki permissions: supplier payments aur reports band hain, aur Void supplier payments abhi band hai, jaise har manager ke liye jab tak owner on na kare.</figure>
+<figure data-shot="staff-permissions-cashier" class="medium">Cashier ki permissions: Sell ke ilawa voids and returns aur customers and khata on hain.</figure>
+<table>
+  <tr><th style="width:26%">Switch</th><th>Kis cheez ki ijazat deta hai</th></tr>
+  <tr><td><span class="ui">Catalog</span></td><td>Products aur categories add aur edit karna.</td></tr>
+  <tr><td><span class="ui">Stock</span></td><td>Stock adjust karna aur expired batches nikalna. Stock counts, conversions aur processing bhi.</td></tr>
+  <tr><td><span class="ui">Transfers</span></td><td>Godaam aur shop ke darmiyan stock shift karna.</td></tr>
+  <tr><td><span class="ui">Suppliers</span></td><td>Suppliers add aur edit karna.</td></tr>
+  <tr><td><span class="ui">Supplier payments</span></td><td>Suppliers ki payments record karna (receive par payment aur supplier returns ke liye bhi zaroori).</td></tr>
+  <tr><td><span class="ui">Void supplier payments</span></td><td>Supplier ko di gayi payment cancel karna. Owner ke on karne tak band, managers ke liye bhi.</td></tr>
+  <tr><td><span class="ui">Purchase orders</span></td><td>Purchase orders banana, edit, order aur cancel karna, <span class="ui">Auto orders</span> par bhi. Supplier returns bhi.</td></tr>
+  <tr><td><span class="ui">Receive stock</span></td><td>Purchase orders ko stock mein receive karna.</td></tr>
+  <tr><td><span class="ui">Voids and returns</span></td><td>Sales void karna aur returns lena, internet band hone par till ka cash refund bhi.</td></tr>
+  <tr><td><span class="ui">Sell</span></td><td>Till istemal karna.</td></tr>
+  <tr><td><span class="ui">Customers and khata</span></td><td>Customers aur credit limits edit karna, khata payments void karna.</td></tr>
+  <tr><td><span class="ui">Reports</span></td><td>Poori dukaan ki sales, profit, stock value, supplier balances, reorder, <span class="ui">Stock overview</span> aur <span class="ui">Product report</span> dekhna, aur dukaan ki cost prices (average aur last cost, margins, profit, stock value, stock movement ki cost, count aur conversion ki values, sale line ki cost, kharchon mein gayi cheezon ki cost). Off ho to ye values chhupi rehti hain. Purchase orders, receiving, supplier statements aur debit notes par supplier bill ki prices nazar aati rehti hain.</td></tr>
+  <tr><td><span class="ui">Accounts and expenses</span></td><td>Paise ke accounts add aur edit karna, money in add karna, accounts ke darmiyan paisa shift karna, aur kharche add karna (chapter 15).</td></tr>
+</table>
+<p>Kul 13 switches hain. Naye manager ke liye <span class="ui">Void supplier payments</span> ke ilawa har switch on hota hai; woh har manager ke liye, pehle se maujood ke liye bhi, tab tak band rehta hai jab tak aap on na karein. Naye cashier ka sirf <span class="ui">Sell</span> on hota hai. Tabdeeli us shakhs ke agle click par hi lagoo ho jati hai, dobara sign in ki zaroorat nahi. Kisi ka role badalne se switches us role ki shuruaati haalat par wapis aa jate hain. Owner ke paas hamesha sab kuch hota hai, aur us ke menu mein <span class="ui">Permissions</span> nahi hota.</p>
+
+<h4>Cashier ke liye switch kya kholta hai</h4>
+<p>Cashier ke liye jo switch on ho, woh menu mein us kaam ke zaroori pages bhi khol deta hai.</p>
+<table>
+  <tr><th style="width:26%">Switch</th><th>Cashier ko aur kya milta hai</th></tr>
+  <tr><td><span class="ui">Catalog</span></td><td><span class="ui">Products</span>, <span class="ui">Price change</span> aur <span class="ui">Categories</span> (inactive categories bhi).</td></tr>
+  <tr><td><span class="ui">Stock</span></td><td><span class="ui">Products</span>, <span class="ui">Stock movements</span>, <span class="ui">Expiry</span>, <span class="ui">Stock counts</span>, <span class="ui">Conversions</span> aur <span class="ui">Processing</span>.</td></tr>
+  <tr><td><span class="ui">Transfers</span></td><td><span class="ui">Transfers</span>.</td></tr>
+  <tr><td><span class="ui">Purchase orders</span></td><td><span class="ui">Purchase orders</span> (naya aur edit bhi) aur <span class="ui">Auto orders</span>.</td></tr>
+  <tr><td><span class="ui">Receive stock</span></td><td><span class="ui">Purchase orders</span>, unhein receive karne ke liye.</td></tr>
+  <tr><td><span class="ui">Suppliers</span></td><td><span class="ui">Suppliers</span>.</td></tr>
+  <tr><td><span class="ui">Supplier payments</span></td><td><span class="ui">Suppliers</span> aur <span class="ui">Finance</span> &gt; <span class="ui">Supplier payments</span>.</td></tr>
+  <tr><td><span class="ui">Void supplier payments</span></td><td>Supplier ke <span class="ui">Payments</span> tab par <span class="ui">Void</span> button. Supplier kholne ke liye cashier ko <span class="ui">Suppliers</span> ya <span class="ui">Supplier payments</span> bhi chahiye.</td></tr>
+  <tr><td><span class="ui">Voids and returns</span></td><td>Sale par <span class="ui">Void sale</span> aur <span class="ui">Return items</span>, aur till par <span class="ui">Return</span>.</td></tr>
+  <tr><td><span class="ui">Customers and khata</span></td><td>Customers aur credit limits edit karna, khata payments void karna.</td></tr>
+  <tr><td><span class="ui">Reports</span></td><td><span class="ui">Reports</span>, <span class="ui">Cash counts</span> (sirf dekhna, approve nahi), <span class="ui">Stock overview</span>, <span class="ui">Reorder</span>, Dashboard par kisi bhi din ki sales aur <span class="ui">This month at a glance</span>, aur cost prices.</td></tr>
+  <tr><td><span class="ui">Accounts and expenses</span></td><td><span class="ui">Finance</span> ke pages: <span class="ui">Overview</span>, <span class="ui">Accounts</span>, <span class="ui">Supplier payments</span> aur <span class="ui">Expenses</span>. Supplier ke naam sirf saada text dikhte hain, jab tak <span class="ui">Suppliers</span> ya <span class="ui">Supplier payments</span> bhi on na ho.</td></tr>
+</table>
+<p><span class="ui">Voids and returns</span> ya <span class="ui">Reports</span> on ho to cashier ke <span class="ui">Sales</span> page par har cashier ki sales kisi bhi din ki, dates ke saath, nazar aati hain, taa ke woh refund ke liye koi bhi sale dhoond sake. In ke baghair use sirf apni aaj ki sales nazar aati hain.</p>
+<p>Kuch cheezein switches par nahi chaltin. <span class="ui">Staff</span>, <span class="ui">Settings</span> aur <span class="ui">Audit log</span> sirf owner ke liye hain. Jo bhi bechta hai, woh apna drawer khud ginta hai (till par <span class="ui">Cash count</span>). Counts sirf manager aur owner approve ya reject karte hain, aur manager apna count kabhi nahi: usay koi doosra manager ya owner karta hai. Money in, accounts ke darmiyan move ya kharcha sirf owner void kar sakta hai. <span class="ui">Needs attention</span> Dashboard par, till par <span class="ui">Back to app</span>, aur failed offline bills hatana sirf manager aur owner ke liye hain. <span class="ui">Settings</span> ki <span class="ui">Cashier discount limit</span> har cashier par lagti hai, us ke switches jo bhi hon.</p>
+<div class="rules">
+  <div class="do"><h5>Karein</h5><ul><li>Har shakhs ko apna account dein aur sab se kam role jo us ke kaam ke liye kaafi ho.</li><li>Cashier ke liye sirf woh switch on karein jis ki use zaroorat ho, maslan senior cashier ke liye <span class="ui">Voids and returns</span>.</li><li><span class="ui">Accounts and expenses</span> sirf unhein dein jin par dukaan ke paise ka bharosa ho.</li><li>Jo staff chhor jaye, usi din deactivate karein.</li><li>Kam az kam do owner accounts rakhein, ya owner ka password likh kar mehfooz jagah rakhein.</li></ul></div>
+  <div class="dont"><h5>Na karein</h5><ul><li>Sirf bara discount dene ke liye cashier ko manager na banayein. Limit barhayein ya manager ko sambhalne dein.</li><li>Owner ka login managers ke saath share na karein.</li></ul></div>
+</div>
+
+<!-- ===================================================================== -->
+<h2 class="chapter" id="settings"><span class="num">17</span>Settings</h2>
+<p><span class="ui">Settings</span> kholein, jo badalna hai badlein aur <span class="ui">Save settings</span> dabayein.</p>
+<figure data-shot="settings" class="tall">Settings page, neeche kharchon ki categories aur Sales money ke saath: har payment method ki sales kis account mein jati hain, maslan cash Cash in shop mein aur JazzCash, JazzCash wallet mein.</figure>
+<table>
+  <tr><th style="width:30%">Setting</th><th>Kya karti hai</th></tr>
+  <tr><td><span class="ui">Shop name</span>, <span class="ui">Phone</span>, <span class="ui">Address</span></td><td>Receipts, statements aur debit notes par print hote hain.</td></tr>
+  <tr><td><span class="ui">Currency label</span></td><td>Har raqam ke saath dikhta hai, misaal Rs.</td></tr>
+  <tr><td><span class="ui">Time zone</span></td><td>Misaal Asia/Karachi. Reports mein har din kab shuru hota hai, ye is se tay hota hai.</td></tr>
+  <tr><td><span class="ui">Receipt footer</span></td><td>Har receipt ke neeche print hota hai, misaal aap ki return policy.</td></tr>
+  <tr><td><span class="ui">Cashier discount limit (%)</span></td><td>Cashier bill ka zyada se zyada kitna discount de sakta hai, bill ke percent mein. 0 ka matlab cashier discount nahi de sakta. Manager aur owner par koi limit nahi.</td></tr>
+  <tr><td><span class="ui">Expense categories</span></td><td>Kharcha add karte waqt ye categories milti hain (chapter 15). Kisi ka naam badlein, bin se hatayein, ya <span class="ui">Add category</span> dabayein (30 tak, har ek alag). Naam badalne ya hatane se purane kharche nahi badalte.</td></tr>
+  <tr><td><span class="ui">Sales money</span></td><td>Har payment method (<span class="ui">Cash</span>, <span class="ui">JazzCash</span>, <span class="ui">Easypaisa</span>, <span class="ui">Bank transfer</span>, <span class="ui">Card</span>) ke liye woh account jis mein manager ke cash count approve karne par us ki sales jati hain (chapter 14), ya <span class="ui">No account</span>. Jis method ka account na ho, us ki raqam wala count approve nahi ho sakta, is liye har us method ka account chunein jo dukaan leti hai. Sirf active accounts chune ja sakte hain. Agar chuna hua account baad mein band ho jaye to box mein "This account is closed, so a cash count with this money cannot be approved." likha aata hai. Shuru mein Cash "Cash in shop" mein jata hai.</td></tr>
+  <tr><td><span class="ui">Scale barcodes</span></td><td>Label scale istemal karte hain to <span class="ui">Sell weighed items from scale labels</span> tick karein. Phir <span class="ui">Scale prefix</span> (21 se 29, default 27, scale se match hona chahiye) aur <span class="ui">Scale code digits</span> (4, 5 ya 6, default 5) lagayein. Har tule jane wale product ke form mein <span class="ui">Scale code</span> dein, aur scale par bhi wohi number lagayein.</td></tr>
+</table>
+<div class="example"><strong>Scale label ki misaal</strong>Chicken ka scale code 101 hai, Rs 650 per kg. Scale 1.235 kg ka label print karta hai. Till par scan karne se Chicken 1.235 kg Rs 803 mein add hota hai.</div>
+<p>Settings mein purchase taxes nahi hain. Supplier bill ke taxes har purchase order par aur Receive window mein likhe jate hain (chapter 10 dekhein).</p>
+
+<!-- ===================================================================== -->
+<h2 class="chapter" id="audit"><span class="num">18</span>Audit log, backups aur dukaan chalu karna</h2>
+
+<h3>Audit log</h3>
+<p><span class="ui">Audit log</span> har ahem tabdeeli dikhata hai: kis ne ki, kya badla aur kab. Misaal: price changes, stock adjustments, transfers, counts, conversions, receive hue orders, supplier payments aur returns, paise ke accounts, money in, accounts ke darmiyan moves, kharche, voids, sale returns, khata payments, staff aur settings ki tabdeeliyan. Offline till ki jo sale aaj ki price se mukhtalif price par sync hui, woh "Offline sale at an older price" ke naam se aati hai. Staff, item type ya action se filter karein, ya item ke naam ya number se dhoondein.</p>
+<figure data-shot="audit-log">Audit log.</figure>
+<p>Har hafte parhein. Dekhein: ek hi shakhs ke bohat zyada voids ya returns, aisi price changes jo aap ne nahi kahin, aur bari stock adjustments.</p>
+
+<h3>Backups</h3>
+<p>Dukaan ka saara data (products, stock, sales, customers, suppliers, staff, accounts, kharche) dukaan ke PC par ek database mein hai, aur slips aur bills ki photos usi server par ek folder mein hain. Agar woh PC kharab ho jaye aur backup na ho, to data khatam.</p>
+<ul class="checklist">
+  <li>Roz ek backup banta hai (aap ka developer is ka schedule lagata hai). Is mein slips aur bills ki photos bhi copy hoti hain.</li>
+  <li>Disk mein photos ke liye jagah hai. Har photo chhoti hai, lekin saalon mein jama ho jati hain, aur har backup apni copy rakhta hai.</li>
+  <li>Ek copy dukaan ke PC se door rakhi jati hai: aap ka apna cloud account two-step sign-in ke saath, ya BitLocker se lock USB drive.</li>
+  <li>Hafte mein ek dafa check karein ke aakhri backup aaj ya kal ka hai.</li>
+  <li>Backups private hain. In mein customers ke phone numbers, balances, staff ke password hashes aur bank slips ki photos hain. Inhein kabhi email na karein, na shared folder mein rakhein.</li>
+</ul>
+<div class="warn"><strong>Backup restore karne se saara data badal jata hai</strong>Restore system mein maujood sab kuch, photos samet, mita kar backup wapis le aata hai. Ye sirf aap ka developer kare, POS band kar ke.</div>
+
+<h3>Dukaan chalu karne se pehle</h3>
+<ul class="checklist">
+  <li>Har sample password badal diya gaya hai, aur har staff member ka apna account hai.</li>
+  <li>Settings bhar di gayi hain: dukaan ka naam, phone, pata, receipt footer, discount limit, time zone.</li>
+  <li>Categories, units ke saath products, prices aur barcodes add ho gaye hain. Bina barcode wali cheezon ke labels print ho gaye hain.</li>
+  <li>Godaam aur shop ka opening stock expiry dates ke saath daal diya gaya hai.</li>
+  <li>Suppliers apne opening balances (unpaid, ya jo advance aap pehle de chuke) aur bank accounts ke saath add ho gaye hain. Khata customers credit limits ke saath add ho gaye hain.</li>
+  <li><span class="ui">Finance</span> &gt; <span class="ui">Accounts</span> par paise ke accounts (dukaan ka cash, har bank aur wallet) aaj ke paise ke saath add ho gaye hain. <span class="ui">Settings</span> mein kharchon ki categories aap ki dukaan ke mutabiq hain, aur <span class="ui">Settings</span> &gt; <span class="ui">Sales money</span> mein har payment method ka sahi account chuna hua hai.</li>
+  <li>Hardware test ho gaya hai: scanner (code ke baad Enter dabana chahiye), 80 mm receipt printer, 50 mm label printer, scale labels, cash drawer.</li>
+  <li>PC aur router UPS par hain. PC on hote hi POS khud chal parta hai.</li>
+  <li>Dukaan ke database mein koi sample data nahi.</li>
+</ul>
+<div class="note"><strong>Offline till</strong>Internet band hone par till chalane ke liye browser ek service worker istemal karta hai, jo sirf HTTPS par chalta hai. Is liye hosted server (Linode) par POS hamesha <code>https://</code> address se kholein; HTTPS aap ka developer lagata hai. Har till ke liye ek PC aur us par ek hi browser rakhein, kyun ke offline bills usi browser mein save hote hain. Till ke browser ka site data kabhi clear na karein: jo bills sync nahi hue woh hamesha ke liye mit jayenge. Har cashier apne account se sign in kare, kyun ke har shakhs ke bills sirf us ke sign in hone par sync hote hain. Chalu karne se pehle ek dafa test karein: internet band kar ke ek cash sale karein, phir internet chala kar dekhein ke woh INV- invoice ban gayi (chapter 8).</div>
+
+<!-- ===================================================================== -->
+<h2 class="part" id="part-d">Hissa D. Rozana kaam aur madad</h2>
+<p class="part-intro">Har din, hafte aur mahine ki checklists, aam maslon ke jawab, aur is manual mein istemal hone wale alfaaz.</p>
+
+<h2 class="chapter" id="routines"><span class="num">19</span>Rozana, haftawar aur mahana kaam</h2>
+
+<h3>Har din</h3>
+<h4>Dukaan kholte waqt (cashier)</h4>
+<ul class="checklist">
+  <li>Apne account se sign in karein aur <span class="ui">Point of sale</span> kholein.</li>
+  <li>Ek cheez scan kar ke dekhein ke scanner chal raha hai.</li>
+</ul>
+<h4>Din mein (manager)</h4>
+<ul class="checklist">
+  <li>Dashboard par <span class="ui">Needs attention</span> dekhein.</li>
+  <li>Jo kuch <span class="ui">Low in the shop</span> ho, godaam se transfer karein.</li>
+  <li><span class="ui">Auto orders</span> kholein, drafts check karein aur jo supplier ko bhejein un par <span class="ui">Mark as ordered</span> dabayein.</li>
+  <li>Deliveries receive karein (<span class="ui">Purchase orders</span> &gt; <span class="ui">Receive</span>, ya <span class="ui">Direct stock-in</span>). Kaat aur expiry dates record karein.</li>
+  <li>Returns aur voids saaf wajah ke saath karein.</li>
+  <li>Supplier ki har payment us account ke saath record karein jis se gayi, slip ki photo ke saath, aur har bill ya chhota cash kharcha expense ke taur par (chapter 15).</li>
+</ul>
+<h4>Band karte waqt (cashier)</h4>
+<ul class="checklist">
+  <li>Agar till bar mein <span class="ui">N to sync</span> button ho, to pehle bills sync karein (chapter 8).</li>
+  <li>Apna cash ginein: <span class="ui">Point of sale</span> &gt; <span class="ui">Cash count</span> &gt; <span class="ui">Count cash</span>, phir <span class="ui">Save count</span> (chapter 7).</li>
+  <li>Gina hua cash manager ya owner ke hawale karein.</li>
+  <li>Sign out karein.</li>
+</ul>
+<h4>Band karte waqt (manager ya owner)</h4>
+<ul class="checklist">
+  <li><span class="ui">Cash counts</span> kholein aur har cashier ka count check karein. Har <span class="ui">Short by</span> ke baare mein poochein. Hawale kiya hua cash lein, phir har theek count approve karein, ya reject kar ke cashier se dobara ginwayein.</li>
+  <li><span class="ui">Sales</span> kholein aur aaj ke voids aur returns check karein. Koi ajeeb baat ho to poochein.</li>
+  <li>Agar aap ne khud till par becha, to apna cash bhi isi tarah ginein (chapter 7). Manager ka count koi doosra manager ya owner approve karta hai.</li>
+  <li>Bank le jaya gaya cash <span class="ui">Move money</span> se record karein.</li>
+  <li>Check karein ke aaj ka backup bana.</li>
+</ul>
+
+<h3>Har hafte</h3>
+<ul class="checklist">
+  <li>Kuch categories ginein (<span class="ui">Stock counts</span>). Baari baari badlein taa ke har mahine har category gini jaye.</li>
+  <li><span class="ui">Expiry</span> kholein. Expired stock nikalein aur <span class="ui">Expiring soon</span> par offers ka plan banayein.</li>
+  <li><span class="ui">Reorder</span> kholein aur draft orders banayein.</li>
+  <li><span class="ui">Reports</span> mein <span class="ui">Product margins</span> (<span class="ui">Show only problems</span>) aur <span class="ui">Dead stock</span> dekhein.</li>
+  <li>Owner: <span class="ui">Audit log</span> mein voids, returns, price changes aur stock adjustments parhein.</li>
+  <li>Owner: dukaan ke PC se door rakhi backup copy check karein.</li>
+</ul>
+
+<h3>Har mahine</h3>
+<ul class="checklist">
+  <li><span class="ui">Reports</span> mein poora mahina chunein. Din aur mahine ke hisaab se sales, profit, sab se zyada bikne wale aur supplier ke hisaab se kaat dekhein. Apna record rakhte hain to tables <span class="ui">CSV</span> se export karein.</li>
+  <li><span class="ui">Supplier payables</span> check karein aur suppliers ko payment karein (<span class="ui">Record payment</span>).</li>
+  <li>Poore mahine ke liye <span class="ui">Finance</span> &gt; <span class="ui">Overview</span> kholein: suppliers ko kya diya, category ke hisaab se kharche aur har account ka paisa. Har bank aur wallet ka balance us ki statement se milayein.</li>
+  <li><span class="ui">Owes money</span> tick kar ke <span class="ui">Customers</span> dekhein aur khata ki wasooli karein. Credit limits ka jaiza lein.</li>
+  <li>Owner: <span class="ui">Staff</span> par staff ka jaiza lein. Jo chhor gaya usay deactivate karein. Har manager aur cashier ki <span class="ui">Permissions</span> dekhein.</li>
+</ul>
+
+<!-- ===================================================================== -->
+<h2 class="chapter" id="quick-reference"><span class="num">20</span>Till ka quick reference card</h2>
+<table>
+  <tr><th style="width:25%">Key ya button</th><th>Kya karta hai</th></tr>
+  <tr><td><kbd>F2</kbd></td><td>Search box (yahan scan karein)</td></tr>
+  <tr><td><kbd>F4</kbd></td><td>Cash received</td></tr>
+  <tr><td><kbd>F6</kbd></td><td>Price check (cart mein kuch nahi jata)</td></tr>
+  <tr><td><kbd>F8</kbd></td><td>Complete &amp; print</td></tr>
+  <tr><td><kbd>F9</kbd></td><td>Complete sale</td></tr>
+  <tr><td><kbd>Esc</kbd></td><td>Cart khaali karein (pehle poochta hai) ya window band karein</td></tr>
+  <tr><td><kbd>Alt+H</kbd></td><td>Bill hold karein</td></tr>
+  <tr><td><kbd>Alt+R</kbd></td><td>Held bills (rukka hua bill wapas layein)</td></tr>
+  <tr><td><kbd>Alt+T</kbd></td><td>Return, receipt ke saath ya baghair (owner, aur returns permission wala staff)</td></tr>
+  <tr><td><kbd>Alt+C</kbd></td><td>Customer chunein</td></tr>
+  <tr><td><kbd>Alt+I</kbd></td><td>Discount</td></tr>
+  <tr><td><kbd>Alt+K</kbd></td><td>On khata (customer chunne ke baad)</td></tr>
+  <tr><td><kbd>Alt+X</kbd></td><td>Exact cash</td></tr>
+  <tr><td><kbd>Alt+O</kbd></td><td>Other: JazzCash, Easypaisa, Bank transfer, Card</td></tr>
+  <tr><td><kbd>Alt+S</kbd></td><td>Sales</td></tr>
+  <tr><td><kbd>Alt+B</kbd></td><td>Wapis dashboard par (manager aur owner)</td></tr>
+  <tr><td><kbd>Alt+P</kbd> / <kbd>Alt+N</kbd></td><td>Receipt par: print karein / nayi sale shuru karein</td></tr>
+  <tr><td><kbd>?</kbd> ya keyboard wala button</td><td>Saare keyboard shortcuts dekhein</td></tr>
+  <tr><td><span class="ui">Exact</span>, Rs 500, Rs 1,000, Rs 5,000</td><td>Jaldi cash ki raqam. Cash khaali ho to exact maana jata hai.</td></tr>
+  <tr><td><span class="ui">Other</span> / <span class="ui">Cash</span></td><td>JazzCash, Easypaisa, bank ya card se payment / wapis cash. Har bill ka ek hi tareeqa.</td></tr>
+  <tr><td><span class="ui">Walk-in customer</span></td><td>Khata customer chunein</td></tr>
+</table>
+<div class="rules">
+  <div class="do"><h5>Hamesha</h5><ul><li>Apne account se sign in karein.</li><li>Har cheez scan karein. Naam se sirf tab dhoondein jab barcode scan na ho.</li><li>Total check karein aur baqi paise ginein.</li><li>Till chhorte waqt sign out karein.</li></ul></div>
+  <div class="dont"><h5>Kabhi nahi</h5><ul><li>Kabhi kisi aur ke naam se na bechein.</li><li>Kabhi ijazat se zyada discount na dein.</li><li>Kabhi expired khana na bechein.</li><li>Kabhi manager ke baghair drawer se cash na nikalein.</li></ul></div>
+</div>
+
+<!-- ===================================================================== -->
+<h2 class="chapter" id="troubleshooting"><span class="num">21</span>Maslon ka hal</h2>
+<div class="faq">
+<h4>Scanner kuch add nahi karta</h4>
+<ol>
+  <li>Cursor search box mein laane ke liye <kbd>F2</kbd> dabayein, phir dobara scan karein. Koi aur window khuli ho to pehle usay band karein.</li>
+  <li>Agar screen par "No product found for ..." aaye, to ye barcode kisi product unit par nahi. Manager <span class="ui">Products</span> &gt; <span class="ui">Edit</span> mein unit ke <span class="ui">Barcode</span> mein add kar sakta hai.</li>
+  <li>Agar product abhi add ya change hua hai, to do minute intezar karein ya page reload karein.</li>
+  <li>Agar product inactive hai, ya us ki category inactive hai, to till usay chhupa deta hai.</li>
+  <li>Scanner ko Notepad mein test karein. Usay code type kar ke Enter dabana chahiye. Agar Enter nahi dabata, to scanner ka "Enter suffix" set karein (scanner ka manual dekhein). Tab tak list mein product par click karein: pack ka barcode phir bhi woh pack add karta hai.</li>
+</ol>
+
+<h4>Till godaam se kaatne ka poochta hai, lekin cheez shelf par hai</h4>
+<p>Stock bina transfer ke shelf par le jaya gaya, ya delivery receive nahi hui. Agar cheez godaam se aayi thi, to <span class="ui">Take from warehouse</span> theek hai. Warna manager purchase order receive kare. Agar stock minus mein chala gaya, to shelf gin kar theek karein (<span class="ui">Adjust stock</span> &gt; <span class="ui">Count correction</span>).</p>
+
+<h4>Receipt ghalat print hoti hai</h4>
+<p>Browser ki print window mein: receipt printer chunein, paper size 80 mm (ya printer ke roll ka size), margins None, scale 100%. Agar dukaan ka naam ya footer ghalat hai, to owner usay <span class="ui">Settings</span> mein badle. Yehi print settings barcode labels (50 mm), khata statements aur debit notes par bhi lagti hain.</p>
+
+<h4>Screen par "The owner has turned this off for your account" aata hai</h4>
+<p>Owner ne <span class="ui">Staff</span> &gt; <span class="ui">Permissions</span> par ye kaam aap ke liye band kar diya hai (cashier ke liye: on nahi kiya). Is message ke baad button gayab ho jata hai. Zaroorat ho to owner se poochein.</p>
+
+<h4>Till kehta hai prices badal gayin</h4>
+<p>Aap ka cart khula tha aur manager ne price badal di. Cart ab nayi prices dikhata hai. Customer ko naya total batayein aur dobara complete karein.</p>
+
+<h4>Cost ya margin ghalat lagta hai</h4>
+<p>Product ka aakhri purchase order check karein: cost, kaat aur taxes. <span class="ui">Cost incl. tax</span> column asal cost dikhata hai. Jis product ki koi khareedari nahi, us ki cost nahi hoti, aur Product margins mein <span class="ui">No cost</span> ka nishaan aata hai. Agar aap manager hain aur cost ya margin bilkul nazar nahi aate, to aap ka <span class="ui">Reports</span> switch off hai. Owner se poochein.</p>
+
+<h4>Manager ko cost, margin ya profit nazar nahi aate</h4>
+<p>Owner ne <span class="ui">Staff</span> &gt; <span class="ui">Permissions</span> par is manager ka <span class="ui">Reports</span> switch off kiya hai. Is ke baghair cost prices, margins, profit, stock value, movement ki cost, count aur conversion ki values aur sale line ki cost chhupi rehti hai. Purchase orders, receiving, statements aur debit notes par supplier bill ki prices phir bhi dikhti hain. Agar is manager ko cost dekhni chahiye to owner <span class="ui">Reports</span> on kar de.</p>
+
+<h4>Cash count mein cash kam ya zyada hai</h4>
+<p>Pehle ye check karein: offline bills jo abhi sync nahi hue (<span class="ui">Count cash</span> window in ke baare mein batati hai), JazzCash, Easypaisa, bank ya card ka bill jo cash mein complete ho gaya (ya ulta), ghalat baqi paise, aur khata payment jo cash mein li lekin record nahi ki. Cashier ke bill ka void ya refund us ke count se nikalta hai, chahe paisa manager ne wapas diya ho. Count ghalat ho to manager usay reject karta hai aur cashier dobara ginta hai. Har count mehfooz rehta hai, is liye manager pehla count bhi dekhta hai.</p>
+
+<h4>Account ka balance zero se neeche hai, ya bank se nahi milta</h4>
+<p>Sales accounts mein sirf cash count approve hone par jati hain. Us se pehle <span class="ui">Cash in shop</span> se payment usay zero se neeche le ja sakti hai. <span class="ui">Cash counts</span> kholein, <span class="ui">Waiting for approval</span> chunein aur intezar wale counts approve karein. Cashier jo float drawer mein rakhta hai, woh tab tak kisi account mein nahi jab tak koi agla count usay hawale na kare. Bank ya wallet ke liye account kholein, statement wale din chunein aur har line milayein. Dekhein: ghalat account se record hui payment, add na hua deposit, ya ek hi slip do dafa. Ghalat money in ya move owner void kar sakta hai.</p>
+
+<h4>Cash count approve nahi hota, ya Count cash band (grey) hai</h4>
+<ul>
+  <li><span class="ui">Approve</span> grey hai aur laal "Choose a finance account for ..." likha hai: us payment ka <span class="ui">Settings</span> &gt; <span class="ui">Sales money</span> mein koi account nahi, ya us ka account band hai. Owner wahan active account chune, phir count approve ho sakta hai (chapter 14).</li>
+  <li>Window kehti hai "Another count of this cashier closed this period first. Reject this count.": usay reject karein. Baqi sab cashier ke agle count mein aa jata hai.</li>
+  <li>Cashier ka <span class="ui">Count cash</span> grey hai: us ka pichla count abhi intezar mein hai. Usay approve ya reject karein, phir woh dobara gin sakta hai.</li>
+  <li>Manager ko <span class="ui">Approve</span> aur <span class="ui">Reject</span> ki jagah <span class="ui">Your own count</span> nazar aata hai: ye us ka apna count hai. Usay koi doosra manager ya owner review karta hai.</li>
+</ul>
+
+<h4>Photo upload nahi hoti</h4>
+<p>Har payment, money in ya kharche par 5 tak photos lagti hain. Nayi lagane ke liye kisi ek ko us ke cross se hatayein. Photo (JPG, PNG ya WebP) chunein, PDF ya koi aur file nahi. Photos ke neeche message aaye to internet check karein aur dobara <span class="ui">Add photo</span> dabayein.</p>
+
+<h4>Keyboard shortcut kuch nahi karta</h4>
+<p>Pehle koi khuli window band karein, aur jis box mein type kar rahe hain us se bahar click karein (<kbd>Alt+1</kbd> jaisi page keys type karte waqt aur till par kaam nahi karti). Aap ke account ki keys dekhne ke liye <kbd>?</kbd> dabayein.</p>
+
+<h4>Password bhool gaye</h4>
+<p>Owner se poochein. Owner <span class="ui">Staff</span> kholta hai, aap ki line ka menu kholta hai, <span class="ui">Set password</span> dabata hai aur naya password likhta hai. Us se sign in karein aur <span class="ui">My profile</span> par badal lein. (Sign-in page par <span class="ui">Forgot password?</span> bhi hai, jo reset link email karta hai. Ye sirf tab chalta hai jab dukaan ki email bhejne ki setting lagi ho.)</p>
+
+<h4>"Your account has been deactivated", ya sign in nahi hota</h4>
+<p>Shayad owner ne aap ka account deactivate kar diya hai, ya password badal gaya hai. Owner se poochein.</p>
+
+<h4>Update ke baad "Route not found"</h4>
+<p>Browser mein naya version hai lekin server abhi purana chala raha hai. POS server restart karein (ya agar server khud chalta hai to dukaan ka PC restart karein), phir page reload karein.</p>
+
+<h4>"Could not reach the server"</h4>
+<p>Till par cash sale is message ke baghair offline save ho jati hai (chapter 8). Ye message khata ya JazzCash, Easypaisa, bank ya card wali sale par aata hai. Check karein ke dukaan ka PC on hai aur POS server chal raha hai. Till ki network cable, Wi-Fi ya internet check karein. Phir dobara koshish karein, ya customer se cash lein. Cart mehfooz rehta hai.</p>
+</div>
+
+<!-- ===================================================================== -->
+<h2 class="chapter" id="glossary"><span class="num">22</span>Alfaaz ki fehrist (Glossary)</h2>
+<dl class="glossary two-col">
+  <dt>Advance</dt><dd>Woh paisa jo supplier ke paas aap ka hai: pehle diya gaya, ya payment ke baad wapis kiye maal ka. Un ki agli deliveries mein kat jata hai. Unpaid ka ulat.</dd>
+  <dt>Audit log</dt><dd>Har ahem tabdeeli ki list, kis ne ki aur kab. Sirf owner ke liye.</dd>
+  <dt>Auto order</dt><dd>Woh purchase order jo system khud draft karta hai jab kisi product ka stock us ke low stock alert tak gire: pichle 30 din ki sales plus shuru mein 20% (Auto orders page par badal sakte hain), us ke aakhri supplier se. Aap isay Auto orders page par check kar ke ordered mark karte hain.</dd>
+  <dt>Average cost</dt><dd>Jo kuch khareeda us ka ausat cost per kg, L ya piece, taxes aur kaat samet. Profit aur stock value isi se nikalte hain.</dd>
+  <dt>Batch</dt><dd>Ek product ka woh stock jo ek hi expiry date ke saath aaya.</dd>
+  <dt>Cash count</dt><dd>Till par bechne wale shakhs (cashier, manager ya owner) ka apna drawer note ba note ginna, band karte waqt ya zyada dafa. Har count us ka counting period band karta hai: us ke pichle approve hue count se ab tak sab kuch. System isay us cash se milata hai jo hona chahiye, aur farq dikhata hai. Manager ya owner approve kare to period ka hawale kiya hua cash aur baqi aamdani accounts mein jati hai.</dd>
+  <dt>Cost pending</dt><dd>Stock aane se pehle bike maal (minus mein bika) par likha aata hai. Jab tak stock aa kar asal cost na jure, profit mein us ki cost shamil nahi hoti.</dd>
+  <dt>Credit limit</dt><dd>Khata customer zyada se zyada kitna udhaar rakh sakta hai. 0 ka matlab koi khata nahi.</dd>
+  <dt>Debit note</dt><dd>Supplier ko wapis kiye maal ka print hua parcha. Ye aap ka dena kam karta hai.</dd>
+  <dt>Direct stock-in</dt><dd>Bina purchase order ke aaye maal ko ek hi step mein receive karna.</dd>
+  <dt>EAN-13</dt><dd>Packets par aam 13 digit barcode. Generate se bane dukaan ke barcodes 20 se shuru hote hain. Scale labels 21 se 29 se shuru hote hain.</dd>
+  <dt>Expense (kharcha)</dt><dd>Dukaan ke liye diya gaya paisa (bill, rickshaw, chai), ya dukaan ke apne istemal ke liye stock se li gayi cheezein. Number EXP- se.</dd>
+  <dt>FEFO</dt><dd>First expiry, first out. Jo batch pehle expire ho, woh pehle bikta hai.</dd>
+  <dt>Float</dt><dd>Woh cash jo cashier ginte waqt chhutte ke liye drawer mein rakhta hai (<span class="ui">Keep in drawer (float)</span>). Ye kisi account mein nahi jata aur sale nahi ginta; agla count isi se <span class="ui">Opening float</span> ki shakal mein shuru hota hai.</dd>
+  <dt>Kaat</dt><dd>Shelf tak pohanchne se pehle zaya hone wala stock (bori, mitti, nami, phate packet). Supplier ko is ke paise phir bhi milte hain, is liye ye aap ki cost barhata hai.</dd>
+  <dt>Khata</dt><dd>Customer ka dukaan ke saath chalta hua udhaar ka hisaab.</dd>
+  <dt>Landed cost</dt><dd>Maal ki asal cost: supplier ki price plus purchase taxes ka hissa, kaat ke baad aane wale stock par baanta hua.</dd>
+  <dt>Margin</dt><dd>Sale price ka percent mein profit.</dd>
+  <dt>Money account (paise ka account)</dt><dd>Woh jagah jahan dukaan paisa rakhti hai: dukaan ka cash, bank account ya mobile wallet. Har ek ka balance aur history hoti hai.</dd>
+  <dt>Money in</dt><dd>Haath se account mein add kiya gaya paisa, maslan owner ka apna paisa. Number IN- se.</dd>
+  <dt>Move money</dt><dd>Ek account se doosre mein le jaya gaya paisa, maslan bank mein jama kiya cash. Number MOV- se.</dd>
+  <dt>Offer</dt><dd>Woh unit jis ki fixed price us ki auto price se kam ho (misaal Surf Excel "Offer" Rs 470, aam Rs 500). Receipt par bachat likhi aati hai.</dd>
+  <dt>PO (purchase order)</dt><dd>Supplier ko order: Draft, Ordered, phir Received (ya Cancelled).</dd>
+  <dt>Processing</dt><dd>Cheezein chakki (mill) par bhej kar pisai ya mix se doosra product banwana, maslan chana daal se besan, phir jo wapis aaye usay receive karna.</dd>
+  <dt>Purchase tax</dt><dd>Supplier ke bill par tax ya charge, jaise GST (percent) ya freight (fixed raqam). Har purchase order par likha jata hai aur maal receive karte waqt dobara check hota hai.</dd>
+  <dt>Reversal</dt><dd>Jab payment, money in, move ya kharcha void ho to account ki history mein aane wali line. Ye paisa wapis daalti hai.</dd>
+  <dt>Round off</dt><dd>Bill ko poore rupee ka banane ke liye jo thori raqam judti ya kam hoti hai.</dd>
+  <dt>Sales takings</dt><dd>Ek counting period ka woh paisa jo approve hua cash count kisi account mein bhejta hai (hawale kiya hua cash, ya JazzCash, Easypaisa, bank ya card ki raqam), account ki history mein dikhta hai.</dd>
+  <dt>Scale code</dt><dd>Label scale aur product form mein laga product number, taa ke scale label product dhoond sake.</dd>
+  <dt>Shop only</dt><dd>Woh product (gosht, chicken) jo kabhi godaam mein nahi rakha jata. Seedha shop mein receive hota hai.</dd>
+  <dt>SKU</dt><dd>Stock keeping unit: product ke liye dukaan ka apna chhota code.</dd>
+  <dt>Stock count</dt><dd>Shelves gin kar system ko un ke mutabiq theek karna.</dd>
+  <dt>Sync</dt><dd>Offline till par save hue bills ka internet wapis aane par server par jana.</dd>
+  <dt>Temporary slip</dt><dd>Internet band hone par di gayi receipt, OFF- number ke saath. Sync par sale ko INV- invoice number milta hai.</dd>
+  <dt>Transfer</dt><dd>Godaam aur shop ke darmiyan stock shift karna.</dd>
+  <dt>Unit</dt><dd>Jo size ya pack aap bechte hain (250 g, 1 kg, Box of 8). Ek product ke sab units ka stock ek hi hota hai.</dd>
+  <dt>Void</dt><dd>Poori sale cancel karna. Sab cheezein wapis shop ke stock mein jati hain.</dd>
+</dl>
+
+</main>
+</body>
+</html>

@@ -6,7 +6,8 @@ export function PageHeader({ title, description, actions }) {
         <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
         {description && <p className="text-muted-foreground">{description}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {/* Bottom-aligned so buttons line up with labelled fields such as date pickers. */}
+      {actions && <div className="flex flex-wrap items-end gap-3">{actions}</div>}
     </div>
   );
 }

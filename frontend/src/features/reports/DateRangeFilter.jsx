@@ -4,7 +4,7 @@ import { FormField } from '@/components/form/FormField';
 /** From/To day pickers. Moving one end past the other moves both, so the range stays valid. */
 export function DateRangeFilter({ dateFrom, dateTo, onChange }) {
   return (
-    <div className="flex flex-wrap items-end gap-2">
+    <div className="flex flex-wrap items-end gap-3">
       <FormField label="From">
         <DatePicker
           className="w-40"

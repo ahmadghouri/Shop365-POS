@@ -14,7 +14,7 @@ function createAuthRouter({ limiters, isTrustedOrigin }) {
   const router = Router();
   const trustedOrigin = requireTrustedOrigin(isTrustedOrigin);
 
-  router.post('/login', limiters.auth, validate({ body: loginBody }), controller.login);
+  router.post('/login', limiters.login, validate({ body: loginBody }), controller.login);
   router.post('/refresh', limiters.refresh, trustedOrigin, controller.refresh);
   router.post('/logout', trustedOrigin, controller.logout);
   router.post('/logout-all', authenticate, controller.logoutAll);

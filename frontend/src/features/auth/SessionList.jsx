@@ -1,14 +1,14 @@
 import { useState } from 'react';
-import { Monitor, RefreshCw, Smartphone, Trash2 } from 'lucide-react';
+import { LogOut, Monitor, RefreshCw, Smartphone } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { FormAlert } from '@/components/form/FormAlert';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { formatDateTime } from '@/lib/format';
 
 const MOBILE_PATTERN = /android|iphone|ipad|mobile/i;
-const dateFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 function describeDevice(userAgent) {
   if (!userAgent) return 'Unknown device';
@@ -64,7 +64,7 @@ function SessionRow({ session, onRevoke }) {
           {session.current && <Badge variant="secondary">This device</Badge>}
         </p>
         <p className="text-sm text-muted-foreground">
-          Last active {dateFormatter.format(new Date(session.lastUsedAt))}
+          Last active {formatDateTime(session.lastUsedAt)}
           {session.ip && ` · ${session.ip}`}
         </p>
         {error && <p className="text-sm text-destructive">{error}</p>}
@@ -82,7 +82,7 @@ function SessionRow({ session, onRevoke }) {
             disabled={pending}
             aria-label={`Sign out ${describeDevice(session.userAgent)}`}
           >
-            {pending ? <Spinner label="Signing out device" /> : <Trash2 aria-hidden="true" />}
+            {pending ? <Spinner label="Signing out device" /> : <LogOut aria-hidden="true" />}
             Sign out
           </Button>
         </ConfirmDialog>

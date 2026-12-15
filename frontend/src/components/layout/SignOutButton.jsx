@@ -26,7 +26,7 @@ export function SignOutButton() {
       confirmLabel="Sign out"
       onConfirm={handleLogout}
     >
-      <Button variant="outline" size="sm" disabled={signingOut}>
+      <Button variant="outline" disabled={signingOut}>
         {signingOut ? <Spinner label="Signing out" /> : <LogOut aria-hidden="true" />}
         Sign out
       </Button>

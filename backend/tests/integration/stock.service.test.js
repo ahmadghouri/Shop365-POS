@@ -109,7 +109,7 @@ describe('stock.service', () => {
       const user = await User.create({ name: 'Manager', email: 'm@example.com', passwordHash: 'x' });
       await StockMovement.updateMany({}, { createdBy: user._id });
       const stored = await StockMovement.findById(movements[0]._id).populate('createdBy', 'name').lean();
-      expect(toPublicMovement(stored)).toEqual({
+      expect(toPublicMovement(stored, { includeCost: true })).toEqual({
         id: String(movements[0]._id),
         product: { id: String(productId), name: 'Daal Chana' },
         location: 'shop',
@@ -123,7 +123,7 @@ describe('stock.service', () => {
         createdBy: { id: String(user._id), name: 'Manager' },
         createdAt: stored.createdAt,
       });
-      expect(toPublicMovement(movements[2])).toMatchObject({
+      expect(toPublicMovement(movements[2], { includeCost: true })).toMatchObject({
         type: 'adjustment',
         reason: 'wastage',
         unitCost: null,
@@ -363,6 +363,44 @@ describe('stock.service', () => {
         warehouse: { quantity: 0, lowStockThreshold: 0 },
         shop: { quantity: 0, lowStockThreshold: 0 },
       });
+    });
+  });
+
+  describe('below zero', () => {
+    it('goes below zero only with allowNegative and still uses up the batches', async () => {
+      const productId = await seedStock({ shop: 3 });
+      await seedBatch(productId, 'shop', JAN, 2);
+
+      await expect(apply([change(productId, 'shop', -5)])).rejects.toMatchObject({
+        code: 'INSUFFICIENT_STOCK',
+      });
+      const { balances, movements } = await apply([
+        change(productId, 'shop', -5, { allowNegative: true }),
+      ]);
+
+      expect(balances).toEqual([{ productId: String(productId), location: 'shop', quantity: -2 }]);
+      expect(movements[0].balanceAfter).toBe(-2);
+      expect(await batchesOf(productId, 'shop')).toEqual([['2030-01-31', 0]]);
+    });
+
+    it('fills the minus first, so a new batch holds only what is left', async () => {
+      const productId = await seedStock({ warehouse: -3 });
+
+      await apply([change(productId, 'warehouse', 50, { expiryDate: FEB })]);
+
+      expect(await quantityOf(productId, 'warehouse')).toBe(47);
+      expect(await batchesOf(productId, 'warehouse')).toEqual([['2030-02-28', 47]]);
+    });
+
+    it('adds no batch while the balance stays at or below zero', async () => {
+      const productId = await seedStock({ shop: 5, warehouse: -10 });
+      await seedBatch(productId, 'shop', MAR, 5);
+
+      await transfer([{ productId, productName: 'Daal Chana', quantity: 4 }], 'shop', 'warehouse');
+
+      expect(await quantityOf(productId, 'warehouse')).toBe(-6);
+      expect(await batchesOf(productId, 'warehouse')).toEqual([]);
+      expect(await batchesOf(productId, 'shop')).toEqual([['2030-03-31', 1]]);
     });
   });
 

@@ -8,27 +8,51 @@ import { PageHeader } from '@/components/PageHeader';
 import { QueryState } from '@/components/QueryState';
 import { StatusBadge } from '@/components/StatusBadge';
 import { useAuth } from '@/features/auth/auth-context';
-import { MANAGEMENT_ROLES } from '@/features/auth/roles';
-import { formatSoldAmount } from '@/features/pos/pos-format';
+import { can } from '@/features/auth/roles';
+import { billSaving, formatRate, formatSoldAmount } from '@/features/pos/pos-format';
 import { PrintReceiptButton } from '@/features/pos/Receipt';
+import { CostPendingBadge } from '@/features/reports/CostPending';
 import { ReturnSaleDialog } from '@/features/sales/ReturnSaleDialog';
 import { formatLineQuantity, returnableQuantity } from '@/features/sales/sale-lines';
+import { formatPaidBy, PAYMENT_METHOD_LABELS } from '@/features/sales/payment-methods';
 import { useSale } from '@/features/sales/use-sales';
 import { VoidSaleDialog } from '@/features/sales/VoidSaleDialog';
 import { useSettings } from '@/features/settings/use-settings';
-import { formatDateTime, formatMoney } from '@/lib/format';
+import { formatDateTime, formatMoney, formatQuantity } from '@/lib/format';
 
 const DIALOGS = { void: VoidSaleDialog, return: ReturnSaleDialog };
+
+// A settled change shows only its source, such as the purchase order.
+const COST_CHANGE_NOTES = Object.freeze({
+  closed: 'Kept the cost (stock came back)',
+  cancelled: 'Cancelled (returned or voided)',
+});
 
 function SaleDetail({ sale }) {
   const { user } = useAuth();
   const { data: settings } = useSettings();
   const money = (paisa) => formatMoney(paisa, settings?.currencyLabel);
+  const signedMoney = (paisa) => `${paisa > 0 ? '+' : ''}${money(paisa)}`;
   const [dialog, setDialog] = useState(null);
   const Dialog = dialog && DIALOGS[dialog];
-  const isManager = MANAGEMENT_ROLES.includes(user.role);
+  const canVoid = can(user, 'voidsAndReturns');
+  // Cost follows the reports permission, as on the server.
+  const showCost = can(user, 'reports');
   const isCompleted = sale.status === 'completed';
+  // A return without a receipt: its lines came back and its total went out as a cash refund.
+  const isReturn = sale.status === 'return';
+  const saved = billSaving(sale);
   const itemsById = new Map(sale.items.map((item) => [item.id, item]));
+  const isCash = sale.paymentMethod === 'cash';
+  const refundBy = isCash ? 'in cash' : `by ${PAYMENT_METHOD_LABELS[sale.paymentMethod]}`;
+  // The khata part of a refund comes off the khata; the rest goes back by the payment method.
+  const refundText = (amount, offKhata) =>
+    [
+      (amount > offKhata || offKhata === 0) && `${money(amount - offKhata)} ${refundBy}`,
+      offKhata > 0 && `${money(offKhata)} off the khata`,
+    ]
+      .filter(Boolean)
+      .join(', ');
 
   const columns = [
     {
@@ -40,13 +64,13 @@ function SaleDetail({ sale }) {
     {
       id: 'amount',
       header: 'Amount',
-      className: 'tabular-nums',
+      className: 'text-right tabular-nums',
       cell: (item) => formatSoldAmount(item, settings?.currencyLabel),
     },
     {
       id: 'returned',
       header: 'Returned',
-      className: 'tabular-nums',
+      className: 'pl-6 tabular-nums',
       cell: (item) =>
         item.returnedQuantity ? formatLineQuantity(item, item.returnedQuantity) : '-',
     },
@@ -55,6 +79,69 @@ function SaleDetail({ sale }) {
       header: 'Total',
       className: 'text-right tabular-nums',
       cell: (item) => money(item.lineTotal),
+    },
+    ...(showCost
+      ? [
+          {
+            id: 'cost',
+            header: 'Cost',
+            className: 'text-right tabular-nums',
+            cell: (item) => (
+              <div className="grid justify-items-end gap-1">
+                {money(item.lineCost + item.costAdjustment)}
+                {item.costAdjustment !== 0 && (
+                  <span className="text-xs text-muted-foreground">
+                    {`(${signedMoney(item.costAdjustment)} settled later)`}
+                  </span>
+                )}
+                {item.costPending > 0 && (
+                  <CostPendingBadge quantity={item.costPending} unitType={item.unitType} />
+                )}
+              </div>
+            ),
+          },
+        ]
+      : []),
+  ];
+
+  const unitTypeOf = (change) => itemsById.get(change.lineId).unitType;
+  const rate = (paisa, change) => formatRate(paisa, unitTypeOf(change), settings?.currencyLabel);
+  const costChangeColumns = [
+    {
+      id: 'date',
+      header: 'Date',
+      cell: (change) => formatDateTime(change.createdAt, settings?.timezone),
+    },
+    {
+      id: 'item',
+      header: 'Item',
+      className: 'font-medium whitespace-normal',
+      cell: (change) => change.productName,
+    },
+    {
+      id: 'quantity',
+      header: 'Quantity',
+      className: 'text-right tabular-nums',
+      cell: (change) => formatQuantity(change.quantity, unitTypeOf(change)),
+    },
+    {
+      id: 'unitCost',
+      header: 'Cost per unit',
+      className: 'text-right tabular-nums',
+      cell: (change) => `${rate(change.fromUnitCost, change)} → ${rate(change.toUnitCost, change)}`,
+    },
+    {
+      id: 'amount',
+      header: 'Amount',
+      className: 'text-right tabular-nums',
+      cell: (change) => signedMoney(change.amount),
+    },
+    {
+      id: 'source',
+      header: 'Source',
+      className: 'whitespace-normal',
+      cell: (change) =>
+        [COST_CHANGE_NOTES[change.kind], change.source.label].filter(Boolean).join(' · '),
     },
   ];
 
@@ -69,13 +156,13 @@ function SaleDetail({ sale }) {
         }
         actions={
           <>
-            {isManager && isCompleted && sale.returns.length === 0 && (
+            {canVoid && isCompleted && sale.returns.length === 0 && (
               <Button variant="outline" onClick={() => setDialog('void')}>
                 <Ban aria-hidden="true" />
                 Void sale
               </Button>
             )}
-            {isManager &&
+            {canVoid &&
               isCompleted &&
               sale.items.some((item) => returnableQuantity(item) > 0) && (
               <Button variant="outline" onClick={() => setDialog('return')}>
@@ -83,7 +170,9 @@ function SaleDetail({ sale }) {
                 Return items
               </Button>
             )}
-            <PrintReceiptButton sale={sale} settings={settings} variant="default" />
+            {!isReturn && (
+              <PrintReceiptButton sale={sale} settings={settings} variant="default" />
+            )}
           </>
         }
       />
@@ -91,23 +180,33 @@ function SaleDetail({ sale }) {
       <DetailList
         items={[
           ['Date', formatDateTime(sale.createdAt, settings?.timezone)],
+          ['Offline slip', sale.offlineNo],
           ['Cashier', sale.cashier.name],
+          ['Customer', sale.customer?.name],
+          ['On khata', sale.creditAmount > 0 && money(sale.creditAmount)],
           ['Subtotal', money(sale.subtotal)],
           ['Discount', sale.discount > 0 && money(sale.discount)],
           ['Round off', sale.roundOff !== 0 && money(sale.roundOff)],
-          ['Total', money(sale.total)],
-          ['Cash received', money(sale.cashReceived)],
-          ['Change', money(sale.change)],
+          [isReturn ? 'Refund' : 'Total', money(sale.total)],
+          ['Customer saved', !isReturn && saved > 0 && money(saved)],
+          ['Payment', !isReturn && formatPaidBy(sale)],
+          ['Cash received', isCash && !isReturn && money(sale.cashReceived)],
+          ['Change', isCash && !isReturn && money(sale.change)],
           [
             'Voided',
             sale.void &&
               `${formatDateTime(sale.void.at, settings?.timezone)} by ${sale.void.by.name}: ` +
                 sale.void.reason,
           ],
+          ['Refunded', sale.void && refundText(sale.total, sale.void.creditReversed)],
         ]}
       />
 
-      <DataTable caption="Sold items" columns={columns} rows={sale.items} />
+      <DataTable
+        caption={isReturn ? 'Returned items' : 'Sold items'}
+        columns={columns}
+        rows={sale.items}
+      />
 
       {sale.returns.length > 0 && (
         <section className="grid gap-3" aria-labelledby="sale-returns">
@@ -118,7 +217,7 @@ function SaleDetail({ sale }) {
             {sale.returns.map((saleReturn) => (
               <li key={saleReturn.id} className="grid gap-1 rounded-md border p-3">
                 <span className="font-medium">
-                  Refund {money(saleReturn.refundTotal)} ·{' '}
+                  Refund {refundText(saleReturn.refundTotal, saleReturn.creditRefund)} ·{' '}
                   {formatDateTime(saleReturn.createdAt, settings?.timezone)} by{' '}
                   {saleReturn.createdBy.name}
                 </span>
@@ -136,6 +235,15 @@ function SaleDetail({ sale }) {
               </li>
             ))}
           </ul>
+        </section>
+      )}
+
+      {showCost && sale.costAdjustments?.length > 0 && (
+        <section className="grid gap-3" aria-labelledby="sale-cost-changes">
+          <h2 id="sale-cost-changes" className="text-lg font-semibold">
+            Cost changes
+          </h2>
+          <DataTable caption="Cost changes" columns={costChangeColumns} rows={sale.costAdjustments} />
         </section>
       )}
 

@@ -40,6 +40,11 @@ async function listPayments(req, res) {
   res.json({ data: result });
 }
 
+async function listAllPayments(req, res) {
+  const result = await paymentService.listAllPayments(req.validated.query);
+  res.json({ data: result });
+}
+
 async function createPayment(req, res) {
   const { payment, supplier, replayed } = await paymentService.createPayment({
     userId: req.auth.userId,
@@ -65,6 +70,7 @@ module.exports = {
   updateSupplier,
   getStatement,
   listPayments,
+  listAllPayments,
   createPayment,
   voidPayment,
 };

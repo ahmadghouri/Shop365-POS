@@ -10,6 +10,14 @@ const MOVEMENT_TYPES = Object.freeze([
   'sale',
   'sale_void',
   'sale_return',
+  'convert_out',
+  'convert_in',
+  'supplier_return',
+  'expense',
+  'expense_void',
+  'processing_out',
+  'processing_in',
+  'processing_return',
 ]);
 
 const ADJUSTMENT_REASONS = Object.freeze([
@@ -40,7 +48,7 @@ const stockMovementSchema = new Schema(
         message: 'Quantity must be a non-zero integer',
       },
     },
-    balanceAfter: { type: Number, required: true, min: 0 },
+    balanceAfter: { type: Number, required: true },
     unitCost: { type: Number, min: 0 },
     reason: { type: String, enum: ADJUSTMENT_REASONS },
     note: { type: String, trim: true, maxlength: 500, default: '' },
@@ -67,8 +75,8 @@ stockMovementSchema.index(
   },
 );
 
-/** Public shape. Populate `createdBy` with the user's name. */
-function toPublicMovement(movement) {
+/** Public shape. Populate `createdBy` with the user's name. `unitCost` only with `includeCost`. */
+function toPublicMovement(movement, { includeCost = false } = {}) {
   const { createdBy, ref } = movement;
   return {
     id: String(movement._id),
@@ -81,7 +89,7 @@ function toPublicMovement(movement) {
     type: movement.type,
     quantity: movement.quantity,
     balanceAfter: movement.balanceAfter,
-    unitCost: movement.unitCost ?? null,
+    ...(includeCost ? { unitCost: movement.unitCost ?? null } : {}),
     reason: movement.reason ?? null,
     note: movement.note,
     ref: ref?.kind ? { kind: ref.kind, id: String(ref.id) } : null,

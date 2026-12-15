@@ -96,7 +96,7 @@ test.describe('staff management', () => {
     await loginViaUi(page, staff);
     await expect(page.getByRole('heading', { name: `Welcome, ${staff.name}` })).toBeVisible();
     // The new manager role shows management pages such as Reports.
-    await expect(page.getByRole('link', { name: 'Reports' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Reports', exact: true })).toBeVisible();
 
     await admin.context.close();
   });

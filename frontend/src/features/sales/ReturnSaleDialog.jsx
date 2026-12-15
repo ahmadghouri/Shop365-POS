@@ -37,7 +37,7 @@ function returnErrorMessage(error, items) {
  * Takes items back from a completed sale. The refund is worked out by the server from the price
  * paid after the bill discount. Unticked "Back to stock" (spoiled meat) leaves stock unchanged.
  */
-export function ReturnSaleDialog({ sale, onClose }) {
+export function ReturnSaleDialog({ sale, onClose, onCloseAutoFocus }) {
   const createReturn = useCreateSaleReturn();
   // Quantities are in base units; a unit line is typed as a whole count of its unit.
   const [lines, setLines] = useState(() =>
@@ -105,6 +105,7 @@ export function ReturnSaleDialog({ sale, onClose }) {
       pending={createReturn.isPending}
       error={message}
       onSubmit={handleSubmit}
+      onCloseAutoFocus={onCloseAutoFocus}
       className="sm:max-w-3xl"
     >
       <div className="rounded-md border">

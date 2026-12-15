@@ -8,11 +8,30 @@ import { FormField } from '@/components/form/FormField';
 import { SubmitButton } from '@/components/form/SubmitButton';
 import { PageHeader } from '@/components/PageHeader';
 import { QueryState } from '@/components/QueryState';
-import { linesError, linesTotal } from '@/features/products/form-rows';
+import { lineKey, linesError, linesTotal } from '@/features/products/form-rows';
 import { lineErrorMessage } from '@/features/products/line-errors';
 import { LineItemsEditor } from '@/features/products/LineItemsEditor';
+import { formatRate } from '@/features/pos/pos-format';
 import {
+  applyTaxes,
+  costsWithTax,
+  discountError,
+  discountFromRow,
+  landedCostLabel,
+  taxesError,
+  taxesFromRows,
+  toDiscountRow,
+  toTaxRow,
+} from '@/features/purchase-orders/purchase-taxes';
+import { DiscountField } from '@/features/purchase-orders/DiscountField';
+import { LastPurchase } from '@/features/purchase-orders/PurchaseHistory';
+import { SalePriceWarning } from '@/features/purchase-orders/SalePriceWarning';
+import { TaxRows } from '@/features/purchase-orders/TaxRows';
+import { TaxSummary } from '@/features/purchase-orders/TaxSummary';
+import {
+  lastPurchaseOf,
   useCreatePurchaseOrder,
+  useLastPurchases,
   usePurchaseOrder,
   useUpdatePurchaseOrder,
 } from '@/features/purchase-orders/use-purchase-orders';
@@ -20,15 +39,19 @@ import { useSettings } from '@/features/settings/use-settings';
 import { SupplierSelect } from '@/features/suppliers/SupplierSelect';
 import { formatMoney } from '@/lib/format';
 
-// Order lines keep the editor's shape, so a draft opens with its lines as they were saved.
+// Order lines keep the editor's shape, so a draft opens with its lines (and packs) as saved.
 function toLines(order) {
-  return (order?.items ?? []).map(({ productId, productName, unitType, quantity, unitCost }) => ({
-    productId,
-    productName,
-    unitType,
-    quantity,
-    unitCost,
-  }));
+  return (order?.items ?? []).map(
+    ({ productId, productName, unitId, unitLabel, unitType, quantity, unitCost }) => ({
+      productId,
+      productName,
+      unitId,
+      unitLabel,
+      unitType,
+      quantity,
+      unitCost,
+    }),
+  );
 }
 
 function PurchaseOrderForm({ order }) {
@@ -44,12 +67,30 @@ function PurchaseOrderForm({ order }) {
   const [expectedDate, setExpectedDate] = useState(order?.expectedDate?.slice(0, 10) ?? '');
   const [notes, setNotes] = useState(order?.notes ?? '');
   const [lines, setLines] = useState(() => toLines(order));
+  const [taxRows, setTaxRows] = useState(() => (order?.taxes ?? []).map(toTaxRow));
+  const [discountRow, setDiscountRow] = useState(() => toDiscountRow(order?.discount));
   const [message, setMessage] = useState(null);
-  const total = linesTotal(lines);
+  const lastPurchases = useLastPurchases(lines.map((line) => line.productId));
+  const currencyLabel = settings?.currencyLabel;
+  const subtotal = linesTotal(lines);
+  const { discount, taxes, total } = applyTaxes(
+    taxesFromRows(taxRows),
+    subtotal,
+    discountFromRow(discountRow),
+  );
+  const discountAmount = discount?.amount ?? 0;
+  const unitCosts = costsWithTax(lines, total - (subtotal - discountAmount), discountAmount);
+  const showBill = taxes.length > 0 || discountAmount > 0;
+  const costLabel = landedCostLabel(taxes.length > 0, discountAmount > 0);
+  const costByLine = new Map(lines.map((line, index) => [lineKey(line), unitCosts[index]]));
 
   async function handleSubmit(event) {
     event.preventDefault();
-    const problem = supplierId ? linesError(lines, { withCost: true }) : 'Choose a supplier.';
+    const problem = supplierId
+      ? (linesError(lines, { withCost: true }) ??
+        discountError(discountRow, subtotal) ??
+        taxesError(taxRows))
+      : 'Choose a supplier.';
     if (problem) {
       setMessage(problem);
       return;
@@ -57,7 +98,14 @@ function PurchaseOrderForm({ order }) {
     setMessage(null);
 
     const fields = {
-      items: lines.map(({ productId, quantity, unitCost }) => ({ productId, quantity, unitCost })),
+      items: lines.map(({ productId, unitId, quantity, unitCost }) => ({
+        productId,
+        ...(unitId ? { unitId } : {}),
+        quantity,
+        unitCost,
+      })),
+      taxes: taxesFromRows(taxRows),
+      discount: discountFromRow(discountRow),
       notes: notes.trim(),
     };
     try {
@@ -108,11 +156,40 @@ function PurchaseOrderForm({ order }) {
         lines={lines}
         onChange={setLines}
         withCost
-        currencyLabel={settings?.currencyLabel}
+        withPacks
+        currencyLabel={currencyLabel}
+        costNote={(line) =>
+          showBill &&
+          costByLine.get(lineKey(line)) !== null && (
+            <span className="text-xs text-muted-foreground">
+              {costLabel.charAt(0).toUpperCase() + costLabel.slice(1)}:{' '}
+              {formatRate(costByLine.get(lineKey(line)), line.unitType, currencyLabel)}
+            </span>
+          )
+        }
+        lastCost={(line) => (
+          <LastPurchase
+            product={{ id: line.productId, name: line.productName }}
+            purchase={lastPurchaseOf(lastPurchases, line.productId)}
+          />
+        )}
       />
-      <p className="text-right text-lg font-semibold tabular-nums">
-        Total: {formatMoney(total, settings?.currencyLabel)}
-      </p>
+      <DiscountField discount={discountRow} onChange={setDiscountRow} currencyLabel={currencyLabel} />
+      <TaxRows taxes={taxRows} onChange={setTaxRows} currencyLabel={currencyLabel} />
+      {showBill ? (
+        <TaxSummary
+          subtotal={subtotal}
+          discount={discount}
+          taxes={taxes}
+          total={total}
+          currencyLabel={currencyLabel}
+        />
+      ) : (
+        <p className="text-right text-lg font-semibold tabular-nums">
+          Total: {formatMoney(total, currencyLabel)}
+        </p>
+      )}
+      <SalePriceWarning lines={lines} unitCosts={unitCosts} currencyLabel={currencyLabel} />
       <FormField label="Notes (optional)">
         <Textarea
           maxLength={1000}

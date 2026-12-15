@@ -18,10 +18,11 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 };
 
-// jsdom has no matchMedia (toasts and the sidebar read it), so no media query matches.
+// jsdom has no matchMedia (toasts and the sidebar read it). Only reduced motion matches, so
+// charts skip their animations.
 if (typeof window !== 'undefined') {
   window.matchMedia ??= (query) => ({
-    matches: false,
+    matches: query === '(prefers-reduced-motion: reduce)',
     media: query,
     onchange: null,
     addEventListener: () => {},

@@ -1,6 +1,14 @@
+const { recordAudit } = require('../lib/audit');
 const { badRequest, conflict, notFound } = require('../lib/errors');
 const { paginate } = require('../lib/pagination');
-const { lineTotal, weightedAverageCost } = require('../lib/pricing');
+const {
+  landedUnitCost,
+  lineTotal,
+  purchaseDiscountAmount,
+  purchaseTaxAmounts,
+  splitByWeight,
+  weightedAverageCost,
+} = require('../lib/pricing');
 const { escapeRegex } = require('../lib/search');
 const { runInTransaction } = require('../lib/transaction');
 const { nextNumber } = require('../models/Counter');
@@ -27,6 +35,19 @@ const sumLines = (items, quantityField, costField) =>
     0,
   );
 
+const netQuantity = (line) => line.receivedQuantity - line.kaatQuantity;
+
+/** The full line cost and its tax share spread over the stocked (net) quantity, per price unit. */
+const stockedUnitCost = (line) =>
+  landedUnitCost({
+    quantity: line.receivedQuantity,
+    unitCost: line.receivedUnitCost,
+    taxAmount: line.taxAmount ?? 0,
+    discountAmount: line.discountAmount ?? 0,
+    unitType: line.unitType,
+    stockedQuantity: netQuantity(line),
+  });
+
 /** `YYYY-MM-DD` as a Date at UTC midnight. */
 const toDate = (day) => new Date(`${day}T00:00:00.000Z`);
 
@@ -47,9 +68,12 @@ async function getPurchaseOrder(purchaseOrderId) {
   return toPublicPurchaseOrder(order);
 }
 
-/** Newest first, filtered by status, supplier or a PO number fragment. */
+/**
+ * Newest first, filtered by status, supplier, or a fragment of the PO number or supplier name. Automatic drafts are left
+ * out: they wait on the auto orders page until someone orders them.
+ */
 async function listPurchaseOrders({ page, limit, status, supplierId, search }) {
-  const filter = {};
+  const filter = { $nor: [{ source: 'auto', status: 'draft' }] };
   if (status) {
     filter.status = status;
   }
@@ -57,7 +81,8 @@ async function listPurchaseOrders({ page, limit, status, supplierId, search }) {
     filter.supplier = supplierId;
   }
   if (search) {
-    filter.poNumber = new RegExp(escapeRegex(search), 'i');
+    const pattern = new RegExp(escapeRegex(search), 'i');
+    filter.$or = [{ poNumber: pattern }, { supplierName: pattern }];
   }
 
   const { items, pagination } = await paginate(PurchaseOrder, filter, {
@@ -81,11 +106,17 @@ async function findOrderableSupplier(supplierId) {
   return supplier;
 }
 
-/** Order lines with product snapshots; missing or inactive products are PRODUCT_UNAVAILABLE. */
+/** The product's unit with id `unitId`, if it still has it. */
+const findUnit = (product, unitId) => product.units.find((unit) => String(unit._id) === unitId);
+
+/**
+ * Order lines with product (and pack) snapshots. Missing or inactive products are
+ * PRODUCT_UNAVAILABLE; a pack the product does not have is UNIT_NOT_FOUND.
+ */
 async function buildOrderLines(items) {
   const products = await Product.find(
     { _id: { $in: items.map((item) => item.productId) } },
-    'name unitType shopOnly isActive',
+    'name unitType shopOnly isActive units',
   ).lean();
   const byId = new Map(products.map((product) => [String(product._id), product]));
 
@@ -97,12 +128,25 @@ async function buildOrderLines(items) {
       unavailable.map(({ productId }) => ({ productId })),
     );
   }
+  const unknownUnits = items.filter(
+    (item) => item.unitId && !findUnit(byId.get(item.productId), item.unitId),
+  );
+  if (unknownUnits.length > 0) {
+    throw badRequest(
+      'UNIT_NOT_FOUND',
+      'Some packs no longer exist for their product',
+      unknownUnits.map(({ productId, unitId }) => ({ productId, unitId })),
+    );
+  }
 
-  return items.map(({ productId, quantity, unitCost }) => {
+  return items.map(({ productId, unitId, quantity, unitCost }) => {
     const product = byId.get(productId);
+    const unit = unitId ? findUnit(product, unitId) : null;
     return {
       product: product._id,
       productName: product.name,
+      unitId: unit?._id ?? null,
+      unitLabel: unit?.label ?? null,
       unitType: product.unitType,
       quantity,
       unitCost,
@@ -111,10 +155,42 @@ async function buildOrderLines(items) {
   });
 }
 
+/**
+ * The bill on `subtotal`: the discount comes off first, the taxes apply to what is left, and the
+ * total includes them. A fixed discount above the subtotal is DISCOUNT_TOO_LARGE.
+ */
+function applyBill({ discount = null, taxes = [] }, subtotal) {
+  if (discount?.type === 'fixed' && discount.value > subtotal) {
+    throw badRequest('DISCOUNT_TOO_LARGE', 'The discount is more than the goods total');
+  }
+  const discountAmount = purchaseDiscountAmount(subtotal, discount);
+  const net = subtotal - discountAmount;
+  const amounts = purchaseTaxAmounts(net, taxes);
+  return {
+    discount: discount ? { type: discount.type, value: discount.value, amount: discountAmount } : null,
+    taxes: taxes.map(({ name, type, value }, index) => ({
+      name,
+      type,
+      value,
+      amount: amounts[index],
+    })),
+    total: amounts.reduce((sum, amount) => sum + amount, net),
+  };
+}
+
 /** Creates a draft order with product snapshots. Inactive suppliers get no new orders. */
-async function createPurchaseOrder({ userId, supplierId, items, expectedDate, notes }) {
+async function createPurchaseOrder({
+  userId,
+  supplierId,
+  items,
+  taxes = [],
+  discount = null,
+  expectedDate,
+  notes,
+}) {
   const supplier = await findOrderableSupplier(supplierId);
   const lines = await buildOrderLines(items);
+  const taxed = applyBill({ discount, taxes }, sumLines(lines, 'quantity', 'unitCost'));
 
   const order = await runInTransaction(async (session) => {
     const poNumber = await nextNumber('purchase_order', 'PO', { session });
@@ -125,7 +201,9 @@ async function createPurchaseOrder({ userId, supplierId, items, expectedDate, no
           supplier: supplier._id,
           supplierName: supplier.name,
           items: lines,
-          orderTotal: sumLines(lines, 'quantity', 'unitCost'),
+          taxes: taxed.taxes,
+          discount: taxed.discount,
+          orderTotal: taxed.total,
           expectedDate: expectedDate ? toDate(expectedDate) : null,
           notes,
           createdBy: userId,
@@ -138,9 +216,17 @@ async function createPurchaseOrder({ userId, supplierId, items, expectedDate, no
   return getPurchaseOrder(order._id);
 }
 
-/** Edits a draft. A given `items` list replaces the lines. */
-async function updatePurchaseOrder({ purchaseOrderId, supplierId, items, expectedDate, notes }) {
-  const current = await PurchaseOrder.findById(purchaseOrderId, 'status').lean();
+/** Edits a draft. A given `items` or `taxes` list (or `discount`) replaces the current one. */
+async function updatePurchaseOrder({
+  purchaseOrderId,
+  supplierId,
+  items,
+  taxes,
+  discount,
+  expectedDate,
+  notes,
+}) {
+  const current = await PurchaseOrder.findById(purchaseOrderId, 'status items taxes discount').lean();
   if (!current) {
     throw notFound('PO_NOT_FOUND', 'Purchase order not found');
   }
@@ -154,9 +240,21 @@ async function updatePurchaseOrder({ purchaseOrderId, supplierId, items, expecte
     changes.supplier = supplier._id;
     changes.supplierName = supplier.name;
   }
-  if (items) {
-    changes.items = await buildOrderLines(items);
-    changes.orderTotal = sumLines(changes.items, 'quantity', 'unitCost');
+  if (items || taxes || discount !== undefined) {
+    const lines = items ? await buildOrderLines(items) : current.items;
+    const taxed = applyBill(
+      {
+        discount: discount !== undefined ? discount : (current.discount ?? null),
+        taxes: taxes ?? current.taxes ?? [],
+      },
+      sumLines(lines, 'quantity', 'unitCost'),
+    );
+    if (items) {
+      changes.items = lines;
+    }
+    changes.taxes = taxed.taxes;
+    changes.discount = taxed.discount;
+    changes.orderTotal = taxed.total;
   }
   if (expectedDate !== undefined) {
     changes.expectedDate = expectedDate ? toDate(expectedDate) : null;
@@ -216,8 +314,9 @@ function applyReceivedLines(order, receivedItems) {
     const received = byLineId.get(String(line._id));
     line.receivedQuantity = received ? received.quantity : line.quantity;
     line.receivedUnitCost = received ? received.unitCost : line.unitCost;
+    line.kaatQuantity = received?.kaatQuantity ?? 0;
     line.expiryDate =
-      received?.expiryDate && line.receivedQuantity > 0 ? toDate(received.expiryDate) : null;
+      received?.expiryDate && netQuantity(line) > 0 ? toDate(received.expiryDate) : null;
   }
 
   const delivered = order.items.filter((line) => line.receivedQuantity > 0);
@@ -246,59 +345,61 @@ async function loadReceivableProducts(lines, session) {
   return byId;
 }
 
-/** Sets avgCost over the total on hand (both locations, before this receipt) and lastCost. */
+/**
+ * Sets avgCost over the total on hand (both locations, before this receipt) and lastCost.
+ * Several lines of one product (its packs) are averaged in one after the other.
+ */
 async function updateProductCosts(lines, products, session) {
   const stock = await Stock.find({ product: { $in: lines.map((line) => line.product) } })
     .session(session)
     .lean();
-  const onHand = new Map();
+  const costs = new Map(
+    [...products].map(([key, product]) => [key, { onHand: 0, avgCost: product.avgCost }]),
+  );
   for (const row of stock) {
-    const key = String(row.product);
-    onHand.set(key, (onHand.get(key) ?? 0) + row.quantity);
+    costs.get(String(row.product)).onHand += row.quantity;
+  }
+
+  for (const line of lines) {
+    const current = costs.get(String(line.product));
+    const unitCost = stockedUnitCost(line);
+    current.avgCost = weightedAverageCost({
+      onHand: current.onHand,
+      avgCost: current.avgCost,
+      quantity: netQuantity(line),
+      unitCost,
+    });
+    current.onHand += netQuantity(line);
+    current.lastCost = unitCost;
   }
 
   await Product.bulkWrite(
-    lines.map((line) => {
-      const key = String(line.product);
-      const avgCost = weightedAverageCost({
-        onHand: onHand.get(key) ?? 0,
-        avgCost: products.get(key).avgCost,
-        quantity: line.receivedQuantity,
-        unitCost: line.receivedUnitCost,
-      });
-      return {
-        updateOne: {
-          filter: { _id: line.product },
-          update: { $set: { avgCost, lastCost: line.receivedUnitCost } },
-        },
-      };
+    [...new Set(lines.map((line) => String(line.product)))].map((key) => {
+      const { avgCost, lastCost } = costs.get(key);
+      return { updateOne: { filter: { _id: key }, update: { $set: { avgCost, lastCost } } } };
     }),
     { session },
   );
 }
 
 /**
- * Adds `receivedTotal - paidAmount` to what we owe. Paying more than the
- * receipt plus the previous balance is SUPPLIER_OVERPAYMENT.
+ * Adds `receivedTotal - paidAmount` to what we owe; paying more than that keeps the rest as an
+ * advance. `payment` is how it was paid.
  */
-async function settleSupplier({ order, paidAmount, userId, now }, session) {
+async function settleSupplier({ order, paidAmount, payment, userId, now }, session) {
   const supplier = await Supplier.findOneAndUpdate(
-    { _id: order.supplier, balance: { $gte: paidAmount - order.receivedTotal } },
+    { _id: order.supplier },
     { $inc: { balance: order.receivedTotal - paidAmount } },
     { session },
   );
-  if (!supplier) {
-    throw badRequest(
-      'SUPPLIER_OVERPAYMENT',
-      'The paid amount is more than this receipt plus what we already owe',
-    );
-  }
   if (paidAmount > 0) {
     await recordPayment(
       {
-        supplierId: order.supplier,
+        ...payment,
+        supplier,
         amount: paidAmount,
         paidAt: now,
+        purchaseOrderId: order._id,
         note: `Paid on receiving ${order.poNumber}`,
         userId,
       },
@@ -308,15 +409,21 @@ async function settleSupplier({ order, paidAmount, userId, now }, session) {
 }
 
 /**
- * Receives a draft or ordered PO in one transaction: status, product costs,
+ * Receives a draft or ordered PO in one transaction: status, taxes, product costs,
  * stock (with expiry batches), supplier balance and an optional payment.
  */
 async function receivePurchaseOrder({
   userId,
   purchaseOrderId,
   items = [],
+  taxes: enteredTaxes,
+  discount: enteredDiscount,
   supplierInvoiceNo,
   paidAmount = 0,
+  accountId,
+  paidTo,
+  reference,
+  attachmentIds,
 }) {
   const order = await runInTransaction(async (session) => {
     const now = new Date();
@@ -335,27 +442,84 @@ async function receivePurchaseOrder({
       line.location = locationFor(products.get(String(line.product)));
     }
 
-    await updateProductCosts(delivered, products, session);
+    // The bill's discount and taxes (the order's unless sent) on the received subtotal; each line
+    // carries its share of both.
+    const subtotal = sumLines(received.items, 'receivedQuantity', 'receivedUnitCost');
+    const { discount, taxes, total } = applyBill(
+      {
+        discount: enteredDiscount !== undefined ? enteredDiscount : (received.discount ?? null),
+        taxes: enteredTaxes ?? received.taxes,
+      },
+      subtotal,
+    );
+    const discountAmount = discount?.amount ?? 0;
+    const weights = delivered.map((line) =>
+      lineTotal(line.receivedQuantity, line.receivedUnitCost, line.unitType),
+    );
+    const taxShares = splitByWeight(total - (subtotal - discountAmount), weights);
+    const discountShares = splitByWeight(discountAmount, weights);
+    delivered.forEach((line, index) => {
+      line.taxAmount = taxShares[index];
+      line.discountAmount = discountShares[index];
+    });
+    received.taxes = taxes;
+    received.discount = discount;
+    received.receivedTotal = total;
+
+    // A line that was all kaat is billed but changes neither stock nor costs.
+    const stocked = delivered.filter((line) => netQuantity(line) > 0);
+    await updateProductCosts(stocked, products, session);
     await applyStockChanges(
-      delivered.map((line) => ({
-        productId: String(line.product),
-        productName: line.productName,
-        location: line.location,
-        quantity: line.receivedQuantity,
-        type: 'purchase_receive',
-        unitCost: line.receivedUnitCost,
-        expiryDate: line.expiryDate,
-      })),
-      { session, userId, ref: { kind: 'purchase_order', id: received._id } },
+      stocked.map((line) => {
+        const unitCost = stockedUnitCost(line);
+        return {
+          productId: String(line.product),
+          productName: line.productName,
+          location: line.location,
+          quantity: netQuantity(line),
+          type: 'purchase_receive',
+          unitCost,
+          pendingUnitCost: unitCost,
+          expiryDate: line.expiryDate,
+        };
+      }),
+      {
+        session,
+        userId,
+        ref: { kind: 'purchase_order', id: received._id, label: received.poNumber },
+      },
     );
 
-    received.receivedTotal = sumLines(received.items, 'receivedQuantity', 'receivedUnitCost');
     if (supplierInvoiceNo !== undefined) {
       received.supplierInvoiceNo = supplierInvoiceNo;
     }
     await received.save({ session });
 
-    await settleSupplier({ order: received, paidAmount, userId, now }, session);
+    await settleSupplier(
+      {
+        order: received,
+        paidAmount,
+        payment: { accountId, paidTo, reference, attachmentIds },
+        userId,
+        now,
+      },
+      session,
+    );
+    await recordAudit(
+      {
+        actorId: userId,
+        action: 'purchase_order.receive',
+        entityType: 'purchase_order',
+        entityId: received._id,
+        entityLabel: `${received.poNumber} (${received.supplierName})`,
+        changes: [
+          { field: 'receivedTotal', from: null, to: received.receivedTotal },
+          ...(taxes.length > 0 ? [{ field: 'taxes', from: null, to: taxes }] : []),
+          ...(discount ? [{ field: 'discount', from: null, to: discount }] : []),
+        ],
+      },
+      { session },
+    );
     return received;
   });
 

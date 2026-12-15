@@ -95,9 +95,39 @@ describe('apiRequest', () => {
     expect(getAccessToken()).toBeNull();
     unsubscribe();
   });
+
+  it('keeps the session when a busy server refuses the refresh with 429', async () => {
+    setAccessToken('expired');
+    mockApi({
+      'GET /api/things': unauthorized('ACCESS_TOKEN_EXPIRED'),
+      'POST /api/auth/refresh': {
+        status: 429,
+        body: { error: { code: 'RATE_LIMITED', message: 'Too many requests' } },
+      },
+    });
+    const listener = jest.fn();
+    const unsubscribe = onSessionExpired(listener);
+
+    await expect(apiRequest('/things')).rejects.toMatchObject({ status: 401 });
+    expect(listener).not.toHaveBeenCalled();
+    unsubscribe();
+  });
 });
 
 describe('refreshSession', () => {
+  it('tries again once when another tab refreshed at the same moment', async () => {
+    let calls = 0;
+    const fetchMock = mockApi({
+      'POST /api/auth/refresh': () => {
+        calls += 1;
+        return calls === 1 ? unauthorized('REFRESH_CONFLICT') : authResponse();
+      },
+    });
+
+    await expect(refreshSession()).resolves.toMatchObject({ accessToken: 'access-token' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it('shares one request between concurrent callers (single flight)', async () => {
     const fetchMock = mockApi({ 'POST /api/auth/refresh': authResponse() });
 

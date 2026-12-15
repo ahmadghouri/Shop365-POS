@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
-import { RefreshCw, Trash2 } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { CirclePause, ListRestart, RefreshCw, Tag, Trash2, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { FormAlert } from '@/components/form/FormAlert';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -14,17 +15,32 @@ import {
 } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/features/auth/auth-context';
+import { can } from '@/features/auth/roles';
+import { useOfflineBills } from '@/features/offline/use-offline-queue';
 import { Cart } from '@/features/pos/Cart';
 import { CheckoutPanel } from '@/features/pos/CheckoutPanel';
+import { HeldBillsDialog, HoldBillDialog } from '@/features/pos/HeldBills';
+import { PriceCheckDialog } from '@/features/pos/PriceCheckDialog';
 import { ProductSearch } from '@/features/pos/ProductSearch';
 import { QuantityDialog } from '@/features/pos/QuantityDialog';
 import { PrintReceiptButton, Receipt } from '@/features/pos/Receipt';
 import { saleErrorMessage, saleLineIssues } from '@/features/pos/sale-errors';
+import { ShortStockDialog } from '@/features/pos/ShortStockDialog';
+import { TillReturnDialog } from '@/features/pos/TillReturnDialog';
 import { MAX_CART_LINES, priceCart, toSaleItems, useCart } from '@/features/pos/use-cart';
+import { createHeldBill, MAX_HELD_BILLS, useHeldBills } from '@/features/pos/use-held-bills';
 import { useCompleteSale, usePosCatalog } from '@/features/pos/use-pos';
+import { isReceiptCode } from '@/features/sales/invoice-number';
+import { ReturnSaleDialog } from '@/features/sales/ReturnSaleDialog';
 import { useSettings } from '@/features/settings/use-settings';
+import { useShortcuts } from '@/features/shortcuts/shortcuts';
+import { useOnline } from '@/hooks/use-online';
+import { isNetworkError } from '@/lib/api-client';
 
 const NO_PRODUCTS = [];
+
+/** Offline the till can sell only for cash to a walk-in customer. */
+const canSellOffline = (payment) => payment.cashReceived !== undefined && !payment.customerId;
 
 /** Till screen: scan or search, adjust the cart, take cash, print the receipt. */
 export function PosPage() {
@@ -33,40 +49,41 @@ export function PosPage() {
   const catalog = usePosCatalog();
   const cart = useCart();
   const completeSale = useCompleteSale();
+  const offlineBills = useOfflineBills();
+  const online = useOnline();
+  const [savingOffline, setSavingOffline] = useState(false);
   const [pickedProduct, setPickedProduct] = useState(null);
   const [receipt, setReceipt] = useState(null);
+  const [priceCheckOpen, setPriceCheckOpen] = useState(false);
+  const heldBills = useHeldBills();
+  const [holdOpen, setHoldOpen] = useState(false);
+  const [heldBillsOpen, setHeldBillsOpen] = useState(false);
+  // The checkout that the shop was short for, waiting for the cashier's answer.
+  const [shortStockCheckout, setShortStockCheckout] = useState(null);
+  const [returnOpen, setReturnOpen] = useState(false);
+  // The sale of a receipt scanned in Return, open for its own return.
+  const [receiptSale, setReceiptSale] = useState(null);
   const searchInputRef = useRef(null);
-  const cashInputRef = useRef(null);
-  const completeButtonRef = useRef(null);
-  const printButtonRef = useRef(null);
   const clearButtonRef = useRef(null);
 
   const currencyLabel = settings?.currencyLabel;
+  const canReturn = can(user, 'voidsAndReturns');
   const products = catalog.data ?? NO_PRODUCTS;
   const productsById = new Map(products.map((product) => [product.id, product]));
   const { lines, subtotal } = priceCart(cart.lines, productsById);
   const issues = saleLineIssues(completeSale.error, productsById);
 
-  // F2 search, F4 cash, F8 complete and print, F9 complete, Esc clear. Keys in a dialog stay there.
-  useEffect(() => {
-    const shortcuts = {
-      F2: () => searchInputRef.current?.focus(),
-      F4: () => cashInputRef.current?.focus(),
-      F8: () => printButtonRef.current?.click(),
-      F9: () => completeButtonRef.current?.click(),
-      Escape: () => clearButtonRef.current?.click(),
-    };
-    function handleKeyDown(event) {
-      const action = shortcuts[event.key];
-      if (!action || event.defaultPrevented || event.target.closest?.('[role="dialog"], [role="alertdialog"]')) {
-        return;
-      }
-      event.preventDefault();
-      action();
-    }
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  // The checkout panel and the till bar handle their own keys; see features/shortcuts.
+  useShortcuts({
+    search: () => searchInputRef.current?.focus(),
+    priceCheck: () => setPriceCheckOpen(true),
+    clear: () => clearButtonRef.current?.click(),
+    hold: openHold,
+    heldBills: () => setHeldBillsOpen(true),
+    tillReturn: canReturn && catalog.isSuccess && (() => setReturnOpen(true)),
+    printReceipt: receipt && (() => window.print()),
+    newSale: receipt && closeReceipt,
+  });
 
   function addToCart(product, added) {
     setPickedProduct(null);
@@ -79,11 +96,25 @@ export function PosPage() {
     }
   }
 
-  function handlePick(product) {
-    if (product.units.length > 0 || product.unitType !== 'piece') {
+  // A result picked by its exact unit barcode adds that unit, like a scan.
+  function handlePick(product, unit) {
+    if (unit) {
+      addToCart(product, cart.addUnit(product, unit));
+    } else if (product.units.length > 0 || product.unitType !== 'piece') {
       setPickedProduct(product);
     } else {
       addToCart(product, cart.addQuantity(product, 1));
+    }
+  }
+
+  // A receipt scanned for a sale is a return in the making; say where returns are taken.
+  function handleNotFound(code, message = `No product found for "${code}".`) {
+    if (!isReceiptCode(code)) {
+      toast.error(message);
+    } else if (canReturn) {
+      toast.info(`${code} is a receipt. Use Return (Alt+T) to take items back from it.`);
+    } else {
+      toast.info(`${code} is a receipt, not a product. A manager can take a return.`);
     }
   }
 
@@ -93,22 +124,84 @@ export function PosPage() {
     searchInputRef.current?.focus();
   }
 
-  function handleComplete({ discount, cashReceived, expectedTotal, print }) {
+  // Offline, or when the server cannot be reached, a cash sale is saved here and synced later.
+  function handleComplete(checkout) {
+    const { print, ...payment } = checkout;
+    if (!online) {
+      sellOffline(payment, print);
+      return;
+    }
     completeSale.mutate(
-      {
-        clientRequestId: cart.requestId,
-        items: toSaleItems(cart.lines),
-        discount,
-        cashReceived,
-        expectedTotal,
-      },
+      { clientRequestId: cart.requestId, items: toSaleItems(cart.lines), ...payment },
       {
         onSuccess: ({ sale }) => {
           cart.clear();
           setReceipt({ sale, print });
         },
+        onError: (error) => {
+          if (isNetworkError(error) && canSellOffline(payment)) {
+            sellOffline(payment, print);
+          } else if (error.code === 'INSUFFICIENT_STOCK' && !payment.allowShortStock) {
+            setShortStockCheckout(checkout);
+          }
+        },
       },
     );
+  }
+
+  // The cart's request id goes with the sale, so one that did reach the server is not sold twice.
+  async function sellOffline({ discount, cashReceived }, print) {
+    setSavingOffline(true);
+    try {
+      const sale = await offlineBills.sell({
+        requestId: cart.requestId,
+        lines,
+        subtotal,
+        discount,
+        cashReceived,
+      });
+      cart.clear();
+      completeSale.reset();
+      setReceipt({ sale, print });
+    } catch (error) {
+      toast.error(`The sale could not be saved on this till: ${error.message}`);
+    } finally {
+      setSavingOffline(false);
+    }
+  }
+
+  // Closing a till window puts the cursor back in the search box, ready for the scanner.
+  function focusSearch(event) {
+    event.preventDefault();
+    searchInputRef.current?.focus();
+  }
+
+  function openHold() {
+    if (cart.lines.length === 0 || completeSale.isPending || savingOffline) {
+      return;
+    }
+    if (heldBills.isFull) {
+      toast.error(`${MAX_HELD_BILLS} bills are on hold. Resume or delete one first.`);
+      return;
+    }
+    setHoldOpen(true);
+  }
+
+  function holdBill(note) {
+    heldBills.hold(createHeldBill(cart, { note, heldBy: user.name }));
+    setHoldOpen(false);
+    clearCart();
+    toast.success('Bill on hold. Resume it from Held bills (Alt+R).');
+  }
+
+  function resumeBill(id) {
+    const current = cart.lines.length > 0 ? createHeldBill(cart, { heldBy: user.name }) : null;
+    cart.load(heldBills.resume(id, current));
+    completeSale.reset();
+    setHeldBillsOpen(false);
+    if (current) {
+      toast.success('The bill that was on the till is now on hold.');
+    }
   }
 
   function closeReceipt() {
@@ -135,29 +228,76 @@ export function PosPage() {
             products={products}
             currencyLabel={currencyLabel}
             inputRef={searchInputRef}
+            scaleBarcode={settings?.scaleBarcode}
             onScan={(product, unit) => addToCart(product, cart.addUnit(product, unit))}
+            onScaleScan={(product, quantity) =>
+              addToCart(product, cart.addQuantity(product, quantity))
+            }
             onPick={handlePick}
-            onNotFound={(code) => toast.error(`No product found for "${code}".`)}
+            onNotFound={handleNotFound}
           />
         )}
 
         <div className="flex min-h-0 flex-1 flex-col rounded-lg border bg-background">
-          <div className="flex items-center justify-between gap-2 border-b px-4 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2">
             <h1 className="font-semibold">
               Cart <span className="text-muted-foreground">({lines.length})</span>
             </h1>
-            <ConfirmDialog
-              title="Clear the cart?"
-              description="Every item in this sale is removed."
-              confirmLabel="Clear cart"
-              destructive
-              onConfirm={clearCart}
-            >
-              <Button ref={clearButtonRef} variant="ghost" size="sm" disabled={lines.length === 0}>
-                <Trash2 aria-hidden="true" />
-                Clear (Esc)
+            <div className="flex flex-wrap gap-1">
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={lines.length === 0 || completeSale.isPending || savingOffline}
+                onClick={openHold}
+              >
+                <CirclePause aria-hidden="true" />
+                Hold (Alt+H)
               </Button>
-            </ConfirmDialog>
+              <Button variant="ghost" size="sm" onClick={() => setHeldBillsOpen(true)}>
+                <ListRestart aria-hidden="true" />
+                Held bills (Alt+R)
+                {heldBills.bills.length > 0 && (
+                  <Badge variant="secondary">{heldBills.bills.length}</Badge>
+                )}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={!catalog.isSuccess}
+                onClick={() => setPriceCheckOpen(true)}
+              >
+                <Tag aria-hidden="true" />
+                Price check (F6)
+              </Button>
+              {canReturn && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={!catalog.isSuccess}
+                  onClick={() => setReturnOpen(true)}
+                >
+                  <Undo2 aria-hidden="true" />
+                  Return (Alt+T)
+                </Button>
+              )}
+              <ConfirmDialog
+                title="Clear the cart?"
+                description="Every item in this sale is removed."
+                confirmLabel="Clear cart"
+                destructive
+                onConfirm={clearCart}
+              >
+                <Button
+                  ref={clearButtonRef}
+                  variant="ghost"
+                  size="sm"
+                  disabled={lines.length === 0}
+                >
+                  <Trash2 aria-hidden="true" />
+                  Clear (Esc)
+                </Button>
+              </ConfirmDialog>
+            </div>
           </div>
           <Cart
             lines={lines}
@@ -177,14 +317,22 @@ export function PosPage() {
           isCashier={user.role === 'cashier'}
           maxCashierDiscountPercent={settings?.maxCashierDiscountPercent ?? 0}
           currencyLabel={currencyLabel}
-          pending={completeSale.isPending}
+          offline={!online}
+          pending={completeSale.isPending || savingOffline}
           error={completeSale.error && saleErrorMessage(completeSale.error, currencyLabel)}
-          cashInputRef={cashInputRef}
-          completeButtonRef={completeButtonRef}
-          printButtonRef={printButtonRef}
           onComplete={handleComplete}
         />
       </section>
+
+      {shortStockCheckout && completeSale.error?.code === 'INSUFFICIENT_STOCK' && (
+        <ShortStockDialog
+          shortages={completeSale.error.details ?? []}
+          productsById={productsById}
+          onConfirm={() => handleComplete({ ...shortStockCheckout, allowShortStock: true })}
+          onClose={() => setShortStockCheckout(null)}
+          onCloseAutoFocus={focusSearch}
+        />
+      )}
 
       {pickedProduct && (
         <QuantityDialog
@@ -199,14 +347,63 @@ export function PosPage() {
         />
       )}
 
+      {holdOpen && (
+        <HoldBillDialog
+          open
+          onOpenChange={setHoldOpen}
+          onHold={holdBill}
+          onCloseAutoFocus={focusSearch}
+        />
+      )}
+
+      <HeldBillsDialog
+        open={heldBillsOpen}
+        onOpenChange={setHeldBillsOpen}
+        bills={heldBills.bills}
+        productsById={productsById}
+        cartHasItems={cart.lines.length > 0}
+        currencyLabel={currencyLabel}
+        timeZone={settings?.timezone}
+        onResume={resumeBill}
+        onRemove={heldBills.remove}
+        onCloseAutoFocus={focusSearch}
+      />
+
+      {returnOpen && (
+        <TillReturnDialog
+          products={products}
+          currencyLabel={currencyLabel}
+          scaleBarcode={settings?.scaleBarcode}
+          onReceipt={(sale) => {
+            setReturnOpen(false);
+            setReceiptSale(sale);
+          }}
+          onClose={() => setReturnOpen(false)}
+          onCloseAutoFocus={focusSearch}
+        />
+      )}
+
+      {receiptSale && (
+        <ReturnSaleDialog
+          sale={receiptSale}
+          onClose={() => setReceiptSale(null)}
+          onCloseAutoFocus={focusSearch}
+        />
+      )}
+
+      <PriceCheckDialog
+        open={priceCheckOpen}
+        onOpenChange={setPriceCheckOpen}
+        products={products}
+        currencyLabel={currencyLabel}
+        scaleBarcode={settings?.scaleBarcode}
+      />
+
       <Dialog open={Boolean(receipt)} onOpenChange={closeReceipt}>
         {receipt && (
           <DialogContent
             className="max-h-[calc(100svh-2rem)] overflow-y-auto"
-            onCloseAutoFocus={(event) => {
-              event.preventDefault();
-              searchInputRef.current?.focus();
-            }}
+            onCloseAutoFocus={focusSearch}
           >
             <DialogHeader>
               <DialogTitle>Sale complete</DialogTitle>

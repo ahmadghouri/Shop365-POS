@@ -8,6 +8,7 @@ import {
   manager,
   ok,
   onePage,
+  settings,
   signedInAs,
   superAdmin,
 } from '@/test/pos-fixtures';
@@ -31,11 +32,70 @@ describe('ProductsPage', () => {
 
     const row = (await screen.findByText('Daal Mash')).closest('tr');
     expect(within(row).getByText('Rs 500/kg')).toBeInTheDocument();
-    expect(within(row).getByText('20 kg')).toBeInTheDocument();
+    expect(within(row).getByText('40 × 500 g (20 kg)')).toBeInTheDocument();
     // 3 kg in the shop is at or below the 5 kg alert.
-    expect(within(row).getByText('3 kg')).toBeInTheDocument();
+    expect(within(row).getByText('6 × 500 g (3 kg)')).toBeInTheDocument();
+    const biscuitRow = screen.getByText('Biscuits').closest('tr');
+    expect(within(biscuitRow).getByText('10 × Box of 8 (80 pcs)')).toBeInTheDocument();
     expect(within(row).getByText('Low stock')).toBeInTheDocument();
     expect(screen.getByText('Box of 8')).toBeInTheDocument();
+  });
+
+  async function openDelete(user) {
+    await user.click(await screen.findByRole('button', { name: 'Actions for Daal Mash' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete' }));
+    return screen.findByRole('dialog', { name: 'Delete Daal Mash?' });
+  }
+
+  it('deletes a product that was never used', async () => {
+    const fetchMock = mockApi({ ...routes, [`DELETE /api/products/${daal.id}`]: { status: 204 } });
+    const { user } = renderApp('/products');
+
+    const dialog = await openDelete(user);
+    await user.click(within(dialog).getByRole('button', { name: 'Delete product' }));
+
+    expect(await screen.findByText('Daal Mash was deleted.')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(
+        ([url, options]) => url === `/api/products/${daal.id}` && options.method === 'DELETE',
+      ),
+    ).toBe(true);
+  });
+
+  it('offers to deactivate a product that is in use instead of deleting it', async () => {
+    const fetchMock = mockApi({
+      ...routes,
+      [`DELETE /api/products/${daal.id}`]: apiError(409, 'PRODUCT_IN_USE', 'In use'),
+      [`PATCH /api/products/${daal.id}`]: ok({ product: { ...daal, isActive: false } }),
+    });
+    const { user } = renderApp('/products');
+
+    const dialog = await openDelete(user);
+    await user.click(within(dialog).getByRole('button', { name: 'Delete product' }));
+    expect(
+      await within(dialog).findByText(/Daal Mash has stock, sales, orders or stock history/),
+    ).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Deactivate instead' }));
+
+    expect(await screen.findByText('Daal Mash was deactivated.')).toBeInTheDocument();
+    expect(lastBody(fetchMock, 'PATCH', `/api/products/${daal.id}`)).toEqual({ isActive: false });
+  });
+
+  it('marks stock sold below zero as minus stock', async () => {
+    const minusBiscuits = {
+      ...biscuits,
+      stock: { ...biscuits.stock, warehouse: { quantity: -3, lowStockThreshold: 10 } },
+    };
+    mockApi({
+      ...routes,
+      'GET /api/products?page=1&status=active': ok({ products: [minusBiscuits], pagination: onePage(1) }),
+    });
+    renderApp('/products');
+
+    const row = (await screen.findByText('Biscuits')).closest('tr');
+    expect(within(row).getByText('-3 pcs')).toBeInTheDocument();
+    expect(within(row).getByText('Minus stock')).toBeInTheDocument();
   });
 
   it('adds a product with an auto-priced unit and a generated barcode', async () => {
@@ -149,6 +209,34 @@ describe('ProductsPage', () => {
 
     const unit = within(dialog).getByRole('group', { name: 'Unit 1' });
     expect(await within(unit).findByText('This barcode is already in use')).toBeInTheDocument();
+    // Scale barcodes are off, so there is no scale code to set.
+    expect(within(dialog).queryByLabelText('Scale code (optional)')).not.toBeInTheDocument();
+  });
+
+  it('sends the scale code of a weight product and marks one that is taken', async () => {
+    const message = 'Another product already uses this scale code';
+    const fetchMock = mockApi({
+      ...routes,
+      'GET /api/settings': ok({
+        settings: { ...settings, scaleBarcode: { ...settings.scaleBarcode, enabled: true } },
+      }),
+      'PATCH /api/products/product-daal': apiError(409, 'SCALE_CODE_TAKEN', message, [
+        { field: 'scaleCode', message },
+      ]),
+    });
+    const { user } = renderApp('/products');
+
+    await user.click(await screen.findByRole('button', { name: 'Actions for Daal Mash' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Edit' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit Daal Mash' });
+    const scaleCode = within(dialog).getByLabelText('Scale code (optional)');
+    await user.type(scaleCode, '01234');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(scaleCode).toHaveAccessibleDescription(message));
+    expect(lastBody(fetchMock, 'PATCH', '/api/products/product-daal')).toMatchObject({
+      scaleCode: 1234,
+    });
   });
 
   it('adds stock with a cost and an expiry date', async () => {
@@ -195,7 +283,34 @@ describe('ProductsPage', () => {
     expect(screen.getByRole('menuitem', { name: 'Adjust stock' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Print labels' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Stock history' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Product report' })).toHaveAttribute(
+      'href',
+      `/inventory/stock/${daal.id}`,
+    );
     expect(screen.getByRole('button', { name: 'Add product' })).toBeInTheDocument();
+  });
+
+  it('hides add and edit from a manager without the catalog permission', async () => {
+    const noCatalog = { ...manager, permissions: { ...manager.permissions, catalog: false } };
+    mockApi({ ...routes, ...signedInAs(noCatalog) });
+    const { user } = renderApp('/products');
+
+    await user.click(await screen.findByRole('button', { name: 'Actions for Daal Mash' }));
+
+    expect(await screen.findByRole('menuitem', { name: 'Adjust stock' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Edit' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add product' })).not.toBeInTheDocument();
+  });
+
+  it('hides the product report from a manager without the reports permission', async () => {
+    const noReports = { ...manager, permissions: { ...manager.permissions, reports: false } };
+    mockApi({ ...routes, ...signedInAs(noReports) });
+    const { user } = renderApp('/products');
+
+    await user.click(await screen.findByRole('button', { name: 'Actions for Daal Mash' }));
+
+    expect(await screen.findByRole('menuitem', { name: 'Stock history' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Product report' })).not.toBeInTheDocument();
   });
 
   it('is not available to cashiers', async () => {

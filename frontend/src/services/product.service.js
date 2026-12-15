@@ -15,9 +15,27 @@ export const productService = {
   update: (productId, changes) =>
     apiRequest(`/products/${encodeURIComponent(productId)}`, { method: 'PATCH', body: changes }),
 
+  /** Deletes a product that was never stocked, sold, ordered or counted (else PRODUCT_IN_USE). */
+  remove: (productId) =>
+    apiRequest(`/products/${encodeURIComponent(productId)}`, { method: 'DELETE' }),
+
   /** Active products for the POS (all roles, no cost fields). */
   catalog: ({ signal } = {}) => apiRequest('/products/catalog', { signal }),
 
+  /**
+   * Changes many prices at once: `{ clientRequestId, items: [{ productId, unitId, price,
+   * expectedPrice }] }`. A null `unitId` is the product's own sale price. 409 PRICES_CHANGED
+   * when a price is no longer `expectedPrice`.
+   */
+  changePrices: (body) => apiRequest('/products/price-changes', { method: 'POST', body }),
+
   /** A fresh, unused in-store EAN-13 barcode. */
   generateBarcode: () => apiRequest('/products/barcodes', { method: 'POST' }),
+
+  /** `{ packs, shopQuantity, warehouseQuantity }`: bought, sold and returned per pack. */
+  packs: (productId, { dateFrom, dateTo }, { signal } = {}) =>
+    apiRequest(
+      `/products/${encodeURIComponent(productId)}/packs${toQueryString({ dateFrom, dateTo })}`,
+      { signal },
+    ),
 };

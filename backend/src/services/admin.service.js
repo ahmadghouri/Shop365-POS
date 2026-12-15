@@ -1,7 +1,8 @@
+const { recordAudit, diffChanges } = require('../lib/audit');
 const { badRequest, conflict, notFound, isDuplicateKeyError } = require('../lib/errors');
 const { paginate } = require('../lib/pagination');
 const { escapeRegex } = require('../lib/search');
-const { User, USER_ROLES, PERMISSIONS, toPublicUser } = require('../models/User');
+const { User, USER_ROLES, PERMISSIONS, ROLE_PERMISSIONS, toPublicUser } = require('../models/User');
 const { Session } = require('../models/Session');
 const sessionService = require('./session.service');
 const { hashPassword } = require('./auth.service');
@@ -18,6 +19,18 @@ async function findUserOrFail(userId) {
     throw notFound('USER_NOT_FOUND', 'User not found');
   }
   return user;
+}
+
+/** Audits a change to a staff account. */
+function auditUser(actorId, action, user, changes) {
+  return recordAudit({
+    actorId,
+    action,
+    entityType: 'user',
+    entityId: user._id,
+    entityLabel: user.name,
+    changes,
+  });
 }
 
 /** Counts users per role, with 0 for roles nobody has. */
@@ -86,7 +99,7 @@ async function listUsers({ page, limit, search, role, status }) {
 }
 
 /** Creates a staff account with a password set by the super_admin. */
-async function createUser({ name, email, password, role }) {
+async function createUser({ actorId, name, email, password, role }) {
   const passwordHash = await hashPassword(password);
 
   let user;
@@ -99,6 +112,7 @@ async function createUser({ name, email, password, role }) {
     throw error;
   }
 
+  await auditUser(actorId, 'user.create', user, [{ field: 'role', from: null, to: role }]);
   return toPublicUser(user);
 }
 
@@ -109,6 +123,7 @@ async function updateUser({ actorId, userId, name, isActive }) {
   }
 
   const user = await findUserOrFail(userId);
+  const before = { name: user.name, isActive: user.isActive };
   if (name !== undefined) {
     user.name = name;
   }
@@ -116,6 +131,7 @@ async function updateUser({ actorId, userId, name, isActive }) {
     user.isActive = isActive;
   }
   await user.save();
+  await auditUser(actorId, 'user.update', user, diffChanges(before, user, ['name', 'isActive']));
 
   if (isActive === false) {
     await sessionService.revokeAllUserSessions(user._id, 'user_disabled');
@@ -125,11 +141,12 @@ async function updateUser({ actorId, userId, name, isActive }) {
 }
 
 /** Sets a new password for a user and signs them out on every device. */
-async function setUserPassword({ userId, password }) {
+async function setUserPassword({ actorId, userId, password }) {
   const user = await findUserOrFail(userId);
   user.passwordHash = await hashPassword(password);
   user.passwordChangedAt = new Date();
   await user.save();
+  await auditUser(actorId, 'user.password', user, []);
 
   await sessionService.revokeAllUserSessions(user._id, 'password_set_by_admin');
 }
@@ -146,25 +163,36 @@ async function updateUserRole({ actorId, userId, role }) {
   const user = await findUserOrFail(userId);
 
   if (user.role !== role) {
+    const changes = [{ field: 'role', from: user.role, to: role }];
     user.role = role;
-    // A new role starts with every permission switch ON.
+    // A new role starts with its default permissions.
     user.deniedPermissions = [];
+    user.grantedPermissions = [];
     await user.save();
+    await auditUser(actorId, 'user.role', user, changes);
     await sessionService.revokeAllUserSessions(user._id, 'role_changed');
   }
 
   return toPublicUser(user);
 }
 
-/** Sets a manager's permission switches. They apply on the next request, without sign-out. */
-async function updateUserPermissions({ userId, permissions }) {
+/** Sets a manager's or cashier's permission switches. They apply on the next request, without sign-out. */
+async function updateUserPermissions({ actorId, userId, permissions }) {
   const user = await findUserOrFail(userId);
-  if (user.role !== 'manager') {
-    throw conflict('NOT_A_MANAGER', 'Permissions can only be changed for managers');
+  if (user.role === 'super_admin') {
+    throw conflict('PERMISSIONS_FIXED', 'A super admin always has every permission');
   }
 
-  user.deniedPermissions = PERMISSIONS.filter((key) => !permissions[key]);
+  const before = toPublicUser(user).permissions;
+  const defaults = ROLE_PERMISSIONS[user.role];
+  user.deniedPermissions = defaults.filter((key) => !permissions[key]);
+  user.grantedPermissions = PERMISSIONS.filter((key) => permissions[key] && !defaults.includes(key));
   await user.save();
+  const changes = diffChanges(before, permissions, PERMISSIONS).map((change) => ({
+    ...change,
+    field: `permissions.${change.field}`,
+  }));
+  await auditUser(actorId, 'user.permissions', user, changes);
   return toPublicUser(user);
 }
 

@@ -6,7 +6,8 @@ import { env } from '@/config/env';
  * - The access token lives in memory only (never localStorage), which
  *   limits what an XSS bug could steal.
  * - The refresh token is an httpOnly cookie handled by the browser.
- * - On a 401, the client refreshes once and retries the request.
+ * - On a 401, the client refreshes once and retries the request. Only a refresh the server
+ *   refuses (401) ends the session; a busy (429) or failing server leaves it signed in.
  * - Concurrent refreshes share one request ("single flight"), because the
  *   backend rotates the refresh token on every refresh.
  */
@@ -21,9 +22,17 @@ export class ApiError extends Error {
   }
 }
 
+/** A request that got no response at all (offline, or the server cannot be reached). */
+export function isNetworkError(error) {
+  return error instanceof ApiError && error.code === 'NETWORK_ERROR';
+}
+
 let accessToken = null;
 let refreshPromise = null;
+let serverReachable = true;
 const sessionExpiredListeners = new Set();
+const permissionDeniedListeners = new Set();
+const reachabilityListeners = new Set();
 
 export function getAccessToken() {
   return accessToken;
@@ -43,9 +52,36 @@ function notifySessionExpired() {
   sessionExpiredListeners.forEach((listener) => listener());
 }
 
-async function parseResponse(response) {
+/** False from a request that got no response until the next one that does. */
+export function isServerReachable() {
+  return serverReachable;
+}
+
+/** Called when `isServerReachable()` changes. Returns an unsubscribe function. */
+export function onReachabilityChange(listener) {
+  reachabilityListeners.add(listener);
+  return () => reachabilityListeners.delete(listener);
+}
+
+function setServerReachable(reachable) {
+  if (reachable !== serverReachable) {
+    serverReachable = reachable;
+    reachabilityListeners.forEach((listener) => listener());
+  }
+}
+
+/** Called when the owner has turned an action off for this user. Returns an unsubscribe. */
+export function onPermissionDenied(listener) {
+  permissionDeniedListeners.add(listener);
+  return () => permissionDeniedListeners.delete(listener);
+}
+
+async function parseResponse(response, responseType) {
   if (response.status === 204) {
     return null;
+  }
+  if (response.ok && responseType === 'blob') {
+    return response.blob();
   }
 
   const body = await response.json().catch(() => null);
@@ -62,7 +98,8 @@ async function parseResponse(response) {
   return body?.data ?? null;
 }
 
-async function send(path, { method = 'GET', body, auth = true, signal } = {}) {
+/** `responseType: 'blob'` resolves to the response bytes (for example a photo) instead of `data`. */
+async function send(path, { method = 'GET', body, auth = true, signal, responseType } = {}) {
   const headers = { Accept: 'application/json' };
   // Blobs (for example images) are sent as-is with their own type; everything else as JSON.
   const isBlob = typeof Blob !== 'undefined' && body instanceof Blob;
@@ -86,21 +123,42 @@ async function send(path, { method = 'GET', body, auth = true, signal } = {}) {
     if (error?.name === 'AbortError') {
       throw error;
     }
+    setServerReachable(false);
     throw new ApiError(0, 'NETWORK_ERROR', 'Unable to reach the server. Check your connection.');
   }
 
-  return parseResponse(response);
+  setServerReachable(true);
+  return parseResponse(response, responseType);
+}
+
+/** True when the server refused the session itself, so it cannot be refreshed again. */
+export const isSessionRefused = (error) => error instanceof ApiError && error.status === 401;
+
+// Another tab sharing the cookie may have just rotated it; a second try sends the new one.
+const REFRESH_CONFLICT_RETRY_MS = 300;
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function sendRefresh() {
+  return send('/auth/refresh', { method: 'POST', auth: false }).catch(async (error) => {
+    if (error.code !== 'REFRESH_CONFLICT') {
+      throw error;
+    }
+    await wait(REFRESH_CONFLICT_RETRY_MS);
+    return send('/auth/refresh', { method: 'POST', auth: false });
+  });
 }
 
 /** Exchanges the refresh cookie for a new access token. Resolves to `{ user, accessToken }`. */
 export function refreshSession() {
-  refreshPromise ??= send('/auth/refresh', { method: 'POST', auth: false })
+  refreshPromise ??= sendRefresh()
     .then((data) => {
       setAccessToken(data.accessToken);
       return data;
     })
     .catch((error) => {
-      setAccessToken(null);
+      if (isSessionRefused(error)) {
+        setAccessToken(null);
+      }
       throw error;
     })
     .finally(() => {
@@ -118,6 +176,9 @@ export async function apiRequest(path, options = {}) {
   try {
     return await send(path, options);
   } catch (error) {
+    if (error instanceof ApiError && error.code === 'PERMISSION_DENIED') {
+      permissionDeniedListeners.forEach((listener) => listener());
+    }
     const shouldRefresh =
       options.auth !== false && error instanceof ApiError && error.status === 401;
     if (!shouldRefresh) {
@@ -126,8 +187,12 @@ export async function apiRequest(path, options = {}) {
 
     try {
       await refreshSession();
-    } catch {
-      notifySessionExpired();
+    } catch (refreshError) {
+      // Only a refused session signs out; a busy or unreachable server keeps it for a later try.
+      // Callers still get the 401, so work such as offline bills waits instead of failing.
+      if (isSessionRefused(refreshError)) {
+        notifySessionExpired();
+      }
       throw error;
     }
 
