@@ -81,7 +81,9 @@ async function carryCost({ source, target, from, to }, session) {
 async function recordConversion({ userId, clientRequestId, location, from, to, note }, session) {
   const { source, target } = await loadSides({ location, from, to }, session);
   const { value, unitCost, avgCost } = await carryCost({ source, target, from, to }, session);
-  await Product.updateOne({ _id: target._id }, { $set: { avgCost } }, { session });
+  // A known cost is also the last cost, as on a purchase.
+  const costs = unitCost > 0 ? { avgCost, lastCost: unitCost } : { avgCost };
+  await Product.updateOne({ _id: target._id }, { $set: costs }, { session });
 
   const sides = {
     from: { productId: source._id, productName: source.name, quantity: from.quantity, unitCost: source.avgCost },

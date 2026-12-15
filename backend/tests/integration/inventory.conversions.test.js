@@ -93,8 +93,8 @@ describe('POST /api/inventory/conversions', () => {
 
     expect(await stockAt(bag, 'warehouse')).toBe(3);
     expect(await stockAt(atta, 'warehouse')).toBe(60_000);
-    // (10 kg x Rs 120 + 50 kg x Rs 100) / 60 kg = Rs 103.33 per kg; the bag's cost stays.
-    expect((await Product.findById(atta._id).lean()).avgCost).toBe(10_333);
+    // (10 kg x Rs 120 + 50 kg x Rs 100) / 60 kg = Rs 103.33 per kg, last cost Rs 100; the bag's cost stays.
+    expect(await Product.findById(atta._id).lean()).toMatchObject({ avgCost: 10_333, lastCost: 10_000 });
     expect((await Product.findById(bag._id).lean()).avgCost).toBe(500_000);
 
     const movements = await StockMovement.find().sort({ type: 1 }).lean();
@@ -151,11 +151,11 @@ describe('POST /api/inventory/conversions', () => {
     expect(attaBatches.map((batch) => batch.quantity)).toEqual([50_000]);
   });
 
-  it('keeps the target avgCost when the source has no cost', async () => {
+  it('keeps the target costs when the source has no cost', async () => {
     const { accessToken } = await loginAs('manager');
     const { bag, atta } = await attaProducts();
     await Product.updateOne({ _id: bag._id }, { avgCost: 0 });
-    await Product.updateOne({ _id: atta._id }, { avgCost: 20_000 });
+    await Product.updateOne({ _id: atta._id }, { avgCost: 20_000, lastCost: 19_000 });
 
     const response = await convert(accessToken, bagToLoose(bag, atta)).expect(201);
 
@@ -164,7 +164,7 @@ describe('POST /api/inventory/conversions', () => {
       to: { unitCost: 0 },
       value: 0,
     });
-    expect((await Product.findById(atta._id).lean()).avgCost).toBe(20_000);
+    expect(await Product.findById(atta._id).lean()).toMatchObject({ avgCost: 20_000, lastCost: 19_000 });
     expect(await stockAt(atta, 'warehouse')).toBe(60_000);
   });
 
