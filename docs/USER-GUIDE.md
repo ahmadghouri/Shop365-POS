@@ -574,13 +574,27 @@ show only in that total, which is why **Left** is an estimate.
 
 **Barcodes and labels**
 
-1. Make sure the units have barcodes (scan one or press **Generate**).
+1. Make sure the units have barcodes (scan one or press **Generate**). If you
+   save a product without any barcode, the POS gives it one by itself: on its
+   **1 kg**, **1 L** or one piece unit, and adds that unit (**1 kg**, **1 L** or
+   **1 pc**) when the product has none. A product that already has a barcode
+   on any unit is left as it is.
 2. In the product's menu press **Print labels**.
 3. Choose how many labels for each unit.
 4. Press **Print ... labels**.
 
-Labels are 50 mm wide and show the name, unit and barcode. Tick **Show price on
-labels** to add the price (off by default, because prices change often).
+Labels are 50 mm wide and show the name, unit and barcode. Each extra line is
+off by default and printed only when ticked:
+
+- **Show price on labels** adds the price (off by default, because prices
+  change often).
+- **Show manufacturing date on labels** adds **MFG** and the date. It starts at
+  today; pick another date if needed.
+- **Show expiry date on labels** adds **EXP** and the date. Pick the date
+  first; until then **Print** stays greyed out.
+
+The dates apply to every label printed in that go, so print one batch at a
+time.
 
 **Change many prices at once (Price change)**
 

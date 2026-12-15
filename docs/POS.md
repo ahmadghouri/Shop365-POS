@@ -78,8 +78,14 @@ of a product share the product's one stock.
 - **Generate** creates an unused in-store EAN-13 barcode (prefix `2`). A barcode
   may not start with `INV-` or `OFF-`: those prefixes belong to receipt and
   offline slip numbers, so a scanned code is never both a product and a receipt.
-  **Print labels** prints name and barcode on 50 mm labels; the price is optional
-  ("Show price on labels", off by default).
+  A product created or saved (with its `units` list) without any barcode gets
+  one: the unit of one price unit (quantity 1000 for kg and L, 1 for pieces)
+  takes a generated barcode, and a "1 kg", "1 L" or "1 pc" unit is added when
+  there is none (not when that label is taken or the product has 20 units).
+  If any unit has a barcode, nothing is added.
+  **Print labels** prints name and barcode on 50 mm labels; the price, the
+  manufacturing date ("MFG", today by default) and the expiry date ("EXP",
+  must be picked) are optional, each off by default with its own checkbox.
 - **Shop only** marks fresh items such as meat. They are never kept in the
   warehouse: they cannot be transferred, and purchase orders receive them into
   the shop.
