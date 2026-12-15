@@ -25,6 +25,8 @@ const purchaseOrderItemSchema = new Schema({
   kaatQuantity: { type: Number, default: 0 },
   // This line's share of the received taxes, in paisa; part of its landed cost.
   taxAmount: { type: Number, default: 0 },
+  // This line's share of the received discount, in paisa; taken off its landed cost.
+  discountAmount: { type: Number, default: 0 },
   expiryDate: { type: Date, default: null },
 });
 
@@ -32,6 +34,16 @@ const purchaseOrderItemSchema = new Schema({
 const purchaseOrderTaxSchema = new Schema(
   {
     name: { type: String, required: true },
+    type: { type: String, enum: PURCHASE_TAX_TYPES, required: true },
+    value: { type: Number, required: true, min: 0 },
+    amount: { type: Number, required: true, min: 0 },
+  },
+  { _id: false },
+);
+
+/** A discount on the supplier bill, like a tax: percent in basis points or fixed paisa, with its amount. */
+const purchaseOrderDiscountSchema = new Schema(
+  {
     type: { type: String, enum: PURCHASE_TAX_TYPES, required: true },
     value: { type: Number, required: true, min: 0 },
     amount: { type: Number, required: true, min: 0 },
@@ -50,7 +62,9 @@ const purchaseOrderSchema = new Schema(
     items: { type: [purchaseOrderItemSchema], required: true },
     // Amounts are on the order subtotal until receiving, then on the received subtotal.
     taxes: { type: [purchaseOrderTaxSchema], default: [] },
-    // Totals include the taxes.
+    // Off the subtotal before the taxes, which apply to what is left. Same amount rule as taxes.
+    discount: { type: purchaseOrderDiscountSchema, default: null },
+    // Totals are after the discount and include the taxes.
     orderTotal: { type: Number, required: true },
     receivedTotal: { type: Number, default: null },
     supplierInvoiceNo: { type: String, trim: true, maxlength: 60, default: '' },
@@ -105,6 +119,7 @@ function toPublicPurchaseOrderItem(item) {
     receivedUnitCost: item.receivedUnitCost,
     kaatQuantity: item.kaatQuantity ?? 0,
     taxAmount: item.taxAmount ?? 0,
+    discountAmount: item.discountAmount ?? 0,
     location: item.location,
     expiryDate: item.expiryDate,
   };
@@ -125,6 +140,9 @@ function toPublicPurchaseOrder(order) {
       value: tax.value,
       amount: tax.amount,
     })),
+    discount: order.discount
+      ? { type: order.discount.type, value: order.discount.value, amount: order.discount.amount }
+      : null,
     orderTotal: order.orderTotal,
     receivedTotal: order.receivedTotal,
     supplierInvoiceNo: order.supplierInvoiceNo,

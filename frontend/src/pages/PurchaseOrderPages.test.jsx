@@ -106,6 +106,7 @@ describe('PurchaseOrderFormPage', () => {
       supplierId: supplier.id,
       items: [{ productId: biscuits.id, unitId: 'unit-box', quantity: 16, unitCost: 4500 }],
       taxes: [],
+      discount: null,
       notes: '',
     });
   });
@@ -166,6 +167,7 @@ describe('PurchaseOrderFormPage', () => {
     expect(lastBody(fetchMock, 'PATCH', '/api/purchase-orders/po-1')).toEqual({
       items: [{ productId: biscuits.id, quantity: 16, unitCost: 4500 }],
       taxes: [],
+      discount: null,
       notes: '',
       expectedDate: null,
     });
@@ -221,6 +223,7 @@ describe('PurchaseOrderDetailPage', () => {
       reference: 'Slip 12',
       attachmentIds: ['photo-1'],
       taxes: [],
+      discount: null,
     });
   });
 
@@ -269,6 +272,7 @@ describe('PurchaseOrderDetailPage', () => {
         items: [{ lineId: 'line-1', quantity: 16, unitCost: 4500, kaatQuantity: 2 }],
         paidAmount: 0,
         taxes: [],
+        discount: null,
       }),
     );
   });
@@ -458,7 +462,7 @@ describe('purchase taxes', () => {
     expect(screen.getByLabelText('Bill total')).toHaveTextContent(
       'SubtotalRs 720GST (20%)Rs 144TotalRs 864',
     );
-    expect(screen.getByText('Biscuits · Box of 8 with tax: Rs 108')).toBeInTheDocument();
+    expect(screen.getByText('With tax: Rs 108')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Save draft' }));
 
     await waitFor(() =>
@@ -604,6 +608,145 @@ describe('purchase taxes', () => {
   });
 });
 
+describe('purchase discount', () => {
+  it('adds a percent discount on the order form and saves it with the draft', async () => {
+    const fetchMock = mockApi({
+      ...routes,
+      'POST /api/purchase-orders': ok({ purchaseOrder: { ...order, status: 'draft' } }, 201),
+    });
+    const { user } = renderApp('/purchase-orders/new');
+
+    await user.click(await screen.findByRole('combobox', { name: 'Supplier' }));
+    await user.click(await screen.findByRole('option', { name: 'Karachi Traders' }));
+    await user.type(screen.getByRole('combobox', { name: 'Search products' }), '8964000000017{Enter}');
+    await user.type(screen.getByLabelText('Cost of Biscuits · Box of 8 per piece'), '90');
+    await user.type(screen.getByLabelText('Discount value'), '10');
+
+    expect(screen.getByLabelText('Bill total')).toHaveTextContent(
+      'SubtotalRs 720Discount (10%)-Rs 72TotalRs 648',
+    );
+    expect(screen.getByText('After discount: Rs 81')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+
+    await waitFor(() =>
+      expect(lastBody(fetchMock, 'POST', '/api/purchase-orders')).toMatchObject({
+        discount: { type: 'percent', value: 1000 },
+      }),
+    );
+  });
+
+  it('takes a fixed discount on receiving and shows the cost after it', async () => {
+    const fetchMock = mockApi({
+      ...routes,
+      'POST /api/purchase-orders/po-1/receive': ok({ purchaseOrder: order, supplier }),
+    });
+    const { user } = renderApp('/purchase-orders/po-1');
+
+    await user.click(await screen.findByRole('button', { name: 'Receive' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Receive PO-000001' });
+    await user.click(within(dialog).getByRole('combobox', { name: 'Discount type' }));
+    await user.click(await screen.findByRole('option', { name: 'Fixed amount' }));
+    await user.type(within(dialog).getByLabelText('Discount value'), '100');
+
+    expect(within(dialog).getByLabelText('Bill total')).toHaveTextContent(
+      'SubtotalRs 720Discount (Rs 100)-Rs 100TotalRs 620',
+    );
+    // Rs 620 over 16 pieces.
+    expect(within(dialog).getByText('After discount: Rs 38.75')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Receive Rs 620' }));
+
+    await waitFor(() =>
+      expect(lastBody(fetchMock, 'POST', '/api/purchase-orders/po-1/receive')).toMatchObject({
+        discount: { type: 'fixed', value: 10000 },
+      }),
+    );
+  });
+
+  it('does not send a fixed discount above the goods total', async () => {
+    const fetchMock = mockApi(routes);
+    const { user } = renderApp('/purchase-orders/po-1');
+
+    await user.click(await screen.findByRole('button', { name: 'Receive' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Receive PO-000001' });
+    await user.click(within(dialog).getByRole('combobox', { name: 'Discount type' }));
+    await user.click(await screen.findByRole('option', { name: 'Fixed amount' }));
+    await user.type(within(dialog).getByLabelText('Discount value'), '800');
+    await user.click(within(dialog).getByRole('button', { name: /^Receive Rs/ }));
+
+    expect(
+      await within(dialog).findByText('The discount cannot be more than the goods total.'),
+    ).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      '/api/purchase-orders/po-1/receive',
+      expect.anything(),
+    );
+  });
+
+  it('shows the discount of a received order', async () => {
+    const received = {
+      ...order,
+      status: 'received',
+      discount: { type: 'percent', value: 1000, amount: 7200 },
+      receivedTotal: 64800,
+      items: [{ ...order.items[0], receivedQuantity: 16, receivedUnitCost: 4500, discountAmount: 7200 }],
+    };
+    mockApi({ ...routes, 'GET /api/purchase-orders/po-1': ok({ purchaseOrder: received }) });
+    renderApp('/purchase-orders/po-1');
+
+    const lines = await screen.findByRole('table', { name: 'Order lines' });
+    expect(
+      within(lines).getByRole('columnheader', { name: 'Cost after discount' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Rs 72 (10%)')).toBeInTheDocument();
+    expect(
+      within(lines).getByRole('columnheader', { name: 'Total after discount' }),
+    ).toBeInTheDocument();
+    // Rs 720 less the Rs 72 discount.
+    expect(within(lines).getByText('Rs 648')).toBeInTheDocument();
+    expect(screen.getByLabelText('Bill total')).toHaveTextContent(
+      'SubtotalRs 720Discount (10%)-Rs 72TotalRs 648',
+    );
+  });
+});
+
+describe('cost above sale price', () => {
+  it('warns on the order form when a line costs more than the product sells for', async () => {
+    mockApi(routes);
+    const { user } = renderApp('/purchase-orders/new');
+
+    await user.type(await screen.findByRole('combobox', { name: 'Search products' }), '8964000000017{Enter}');
+    const cost = screen.getByLabelText('Cost of Biscuits · Box of 8 per piece');
+    await user.type(cost, '45');
+    expect(screen.queryByRole('alert', { name: 'Cost above sale price' })).not.toBeInTheDocument();
+
+    await user.clear(cost);
+    await user.type(cost, '60');
+    // Biscuits sell at Rs 50 each.
+    expect(screen.getByRole('alert', { name: 'Cost above sale price' })).toHaveTextContent(
+      'Biscuits · Box of 8: cost Rs 60 is above the sale price Rs 50, a loss of Rs 10.',
+    );
+    // It only warns: the draft can still be saved.
+    expect(screen.getByRole('button', { name: 'Save draft' })).toBeEnabled();
+  });
+
+  it('warns while receiving when the cost after tax goes above the sale price', async () => {
+    mockApi(routes);
+    const { user } = renderApp('/purchase-orders/po-1');
+
+    await user.click(await screen.findByRole('button', { name: 'Receive' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Receive PO-000001' });
+    expect(within(dialog).queryByRole('alert', { name: 'Cost above sale price' })).not.toBeInTheDocument();
+
+    // Rs 45 plus 20% tax is Rs 54 each.
+    await user.click(within(dialog).getByRole('button', { name: 'Add tax' }));
+    await user.type(within(dialog).getByLabelText('Tax 1 name'), 'GST');
+    await user.type(within(dialog).getByLabelText('Tax 1 value'), '20');
+    expect(within(dialog).getByRole('alert', { name: 'Cost above sale price' })).toHaveTextContent(
+      'Biscuits: cost Rs 54 is above the sale price Rs 50, a loss of Rs 4.',
+    );
+  });
+});
+
 describe('purchase order pack lines', () => {
   /** One stock and one cost; the company's "Regular" and "Offer" barcodes are its two packs. */
   const surf = {
@@ -671,6 +814,7 @@ describe('purchase order pack lines', () => {
           { productId: surf.id, quantity: 5, unitCost: 4000 },
         ],
         taxes: [],
+        discount: null,
         notes: '',
       }),
     );

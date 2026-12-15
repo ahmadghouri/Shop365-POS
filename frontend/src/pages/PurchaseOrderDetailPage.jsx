@@ -12,7 +12,12 @@ import { can } from '@/features/auth/roles';
 import { LOCATION_LABELS } from '@/features/inventory/inventory-labels';
 import { formatRate } from '@/features/pos/pos-format';
 import { lineLabel } from '@/features/products/product-labels';
-import { costsWithTax } from '@/features/purchase-orders/purchase-taxes';
+import {
+  costsWithTax,
+  formatTaxRate,
+  landedCostLabel,
+  totalsWithTax,
+} from '@/features/purchase-orders/purchase-taxes';
 import { ReceiveDialog } from '@/features/purchase-orders/ReceiveDialog';
 import { TaxSummary } from '@/features/purchase-orders/TaxSummary';
 import { usePurchaseOrder } from '@/features/purchase-orders/use-purchase-orders';
@@ -40,20 +45,23 @@ function PurchaseOrderDetail({ order }) {
   // Taxes are entered on receiving, so their amounts are on the received subtotal.
   const total = isReceived ? order.receivedTotal : order.orderTotal;
   const taxTotal = order.taxes.reduce((sum, tax) => sum + tax.amount, 0);
-  const unitCosts = costsWithTax(
-    order.items.map((item) =>
-      isReceived
-        ? {
-            quantity: item.receivedQuantity,
-            unitCost: item.receivedUnitCost,
-            unitType: item.unitType,
-            kaatQuantity: item.kaatQuantity,
-          }
-        : item,
-    ),
-    taxTotal,
+  const discountAmount = order.discount?.amount ?? 0;
+  const showBill = order.taxes.length > 0 || discountAmount > 0;
+  const billLines = order.items.map((item) =>
+    isReceived
+      ? {
+          quantity: item.receivedQuantity,
+          unitCost: item.receivedUnitCost,
+          unitType: item.unitType,
+          kaatQuantity: item.kaatQuantity,
+        }
+      : item,
   );
+  const unitCosts = costsWithTax(billLines, taxTotal, discountAmount);
+  const lineTotals = totalsWithTax(billLines, taxTotal, discountAmount);
   const costById = new Map(order.items.map((item, index) => [item.id, unitCosts[index]]));
+  const totalById = new Map(order.items.map((item, index) => [item.id, lineTotals[index]]));
+  const billLabel = landedCostLabel(order.taxes.length > 0, discountAmount > 0);
 
   const columns = [
     {
@@ -80,11 +88,14 @@ function PurchaseOrderDetail({ order }) {
           settings?.currencyLabel,
         ),
     },
-    ...(order.taxes.length > 0
+    ...(showBill
       ? [
           {
             id: 'costWithTax',
-            header: 'Cost incl. tax',
+            header:
+              discountAmount > 0
+                ? `Cost ${landedCostLabel(order.taxes.length > 0, true)}`
+                : 'Cost incl. tax',
             className: 'text-right tabular-nums',
             cell: (item) =>
               costById.get(item.id) === null
@@ -134,6 +145,16 @@ function PurchaseOrderDetail({ order }) {
             : lineTotal(item.quantity, item.unitCost, item.unitType),
         ),
     },
+    ...(showBill
+      ? [
+          {
+            id: 'totalWithBill',
+            header: billLabel === 'with tax' ? 'Total incl. tax' : `Total ${billLabel}`,
+            className: 'text-right font-medium tabular-nums',
+            cell: (item) => (totalById.get(item.id) === null ? '-' : money(totalById.get(item.id))),
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -198,6 +219,13 @@ function PurchaseOrderDetail({ order }) {
             </Link>,
           ],
           ['Order total', money(order.orderTotal)],
+          [
+            'Discount',
+            discountAmount > 0 &&
+              (order.discount.type === 'percent'
+                ? `${money(discountAmount)} (${formatTaxRate(order.discount)})`
+                : money(discountAmount)),
+          ],
           ['Received total', isReceived && money(order.receivedTotal)],
           ['Supplier invoice', order.supplierInvoiceNo],
           ['Expected', formatDate(order.expectedDate, 'UTC')],
@@ -221,9 +249,10 @@ function PurchaseOrderDetail({ order }) {
       )}
 
       <DataTable caption="Order lines" columns={columns} rows={order.items} />
-      {order.taxes.length > 0 && (
+      {showBill && (
         <TaxSummary
-          subtotal={total - taxTotal}
+          subtotal={total - taxTotal + discountAmount}
+          discount={order.discount}
           taxes={order.taxes}
           total={total}
           currencyLabel={settings?.currencyLabel}

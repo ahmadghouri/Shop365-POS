@@ -59,7 +59,7 @@ export function PurchaseOrdersPage() {
         <Input
           type="search"
           className="min-w-60 flex-1"
-          placeholder="Search by PO number"
+          placeholder="Search by PO number or supplier"
           aria-label="Search purchase orders"
           maxLength={40}
           value={searchInput}

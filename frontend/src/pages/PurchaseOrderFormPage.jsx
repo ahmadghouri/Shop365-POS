@@ -11,16 +11,21 @@ import { QueryState } from '@/components/QueryState';
 import { lineKey, linesError, linesTotal } from '@/features/products/form-rows';
 import { lineErrorMessage } from '@/features/products/line-errors';
 import { LineItemsEditor } from '@/features/products/LineItemsEditor';
-import { lineLabel } from '@/features/products/product-labels';
 import { formatRate } from '@/features/pos/pos-format';
 import {
   applyTaxes,
   costsWithTax,
+  discountError,
+  discountFromRow,
+  landedCostLabel,
   taxesError,
   taxesFromRows,
+  toDiscountRow,
   toTaxRow,
 } from '@/features/purchase-orders/purchase-taxes';
+import { DiscountField } from '@/features/purchase-orders/DiscountField';
 import { LastPurchase } from '@/features/purchase-orders/PurchaseHistory';
+import { SalePriceWarning } from '@/features/purchase-orders/SalePriceWarning';
 import { TaxRows } from '@/features/purchase-orders/TaxRows';
 import { TaxSummary } from '@/features/purchase-orders/TaxSummary';
 import {
@@ -63,17 +68,28 @@ function PurchaseOrderForm({ order }) {
   const [notes, setNotes] = useState(order?.notes ?? '');
   const [lines, setLines] = useState(() => toLines(order));
   const [taxRows, setTaxRows] = useState(() => (order?.taxes ?? []).map(toTaxRow));
+  const [discountRow, setDiscountRow] = useState(() => toDiscountRow(order?.discount));
   const [message, setMessage] = useState(null);
   const lastPurchases = useLastPurchases(lines.map((line) => line.productId));
   const currencyLabel = settings?.currencyLabel;
   const subtotal = linesTotal(lines);
-  const { taxes, total } = applyTaxes(taxesFromRows(taxRows), subtotal);
-  const unitCosts = costsWithTax(lines, total - subtotal);
+  const { discount, taxes, total } = applyTaxes(
+    taxesFromRows(taxRows),
+    subtotal,
+    discountFromRow(discountRow),
+  );
+  const discountAmount = discount?.amount ?? 0;
+  const unitCosts = costsWithTax(lines, total - (subtotal - discountAmount), discountAmount);
+  const showBill = taxes.length > 0 || discountAmount > 0;
+  const costLabel = landedCostLabel(taxes.length > 0, discountAmount > 0);
+  const costByLine = new Map(lines.map((line, index) => [lineKey(line), unitCosts[index]]));
 
   async function handleSubmit(event) {
     event.preventDefault();
     const problem = supplierId
-      ? (linesError(lines, { withCost: true }) ?? taxesError(taxRows))
+      ? (linesError(lines, { withCost: true }) ??
+        discountError(discountRow, subtotal) ??
+        taxesError(taxRows))
       : 'Choose a supplier.';
     if (problem) {
       setMessage(problem);
@@ -89,6 +105,7 @@ function PurchaseOrderForm({ order }) {
         unitCost,
       })),
       taxes: taxesFromRows(taxRows),
+      discount: discountFromRow(discountRow),
       notes: notes.trim(),
     };
     try {
@@ -141,6 +158,15 @@ function PurchaseOrderForm({ order }) {
         withCost
         withPacks
         currencyLabel={currencyLabel}
+        costNote={(line) =>
+          showBill &&
+          costByLine.get(lineKey(line)) !== null && (
+            <span className="text-xs text-muted-foreground">
+              {costLabel.charAt(0).toUpperCase() + costLabel.slice(1)}:{' '}
+              {formatRate(costByLine.get(lineKey(line)), line.unitType, currencyLabel)}
+            </span>
+          )
+        }
         lastCost={(line) => (
           <LastPurchase
             product={{ id: line.productId, name: line.productName }}
@@ -148,26 +174,22 @@ function PurchaseOrderForm({ order }) {
           />
         )}
       />
+      <DiscountField discount={discountRow} onChange={setDiscountRow} currencyLabel={currencyLabel} />
       <TaxRows taxes={taxRows} onChange={setTaxRows} currencyLabel={currencyLabel} />
-      {taxes.length > 0 ? (
-        <>
-          <TaxSummary subtotal={subtotal} taxes={taxes} total={total} currencyLabel={currencyLabel} />
-          <ul aria-label="Cost with tax" className="grid gap-1 text-sm text-muted-foreground">
-            {lines.map((line, index) =>
-              unitCosts[index] === null ? null : (
-                <li key={lineKey(line)}>
-                  {lineLabel(line)} with tax:{' '}
-                  {formatRate(unitCosts[index], line.unitType, currencyLabel)}
-                </li>
-              ),
-            )}
-          </ul>
-        </>
+      {showBill ? (
+        <TaxSummary
+          subtotal={subtotal}
+          discount={discount}
+          taxes={taxes}
+          total={total}
+          currencyLabel={currencyLabel}
+        />
       ) : (
         <p className="text-right text-lg font-semibold tabular-nums">
           Total: {formatMoney(total, currencyLabel)}
         </p>
       )}
+      <SalePriceWarning lines={lines} unitCosts={unitCosts} currencyLabel={currencyLabel} />
       <FormField label="Notes (optional)">
         <Textarea
           maxLength={1000}

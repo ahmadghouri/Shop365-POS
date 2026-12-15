@@ -92,6 +92,7 @@ describe('GET /api/purchase-orders/purchase-history', () => {
           unitCost: 42_000,
           total: 840_000,
           taxAmount: 0,
+          discountAmount: 0,
         },
         {
           purchaseOrderId: first.id,
@@ -106,6 +107,7 @@ describe('GET /api/purchase-orders/purchase-history', () => {
           unitCost: 40_000,
           total: 2_000_000,
           taxAmount: 200_000,
+          discountAmount: 0,
         },
       ],
       pagination: { page: 1, limit: 20, total: 2, totalPages: 1 },

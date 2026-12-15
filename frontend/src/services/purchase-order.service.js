@@ -37,12 +37,13 @@ export const purchaseOrderService = {
 
   /**
    * `items` is `[{ productId, unitId?, quantity, unitCost }]` (`unitId` for a pack line),
-   * `taxes` is `[{ name, type, value }]`; the order starts as a draft.
+   * `taxes` is `[{ name, type, value }]`, `discount` is `{ type, value }` or null; the order
+   * starts as a draft.
    */
-  create: ({ supplierId, items, taxes, expectedDate, notes }) =>
+  create: ({ supplierId, items, taxes, discount, expectedDate, notes }) =>
     apiRequest('/purchase-orders', {
       method: 'POST',
-      body: { supplierId, items, taxes, expectedDate, notes },
+      body: { supplierId, items, taxes, discount, expectedDate, notes },
     }),
 
   /** Drafts only. `changes` takes the same fields as `create`. */
@@ -55,7 +56,8 @@ export const purchaseOrderService = {
     apiRequest(`${orderPath(purchaseOrderId)}/cancel`, { method: 'POST' }),
 
   /**
-   * Lines left out of `items` are received as ordered; `taxes` is `[{ name, type, value }]`.
+   * Lines left out of `items` are received as ordered; `taxes` is `[{ name, type, value }]` and
+   * `discount` is `{ type, value }` or null.
    * A `paidAmount` above 0 comes out of `accountId`, with `paidTo`, `reference` and photos.
    */
   receive: (
@@ -69,6 +71,7 @@ export const purchaseOrderService = {
       reference,
       attachmentIds,
       taxes,
+      discount,
     } = {},
   ) =>
     apiRequest(`${orderPath(purchaseOrderId)}/receive`, {
@@ -82,6 +85,7 @@ export const purchaseOrderService = {
         reference,
         attachmentIds,
         taxes,
+        discount,
       },
     }),
 };

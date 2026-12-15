@@ -4,6 +4,7 @@ const { paginate } = require('../lib/pagination');
 const {
   landedUnitCost,
   lineTotal,
+  purchaseDiscountAmount,
   purchaseTaxAmounts,
   splitByWeight,
   weightedAverageCost,
@@ -42,6 +43,7 @@ const stockedUnitCost = (line) =>
     quantity: line.receivedQuantity,
     unitCost: line.receivedUnitCost,
     taxAmount: line.taxAmount ?? 0,
+    discountAmount: line.discountAmount ?? 0,
     unitType: line.unitType,
     stockedQuantity: netQuantity(line),
   });
@@ -67,7 +69,7 @@ async function getPurchaseOrder(purchaseOrderId) {
 }
 
 /**
- * Newest first, filtered by status, supplier or a PO number fragment. Automatic drafts are left
+ * Newest first, filtered by status, supplier, or a fragment of the PO number or supplier name. Automatic drafts are left
  * out: they wait on the auto orders page until someone orders them.
  */
 async function listPurchaseOrders({ page, limit, status, supplierId, search }) {
@@ -79,7 +81,8 @@ async function listPurchaseOrders({ page, limit, status, supplierId, search }) {
     filter.supplier = supplierId;
   }
   if (search) {
-    filter.poNumber = new RegExp(escapeRegex(search), 'i');
+    const pattern = new RegExp(escapeRegex(search), 'i');
+    filter.$or = [{ poNumber: pattern }, { supplierName: pattern }];
   }
 
   const { items, pagination } = await paginate(PurchaseOrder, filter, {
@@ -152,25 +155,42 @@ async function buildOrderLines(items) {
   });
 }
 
-/** `taxes` with their amounts on `subtotal`, and the total including them. */
-function applyTaxes(taxes, subtotal) {
-  const amounts = purchaseTaxAmounts(subtotal, taxes);
+/**
+ * The bill on `subtotal`: the discount comes off first, the taxes apply to what is left, and the
+ * total includes them. A fixed discount above the subtotal is DISCOUNT_TOO_LARGE.
+ */
+function applyBill({ discount = null, taxes = [] }, subtotal) {
+  if (discount?.type === 'fixed' && discount.value > subtotal) {
+    throw badRequest('DISCOUNT_TOO_LARGE', 'The discount is more than the goods total');
+  }
+  const discountAmount = purchaseDiscountAmount(subtotal, discount);
+  const net = subtotal - discountAmount;
+  const amounts = purchaseTaxAmounts(net, taxes);
   return {
+    discount: discount ? { type: discount.type, value: discount.value, amount: discountAmount } : null,
     taxes: taxes.map(({ name, type, value }, index) => ({
       name,
       type,
       value,
       amount: amounts[index],
     })),
-    total: amounts.reduce((sum, amount) => sum + amount, subtotal),
+    total: amounts.reduce((sum, amount) => sum + amount, net),
   };
 }
 
 /** Creates a draft order with product snapshots. Inactive suppliers get no new orders. */
-async function createPurchaseOrder({ userId, supplierId, items, taxes = [], expectedDate, notes }) {
+async function createPurchaseOrder({
+  userId,
+  supplierId,
+  items,
+  taxes = [],
+  discount = null,
+  expectedDate,
+  notes,
+}) {
   const supplier = await findOrderableSupplier(supplierId);
   const lines = await buildOrderLines(items);
-  const taxed = applyTaxes(taxes, sumLines(lines, 'quantity', 'unitCost'));
+  const taxed = applyBill({ discount, taxes }, sumLines(lines, 'quantity', 'unitCost'));
 
   const order = await runInTransaction(async (session) => {
     const poNumber = await nextNumber('purchase_order', 'PO', { session });
@@ -182,6 +202,7 @@ async function createPurchaseOrder({ userId, supplierId, items, taxes = [], expe
           supplierName: supplier.name,
           items: lines,
           taxes: taxed.taxes,
+          discount: taxed.discount,
           orderTotal: taxed.total,
           expectedDate: expectedDate ? toDate(expectedDate) : null,
           notes,
@@ -195,16 +216,17 @@ async function createPurchaseOrder({ userId, supplierId, items, taxes = [], expe
   return getPurchaseOrder(order._id);
 }
 
-/** Edits a draft. A given `items` or `taxes` list replaces the lines or taxes. */
+/** Edits a draft. A given `items` or `taxes` list (or `discount`) replaces the current one. */
 async function updatePurchaseOrder({
   purchaseOrderId,
   supplierId,
   items,
   taxes,
+  discount,
   expectedDate,
   notes,
 }) {
-  const current = await PurchaseOrder.findById(purchaseOrderId, 'status items taxes').lean();
+  const current = await PurchaseOrder.findById(purchaseOrderId, 'status items taxes discount').lean();
   if (!current) {
     throw notFound('PO_NOT_FOUND', 'Purchase order not found');
   }
@@ -218,13 +240,20 @@ async function updatePurchaseOrder({
     changes.supplier = supplier._id;
     changes.supplierName = supplier.name;
   }
-  if (items || taxes) {
+  if (items || taxes || discount !== undefined) {
     const lines = items ? await buildOrderLines(items) : current.items;
-    const taxed = applyTaxes(taxes ?? current.taxes ?? [], sumLines(lines, 'quantity', 'unitCost'));
+    const taxed = applyBill(
+      {
+        discount: discount !== undefined ? discount : (current.discount ?? null),
+        taxes: taxes ?? current.taxes ?? [],
+      },
+      sumLines(lines, 'quantity', 'unitCost'),
+    );
     if (items) {
       changes.items = lines;
     }
     changes.taxes = taxed.taxes;
+    changes.discount = taxed.discount;
     changes.orderTotal = taxed.total;
   }
   if (expectedDate !== undefined) {
@@ -388,6 +417,7 @@ async function receivePurchaseOrder({
   purchaseOrderId,
   items = [],
   taxes: enteredTaxes,
+  discount: enteredDiscount,
   supplierInvoiceNo,
   paidAmount = 0,
   accountId,
@@ -412,17 +442,28 @@ async function receivePurchaseOrder({
       line.location = locationFor(products.get(String(line.product)));
     }
 
-    // The bill's taxes (the order's unless sent) on the received subtotal; each line carries its share.
+    // The bill's discount and taxes (the order's unless sent) on the received subtotal; each line
+    // carries its share of both.
     const subtotal = sumLines(received.items, 'receivedQuantity', 'receivedUnitCost');
-    const { taxes, total } = applyTaxes(enteredTaxes ?? received.taxes, subtotal);
-    const shares = splitByWeight(
-      total - subtotal,
-      delivered.map((line) => lineTotal(line.receivedQuantity, line.receivedUnitCost, line.unitType)),
+    const { discount, taxes, total } = applyBill(
+      {
+        discount: enteredDiscount !== undefined ? enteredDiscount : (received.discount ?? null),
+        taxes: enteredTaxes ?? received.taxes,
+      },
+      subtotal,
     );
+    const discountAmount = discount?.amount ?? 0;
+    const weights = delivered.map((line) =>
+      lineTotal(line.receivedQuantity, line.receivedUnitCost, line.unitType),
+    );
+    const taxShares = splitByWeight(total - (subtotal - discountAmount), weights);
+    const discountShares = splitByWeight(discountAmount, weights);
     delivered.forEach((line, index) => {
-      line.taxAmount = shares[index];
+      line.taxAmount = taxShares[index];
+      line.discountAmount = discountShares[index];
     });
     received.taxes = taxes;
+    received.discount = discount;
     received.receivedTotal = total;
 
     // A line that was all kaat is billed but changes neither stock nor costs.
@@ -474,6 +515,7 @@ async function receivePurchaseOrder({
         changes: [
           { field: 'receivedTotal', from: null, to: received.receivedTotal },
           ...(taxes.length > 0 ? [{ field: 'taxes', from: null, to: taxes }] : []),
+          ...(discount ? [{ field: 'discount', from: null, to: discount }] : []),
         ],
       },
       { session },

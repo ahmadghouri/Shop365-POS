@@ -1,5 +1,11 @@
 import { formatMoney } from '@/lib/format';
-import { landedUnitCost, lineTotal, purchaseTaxAmounts, splitByWeight } from '@/lib/pricing';
+import {
+  landedUnitCost,
+  lineTotal,
+  purchaseDiscountAmount,
+  purchaseTaxAmounts,
+  splitByWeight,
+} from '@/lib/pricing';
 import { createRequestId } from '@/lib/request-id';
 
 export const MAX_TAXES = 10;
@@ -35,29 +41,80 @@ export function taxesError(taxes) {
   return null;
 }
 
-/** `taxes` with their amounts on `subtotal`, and the total including them (as the server does). */
-export function applyTaxes(taxes, subtotal) {
-  const amounts = purchaseTaxAmounts(subtotal, taxes);
+/** The discount editor row: `{ type, value }`, where an empty value means no discount. */
+export const toDiscountRow = (discount) => ({
+  type: discount?.type ?? 'percent',
+  value: discount?.value ?? null,
+});
+
+/** The discount row as the API takes it: null when nothing (or 0) is entered. */
+export const discountFromRow = (row) => (row.value > 0 ? { type: row.type, value: row.value } : null);
+
+/** Why the entered discount cannot be sent, or null when it is fine. */
+export function discountError(row, subtotal) {
+  if (!(row.value > 0)) return null;
+  if (row.type === 'percent' && row.value > MAX_PERCENT) return 'A percent discount can be at most 100%.';
+  if (row.type === 'fixed' && row.value > subtotal) {
+    return 'The discount cannot be more than the goods total.';
+  }
+  return null;
+}
+
+/**
+ * The bill on `subtotal`, as the server does it: the discount comes off first, the taxes apply to
+ * what is left, and the total includes them. `discount` is null or has its amount.
+ */
+export function applyTaxes(taxes, subtotal, discount = null) {
+  const discountAmount = purchaseDiscountAmount(subtotal, discount);
+  const net = subtotal - discountAmount;
+  const amounts = purchaseTaxAmounts(net, taxes);
   return {
+    discount: discount ? { ...discount, amount: discountAmount } : null,
     taxes: taxes.map((tax, index) => ({ ...tax, amount: amounts[index] })),
-    total: amounts.reduce((sum, amount) => sum + amount, subtotal),
+    total: amounts.reduce((sum, amount) => sum + amount, net),
   };
 }
 
 /**
- * Cost per price unit of each line with its share of `taxTotal`, spread over the stocked
- * quantity (net of kaat), as receiving stores it. Null for lines that stock nothing.
+ * Cost per price unit of each line with its share of `taxTotal`, less its share of
+ * `discountTotal`, spread over the stocked quantity (net of kaat), as receiving stores it.
+ * Null for lines that stock nothing.
  */
-export function costsWithTax(lines, taxTotal) {
+export function costsWithTax(lines, taxTotal, discountTotal = 0) {
   const delivered = lines.filter((line) => line.quantity > 0 && line.unitCost !== null);
-  const shares = splitByWeight(
-    taxTotal,
-    delivered.map((line) => lineTotal(line.quantity, line.unitCost, line.unitType)),
-  );
+  const weights = delivered.map((line) => lineTotal(line.quantity, line.unitCost, line.unitType));
+  const taxShares = splitByWeight(taxTotal, weights);
+  const discountShares = splitByWeight(discountTotal, weights);
   return lines.map((line) => {
     const index = delivered.indexOf(line);
     const stockedQuantity = line.quantity - (line.kaatQuantity ?? 0);
     if (index === -1 || stockedQuantity <= 0) return null;
-    return landedUnitCost({ ...line, taxAmount: shares[index], stockedQuantity });
+    return landedUnitCost({
+      ...line,
+      taxAmount: taxShares[index],
+      discountAmount: discountShares[index],
+      stockedQuantity,
+    });
   });
+}
+
+/**
+ * Amount of each line with its share of `taxTotal`, less its share of `discountTotal` (split as
+ * receiving splits them). Null for lines that were not delivered.
+ */
+export function totalsWithTax(lines, taxTotal, discountTotal = 0) {
+  const delivered = lines.filter((line) => line.quantity > 0 && line.unitCost !== null);
+  const amounts = delivered.map((line) => lineTotal(line.quantity, line.unitCost, line.unitType));
+  const taxShares = splitByWeight(taxTotal, amounts);
+  const discountShares = splitByWeight(discountTotal, amounts);
+  return lines.map((line) => {
+    const index = delivered.indexOf(line);
+    return index === -1 ? null : amounts[index] + taxShares[index] - discountShares[index];
+  });
+}
+
+/** Heading for the per-line landed cost: "with tax", "after discount" or both. */
+export function landedCostLabel(hasTaxes, hasDiscount) {
+  if (hasTaxes && hasDiscount) return 'with tax and discount';
+  return hasDiscount ? 'after discount' : 'with tax';
 }

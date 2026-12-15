@@ -31,7 +31,7 @@ const NO_UNITS = [];
  * `withPacks` (purchase orders) makes a scanned or chosen unit the line's pack
  * (`unitId`, `unitLabel`), so each pack of a product gets its own line.
  * `withCost` adds a cost column (cost per kg, per L or per piece); `lastCost(line)` renders a
- * "Last cost" column after it.
+ * "Last cost" column after it; `costNote(line)` renders a hint under the cost input.
  * `productError(product)` returns why a product cannot be added (shown as a toast), or null.
  */
 export function LineItemsEditor({
@@ -42,6 +42,7 @@ export function LineItemsEditor({
   currencyLabel,
   productError,
   lastCost,
+  costNote,
 }) {
   const catalog = usePosCatalog();
   const products = catalog.data ?? NO_PRODUCTS;
@@ -169,9 +170,10 @@ export function LineItemsEditor({
                         value={line.unitCost}
                         onChange={(unitCost) => updateLine(key, { unitCost })}
                       />
-                      <span className="text-xs text-muted-foreground">
+                      <span className="block text-xs text-muted-foreground">
                         {PRICE_UNIT_LABELS[line.unitType]}
                       </span>
+                      {costNote?.(line)}
                     </TableCell>
                   )}
                   {lastCost && <TableCell className="pt-4">{lastCost(line)}</TableCell>}

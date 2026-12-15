@@ -2,8 +2,8 @@ import { Fragment } from 'react';
 import { formatMoney } from '@/lib/format';
 import { formatTaxRate } from './purchase-taxes';
 
-/** Subtotal, each purchase tax with its amount, and the total. */
-export function TaxSummary({ subtotal, taxes, total, currencyLabel }) {
+/** Subtotal, the discount, each purchase tax with its amount, and the total. */
+export function TaxSummary({ subtotal, discount = null, taxes, total, currencyLabel }) {
   const money = (paisa) => formatMoney(paisa, currencyLabel);
 
   return (
@@ -13,6 +13,12 @@ export function TaxSummary({ subtotal, taxes, total, currencyLabel }) {
     >
       <dt className="text-muted-foreground">Subtotal</dt>
       <dd className="text-right">{money(subtotal)}</dd>
+      {discount && discount.amount > 0 && (
+        <>
+          <dt className="text-muted-foreground">Discount ({formatTaxRate(discount, currencyLabel)})</dt>
+          <dd className="text-right">-{money(discount.amount)}</dd>
+        </>
+      )}
       {taxes.map((tax, index) => (
         <Fragment key={index}>
           <dt className="text-muted-foreground">

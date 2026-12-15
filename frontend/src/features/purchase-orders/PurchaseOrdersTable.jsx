@@ -98,6 +98,12 @@ export function PurchaseOrdersTable({ query, onPageChange }) {
     { id: 'supplier', header: 'Supplier', cell: (order) => order.supplier.name },
     { id: 'status', header: 'Status', cell: (order) => <StatusBadge status={order.status} /> },
     {
+      id: 'discount',
+      header: 'Discount',
+      className: 'text-right tabular-nums',
+      cell: (order) => (order.discount?.amount > 0 ? money(order.discount.amount) : '-'),
+    },
+    {
       id: 'total',
       header: 'Total',
       className: 'text-right tabular-nums',

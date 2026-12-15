@@ -992,7 +992,10 @@ async function stockOverview({ search, categoryId, location, dateFrom, dateTo, s
   };
 }
 
-/** Delivered lines of one product on orders received in the range: billed quantity and amount with tax. */
+/**
+ * Delivered lines of one product on orders received in the range: billed quantity and amount with
+ * tax, less discount.
+ */
 async function purchasedLines(productId, range) {
   const lines = await PurchaseOrder.aggregate([
     { $match: { status: 'received', 'items.product': productId, receivedAt: range } },
@@ -1004,7 +1007,9 @@ async function purchasedLines(productId, range) {
     receivedAt,
     quantity: item.receivedQuantity,
     amount:
-      lineTotal(item.receivedQuantity, item.receivedUnitCost, item.unitType) + (item.taxAmount ?? 0),
+      lineTotal(item.receivedQuantity, item.receivedUnitCost, item.unitType) +
+      (item.taxAmount ?? 0) -
+      (item.discountAmount ?? 0),
   }));
 }
 

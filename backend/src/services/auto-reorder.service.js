@@ -1,5 +1,5 @@
 const { logger } = require('../lib/logger');
-const { lineTotal, purchaseTaxAmounts } = require('../lib/pricing');
+const { lineTotal, purchaseDiscountAmount, purchaseTaxAmounts } = require('../lib/pricing');
 const { runInTransaction } = require('../lib/transaction');
 const { nextNumber } = require('../models/Counter');
 const { Product } = require('../models/Product');
@@ -71,7 +71,10 @@ const toLine = ({ product, quantity, unitCost }) => ({
   location: purchaseLocation(product),
 });
 
-/** Adds `lines` to the supplier's automatic draft (its taxes follow the new subtotal), or starts one. */
+/**
+ * Adds `lines` to the supplier's automatic draft (its discount and taxes follow the new subtotal),
+ * or starts one.
+ */
 async function addToAutoDraft(supplier, lines) {
   await runInTransaction(async (session) => {
     const draft = await PurchaseOrder.findOne({ ...AUTO_DRAFT, supplier: supplier.id })
@@ -83,12 +86,17 @@ async function addToAutoDraft(supplier, lines) {
       0,
     );
     if (draft) {
-      const amounts = purchaseTaxAmounts(subtotal, draft.taxes);
+      const discountAmount = purchaseDiscountAmount(subtotal, draft.discount);
+      const net = subtotal - discountAmount;
+      const amounts = purchaseTaxAmounts(net, draft.taxes);
       draft.items.push(...lines);
+      if (draft.discount) {
+        draft.discount.amount = discountAmount;
+      }
       draft.taxes.forEach((tax, index) => {
         tax.amount = amounts[index];
       });
-      draft.orderTotal = amounts.reduce((sum, amount) => sum + amount, subtotal);
+      draft.orderTotal = amounts.reduce((sum, amount) => sum + amount, net);
       await draft.save({ session });
       return;
     }

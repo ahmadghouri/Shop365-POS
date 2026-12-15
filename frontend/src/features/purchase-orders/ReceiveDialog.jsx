@@ -28,11 +28,25 @@ import { PaymentDetailsFields } from '@/features/suppliers/PaymentDetailsFields'
 import { formatMoney, formatQuantity } from '@/lib/format';
 import { linesTotal } from '@/features/products/form-rows';
 import { lineErrorMessage, lineFieldError } from '@/features/products/line-errors';
-import { applyTaxes, costsWithTax, taxesError, taxesFromRows, toTaxRow } from './purchase-taxes';
+import { DiscountField } from './DiscountField';
+import {
+  applyTaxes,
+  costsWithTax,
+  discountError,
+  discountFromRow,
+  landedCostLabel,
+  taxesError,
+  taxesFromRows,
+  toDiscountRow,
+  toTaxRow,
+} from './purchase-taxes';
 import { LastPurchase } from './PurchaseHistory';
+import { SalePriceWarning } from './SalePriceWarning';
 import { TaxRows } from './TaxRows';
 import { TaxSummary } from './TaxSummary';
 import { lastPurchaseOf, useLastPurchases, useReceivePurchaseOrder } from './use-purchase-orders';
+
+const capitalize = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** Kaat: billed by the supplier but short on delivery, so it does not go into stock. */
 function KaatField({ line, error, onChange }) {
@@ -74,12 +88,20 @@ export function ReceiveDialog({ order, onClose }) {
   const [payment, setPayment] = usePaymentDetails();
   // Starts with the order's taxes; the final bill may differ.
   const [taxRows, setTaxRows] = useState(() => order.taxes.map(toTaxRow));
+  // Starts with the order's discount; the final bill may differ.
+  const [discountRow, setDiscountRow] = useState(() => toDiscountRow(order.discount));
   const [message, setMessage] = useState(null);
   const lastPurchases = useLastPurchases(order.items.map((item) => item.productId));
   // Percent taxes apply to what arrived.
   const subtotal = linesTotal(lines);
-  const { taxes, total } = applyTaxes(taxesFromRows(taxRows), subtotal);
-  const unitCosts = costsWithTax(lines, total - subtotal);
+  const { discount, taxes, total } = applyTaxes(
+    taxesFromRows(taxRows),
+    subtotal,
+    discountFromRow(discountRow),
+  );
+  const discountAmount = discount?.amount ?? 0;
+  const unitCosts = costsWithTax(lines, total - (subtotal - discountAmount), discountAmount);
+  const showBill = taxes.length > 0 || discountAmount > 0;
 
   // Where the product is kept now; the order's snapshot covers products not in the catalog.
   function destination(line) {
@@ -112,7 +134,7 @@ export function ReceiveDialog({ order, onClose }) {
       setMessage('Choose the account the payment comes from.');
       return;
     }
-    const taxMessage = taxesError(taxRows);
+    const taxMessage = discountError(discountRow, subtotal) ?? taxesError(taxRows);
     if (taxMessage) {
       setMessage(taxMessage);
       return;
@@ -133,6 +155,7 @@ export function ReceiveDialog({ order, onClose }) {
         paidAmount,
         ...(paidAmount > 0 ? paymentDetailsBody(payment) : {}),
         taxes: taxesFromRows(taxRows),
+        discount: discountFromRow(discountRow),
       });
       toast.success(`${order.poNumber} was received into stock.`);
       onClose();
@@ -205,9 +228,10 @@ export function ReceiveDialog({ order, onClose }) {
                   <span className="block text-xs text-muted-foreground">
                     {PRICE_UNIT_LABELS[line.unitType]}
                   </span>
-                  {taxes.length > 0 && unitCosts[index] !== null && (
+                  {showBill && unitCosts[index] !== null && (
                     <span className="text-xs text-muted-foreground">
-                      With tax: {formatRate(unitCosts[index], line.unitType, currencyLabel)}
+                      {capitalize(landedCostLabel(taxes.length > 0, discountAmount > 0))}:{' '}
+                      {formatRate(unitCosts[index], line.unitType, currencyLabel)}
                     </span>
                   )}
                 </TableCell>
@@ -229,10 +253,18 @@ export function ReceiveDialog({ order, onClose }) {
           </TableBody>
         </Table>
       </div>
+      <DiscountField discount={discountRow} onChange={setDiscountRow} currencyLabel={currencyLabel} />
       <TaxRows taxes={taxRows} onChange={setTaxRows} currencyLabel={currencyLabel} />
-      {taxes.length > 0 && (
-        <TaxSummary subtotal={subtotal} taxes={taxes} total={total} currencyLabel={currencyLabel} />
+      {showBill && (
+        <TaxSummary
+          subtotal={subtotal}
+          discount={discount}
+          taxes={taxes}
+          total={total}
+          currencyLabel={currencyLabel}
+        />
       )}
+      <SalePriceWarning lines={lines} unitCosts={unitCosts} currencyLabel={currencyLabel} />
       <div className="grid items-start gap-4 sm:grid-cols-2">
         <FormField label="Supplier invoice number (optional)">
           <Input

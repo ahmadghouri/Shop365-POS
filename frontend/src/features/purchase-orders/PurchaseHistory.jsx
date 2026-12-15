@@ -71,6 +71,11 @@ function historyColumns(currencyLabel, timeZone) {
               + {formatMoney(purchase.taxAmount, currencyLabel)} tax
             </span>
           )}
+          {purchase.discountAmount > 0 && (
+            <span className="text-xs text-muted-foreground">
+              - {formatMoney(purchase.discountAmount, currencyLabel)} discount
+            </span>
+          )}
         </>
       ),
     },

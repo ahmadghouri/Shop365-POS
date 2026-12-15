@@ -158,6 +158,7 @@ describe('POST /api/purchase-orders', () => {
           receivedUnitCost: null,
           kaatQuantity: 0,
           taxAmount: 0,
+          discountAmount: 0,
           location: 'warehouse',
           expiryDate: null,
         },
@@ -165,6 +166,7 @@ describe('POST /api/purchase-orders', () => {
         expect.objectContaining({ productName: 'Cooking Oil', location: 'warehouse', unitType: 'piece' }),
       ],
       taxes: [],
+      discount: null,
       // 2.5 kg x Rs 400 + 1.5 kg x Rs 1200 + 10 x Rs 250
       orderTotal: 100_000 + 180_000 + 250_000,
       receivedTotal: null,
@@ -265,7 +267,7 @@ describe('POST /api/purchase-orders', () => {
 });
 
 describe('GET /api/purchase-orders', () => {
-  it('lists newest first and filters by status, supplier and PO number', async () => {
+  it('lists newest first and filters by status, supplier, PO number and supplier name', async () => {
     const { accessToken } = await loginAs('manager');
     const [first, second] = [await createSupplier(), await createSupplier()];
     const oil = await createOil();
@@ -288,6 +290,11 @@ describe('GET /api/purchase-orders', () => {
 
     const page = await authed('get', '/api/purchase-orders?limit=2&page=2', accessToken).expect(200);
     expect(page.body.data.pagination).toEqual({ page: 2, limit: 2, total: 3, totalPages: 2 });
+
+    // The search also matches the supplier name, case-insensitively.
+    const karachi = await createSupplier({ name: 'Karachi Wholesale Traders' });
+    await createDraft(accessToken, karachi, [line(oil, 1, 100)]).expect(201);
+    expect(await numbers('search=wholesale')).toEqual(['PO-000004']);
   });
 
   it('validates the query', async () => {
@@ -1197,5 +1204,110 @@ describe('purchase order pack lines', () => {
 
     await action(accessToken, order, 'receive').expect(200);
     expect(await stockOf(daal)).toEqual({ warehouse: 15_000, shop: 1000 });
+  });
+});
+
+describe('purchase discount', () => {
+  const GST = { name: 'GST', type: 'percent', value: 2000 };
+  const TEN_PERCENT = { type: 'percent', value: 1000 };
+
+  it('takes the discount off the goods before the taxes, and lowers the stocked cost', async () => {
+    const { accessToken } = await loginAs('manager');
+    const supplier = await createSupplier();
+    const rice = await createProduct({ name: 'Rice', avgCost: 0 });
+
+    // 50 kg at Rs 400/kg = Rs 20,000; 10% off = Rs 18,000; 20% GST on that = Rs 3,600.
+    const created = await createDraft(accessToken, supplier, [line(rice, 50_000, 40_000)], {
+      discount: TEN_PERCENT,
+      taxes: [GST],
+    }).expect(201);
+    const order = created.body.data.purchaseOrder;
+    expect(order).toMatchObject({
+      discount: { type: 'percent', value: 1000, amount: 200_000 },
+      taxes: [expect.objectContaining({ amount: 360_000 })],
+      orderTotal: 2_160_000,
+    });
+
+    // Left out on receiving, the order's own discount applies.
+    const response = await action(accessToken, order, 'receive').expect(200);
+
+    expect(response.body.data.purchaseOrder).toMatchObject({
+      discount: { type: 'percent', value: 1000, amount: 200_000 },
+      receivedTotal: 2_160_000,
+      items: [expect.objectContaining({ taxAmount: 360_000, discountAmount: 200_000 })],
+    });
+    expect(await balanceOf(supplier)).toBe(2_160_000);
+    // Rs 21,600 over 50 kg = Rs 432/kg.
+    expect(await costsOf(rice)).toEqual({ avgCost: 43_200, lastCost: 43_200 });
+
+    const audit = await AuditLog.findOne({ action: 'purchase_order.receive' }).lean();
+    expect(audit.changes.map((change) => change.field)).toEqual(['receivedTotal', 'taxes', 'discount']);
+  });
+
+  it('takes a discount entered on receiving and spreads it exactly over the lines', async () => {
+    const { accessToken } = await loginAs('manager');
+    const supplier = await createSupplier();
+    const [daal, oil] = [await createDaal(), await createOil()];
+    const created = await createDraft(accessToken, supplier, [
+      line(daal, 5000, 40_000),
+      line(oil, 3, 33_333),
+    ]).expect(201);
+
+    const response = await action(accessToken, created.body.data.purchaseOrder, 'receive')
+      .send({ discount: { type: 'fixed', value: 10_000 } })
+      .expect(200);
+
+    // Subtotal Rs 2000 + Rs 999.99; Rs 100 off.
+    const received = response.body.data.purchaseOrder;
+    expect(received.receivedTotal).toBe(299_999 - 10_000);
+    expect(received.items.map((item) => item.discountAmount)).toEqual([6_667, 3_333]);
+    expect(await balanceOf(supplier)).toBe(289_999);
+    // Daal: (Rs 2000 - Rs 66.67) / 5 kg = Rs 386.67/kg.
+    expect((await costsOf(daal)).lastCost).toBe(38_667);
+  });
+
+  it('edits and removes the discount of a draft', async () => {
+    const { accessToken } = await loginAs('manager');
+    const supplier = await createSupplier();
+    const oil = await createOil();
+    const created = await createDraft(accessToken, supplier, [line(oil, 10, 30_000)]).expect(201);
+    const path = `/api/purchase-orders/${created.body.data.purchaseOrder.id}`;
+
+    const discounted = await authed('patch', path, accessToken)
+      .send({ discount: { type: 'fixed', value: 50_000 } })
+      .expect(200);
+    expect(discounted.body.data.purchaseOrder).toMatchObject({
+      discount: { type: 'fixed', value: 50_000, amount: 50_000 },
+      orderTotal: 250_000,
+    });
+
+    const cleared = await authed('patch', path, accessToken).send({ discount: null }).expect(200);
+    expect(cleared.body.data.purchaseOrder).toMatchObject({ discount: null, orderTotal: 300_000 });
+  });
+
+  it('rejects a fixed discount above the goods total', async () => {
+    const { accessToken, supplier, oil, order } = await setupOrderedPo();
+
+    const response = await action(accessToken, order, 'receive')
+      .send({ discount: { type: 'fixed', value: order.orderTotal + 1 } })
+      .expect(400);
+    expect(response.body.error.code).toBe('DISCOUNT_TOO_LARGE');
+    expect((await PurchaseOrder.findById(order.id).lean()).status).toBe('ordered');
+
+    const draft = await createDraft(accessToken, supplier, [line(oil, 1, 100)], {
+      discount: { type: 'fixed', value: 101 },
+    }).expect(400);
+    expect(draft.body.error.code).toBe('DISCOUNT_TOO_LARGE');
+  });
+
+  it.each([
+    [{ discount: { type: 'off', value: 1 } }, 'discount.type', 'Discount type must be percent or fixed'],
+    [{ discount: { type: 'percent', value: -1 } }, 'discount.value', 'Discount cannot be negative'],
+    [{ discount: { type: 'percent', value: 10_001 } }, 'discount.value', 'Discount is too large (percent at most 100)'],
+  ])('rejects an invalid discount %#', async (body, field, message) => {
+    const { accessToken, order } = await setupOrderedPo();
+
+    const response = await action(accessToken, order, 'receive').send(body).expect(400);
+    expect(response.body.error.details).toEqual([{ field, message }]);
   });
 });

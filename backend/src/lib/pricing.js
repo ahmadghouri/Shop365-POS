@@ -43,6 +43,16 @@ function purchaseTaxAmounts(subtotal, taxes) {
   );
 }
 
+/** Discount on a purchase `subtotal`: a percent (basis points) of it or a fixed amount, at most the subtotal. */
+function purchaseDiscountAmount(subtotal, discount) {
+  if (!discount) {
+    return 0;
+  }
+  const amount =
+    discount.type === 'percent' ? mulDivRound(subtotal, discount.value, BASIS_POINTS) : discount.value;
+  return Math.min(amount, subtotal);
+}
+
 /** Splits `total` in proportion to `weights` (equally when all are 0); the shares add up to `total`. */
 function splitByWeight(total, weights) {
   const used = weights.some((weight) => weight > 0) ? weights : weights.map(() => 1);
@@ -58,9 +68,13 @@ function splitByWeight(total, weights) {
   });
 }
 
-/** Cost per price unit when `quantity` bought at `unitCost` plus `taxAmount` becomes `stockedQuantity`. */
-function landedUnitCost({ quantity, unitCost, taxAmount, unitType, stockedQuantity }) {
-  return mulDivRound(quantity * unitCost + taxAmount * PRICE_UNIT_SIZE[unitType], 1, stockedQuantity);
+/**
+ * Cost per price unit when `quantity` bought at `unitCost`, plus `taxAmount` and less
+ * `discountAmount`, becomes `stockedQuantity`. Never below 0.
+ */
+function landedUnitCost({ quantity, unitCost, taxAmount, discountAmount = 0, unitType, stockedQuantity }) {
+  const total = quantity * unitCost + (taxAmount - discountAmount) * PRICE_UNIT_SIZE[unitType];
+  return mulDivRound(Math.max(total, 0), 1, stockedQuantity);
 }
 
 /** Weighted average cost of the stock on hand and the added stock, rounded half up. */
@@ -82,6 +96,7 @@ module.exports = {
   weightedAverageCost,
   BASIS_POINTS,
   purchaseTaxAmounts,
+  purchaseDiscountAmount,
   splitByWeight,
   landedUnitCost,
 };

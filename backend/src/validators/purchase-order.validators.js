@@ -66,6 +66,18 @@ const tax = z
     path: ['value'],
   });
 
+/** A bill discount: percent in basis points up to 100%, or fixed paisa. */
+const discount = z
+  .object({
+    type: z.enum(PURCHASE_TAX_TYPES, { error: 'Discount type must be percent or fixed' }),
+    value: z.int('Enter a whole number').min(0, 'Discount cannot be negative'),
+  })
+  .strict()
+  .refine((value) => value.value <= (value.type === 'percent' ? BASIS_POINTS : MAX_FIXED_TAX), {
+    message: 'Discount is too large (percent at most 100)',
+    path: ['value'],
+  });
+
 const taxes = z
   .array(tax, { error: 'Taxes must be a list' })
   .max(MAX_TAXES, `At most ${MAX_TAXES} taxes per purchase order`)
@@ -105,6 +117,7 @@ const createPurchaseOrderBody = z
     supplierId: objectId('supplier id'),
     items: orderItems,
     taxes: taxes.optional(),
+    discount: discount.nullable().optional(),
     expectedDate: dateOnly.optional(),
     notes: notes.optional(),
   })
@@ -115,6 +128,8 @@ const updatePurchaseOrderBody = z
     supplierId: objectId('supplier id').optional(),
     items: orderItems.optional(),
     taxes: taxes.optional(),
+    // null removes the discount.
+    discount: discount.nullable().optional(),
     expectedDate: dateOnly.nullable().optional(),
     notes: notes.optional(),
   })
@@ -161,8 +176,9 @@ const receivePurchaseOrderBody = z
     // The account a payment made now comes from, and its details.
     accountId: objectId('account id').optional(),
     ...paymentDetails,
-    // Left out, the order's own taxes apply.
+    // Left out, the order's own taxes and discount apply; a null discount means none.
     taxes: taxes.optional(),
+    discount: discount.nullable().optional(),
   })
   .strict()
   .refine((value) => !value.paidAmount || value.accountId, {

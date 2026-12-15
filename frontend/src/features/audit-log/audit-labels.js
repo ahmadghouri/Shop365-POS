@@ -90,6 +90,7 @@ const FIELD_LABELS = Object.freeze({
   'stock.warehouse': 'Warehouse stock',
   maxCashierDiscountPercent: 'Max cashier discount %',
   taxes: 'Purchase taxes',
+  discount: 'Purchase discount',
   paymentMethod: 'Payment',
 });
 
@@ -129,6 +130,9 @@ export function formatValue(field, value, currencyLabel, unitType) {
     return value
       .map((tax) => `${tax.name} ${formatTaxRate(tax, currencyLabel)}: ${formatMoney(tax.amount, currencyLabel)}`)
       .join(', ');
+  }
+  if (field === 'discount' && value.type) {
+    return `${formatTaxRate(value, currencyLabel)}: ${formatMoney(value.amount, currencyLabel)}`;
   }
   if (typeof value === 'object') return JSON.stringify(value);
   return VALUE_LABELS[field]?.[value] ?? String(value);

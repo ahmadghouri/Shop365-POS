@@ -3,6 +3,7 @@ import {
   landedUnitCost,
   lineTotal,
   mulDivRound,
+  purchaseDiscountAmount,
   purchaseTaxAmounts,
   roundToCash,
   splitByWeight,
@@ -124,5 +125,21 @@ describe('pricing', () => {
 
   it.each(LANDED_UNIT_COST_CASES)('landedUnitCost(%o) is %p', (line, expected) => {
     expect(landedUnitCost(line)).toBe(expected);
+  });
+
+  it.each([
+    [10_000, null, 0],
+    [10_000, { type: 'percent', value: 1000 }, 1000],
+    [9_999, { type: 'percent', value: 1250 }, 1250],
+    [10_000, { type: 'fixed', value: 2500 }, 2500],
+    [10_000, { type: 'fixed', value: 20_000 }, 10_000],
+  ])('purchaseDiscountAmount(%p, %o) is %p', (subtotal, discount, expected) => {
+    expect(purchaseDiscountAmount(subtotal, discount)).toBe(expected);
+  });
+
+  it('landedUnitCost takes the discount off and never goes below 0', () => {
+    const line = { quantity: 5000, unitCost: 40_000, taxAmount: 0, unitType: 'weight', stockedQuantity: 5000 };
+    expect(landedUnitCost({ ...line, discountAmount: 6_667 })).toBe(38_667);
+    expect(landedUnitCost({ ...line, discountAmount: 300_000 })).toBe(0);
   });
 });

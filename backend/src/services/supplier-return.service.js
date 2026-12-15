@@ -78,7 +78,10 @@ async function loadReturnProducts({ items, location }, session) {
   return byId;
 }
 
-/** Map of product id to the cost of its latest received line from this supplier, including its taxes. */
+/**
+ * Map of product id to the cost of its latest received line from this supplier, with its taxes and
+ * less its discount.
+ */
 async function lastSupplierCosts(supplierId, productIds, session) {
   const ids = productIds.map((id) => new Types.ObjectId(id));
   const rows = await PurchaseOrder.aggregate([
@@ -95,6 +98,7 @@ async function lastSupplierCosts(supplierId, productIds, session) {
         quantity: line.receivedQuantity,
         unitCost: line.receivedUnitCost,
         taxAmount: line.taxAmount ?? 0,
+        discountAmount: line.discountAmount ?? 0,
         unitType: line.unitType,
         stockedQuantity: line.receivedQuantity,
       }),

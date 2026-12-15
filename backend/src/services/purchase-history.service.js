@@ -25,6 +25,7 @@ function receivedLines(productIds) {
         kaatQuantity: '$items.kaatQuantity',
         unitCost: '$items.receivedUnitCost',
         taxAmount: '$items.taxAmount',
+        discountAmount: '$items.discountAmount',
       },
     },
   ];
@@ -45,6 +46,7 @@ function toPublicPurchase(line) {
     unitCost: line.unitCost,
     total: lineTotal(line.quantity, line.unitCost, line.unitType),
     taxAmount: line.taxAmount ?? 0,
+    discountAmount: line.discountAmount ?? 0,
   };
 }
 
