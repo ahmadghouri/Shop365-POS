@@ -25,7 +25,7 @@ There are three roles.
 | Role | What they do |
 |---|---|
 | **Cashier** | Sells at the till, sees their own sales, adds khata customers, takes khata payments and counts their cash before closing. The owner can switch on more for each cashier, for example voids and returns. |
-| **Manager** | Everything about running the shop: products, stock, suppliers, purchase orders, voids and returns, reports, approving the cashiers' cash counts, and the money accounts, supplier payments and expenses (**Finance**). The owner can switch off some of these for each manager. |
+| **Manager** | Everything about running the shop: products, stock, suppliers, purchase orders, voids and returns, reports, approving cash counts (never their own), and the money accounts, supplier payments and expenses (**Finance**). The owner can switch off some of these for each manager. |
 | **Super admin** (the owner) | Everything a manager can do, plus staff accounts, roles, staff permissions, shop settings and the audit log. Only the owner can void money in, a move between accounts or an expense. |
 
 If you cannot see a page in the menu, your role does not use it, or the owner
@@ -57,8 +57,8 @@ button at the top left to open it.
 | **Customers** | Everyone who is allowed to sell |
 | **Reports** | Manager and owner (if reports are switched on) |
 | **Cash counts** | Manager and owner (a cashier only if the owner switched on **Reports**) |
-| **Catalog:** **Products**, **Categories** | Manager and owner |
-| **Inventory:** **Stock overview**, **Transfers**, **Stock movements**, **Expiry**, **Stock counts**, **Conversions** | Manager and owner (**Stock overview** needs reports switched on) |
+| **Catalog:** **Products**, **Price change**, **Categories** | Manager and owner (**Price change** needs the Catalog switch) |
+| **Inventory:** **Stock overview**, **Transfers**, **Stock movements**, **Expiry**, **Stock counts**, **Conversions**, **Processing** | Manager and owner (**Stock overview** needs reports switched on) |
 | **Purchasing:** **Purchase orders**, **Auto orders**, **Suppliers**, **Reorder** | Manager and owner (**Reorder** needs reports switched on) |
 | **Finance:** **Overview**, **Accounts**, **Supplier payments**, **Expenses** | Manager and owner |
 | **Admin:** **Staff**, **Settings**, **Audit log** | Owner only |
@@ -79,8 +79,6 @@ for example **Products** and **Categories** with **Catalog** (see
   given back that way. **Cash in drawer today** is the cash that should be in
   the drawer from today's sales. Khata is not included.
 - **Open the till** takes you to the **Point of sale** page.
-- A cashier also sees **Cash count**, to count the drawer before closing (see
-  [Count your cash before closing](#count-your-cash-before-closing)).
 - Managers and the owner also see **Needs attention**: **Low in the shop**,
   **Low in the warehouse**, **Expired batches** and **Auto orders to check**
   (see [Auto orders](#auto-orders)). Click a line to open the list.
@@ -423,13 +421,14 @@ offline.
 
 ### Count your cash before closing
 
-Each count closes your **counting period**: everything since your last
-approved count. It is not a shift, and every cashier has their own period. You
-can count more than once a day, for example when you hand cash to the manager
-at lunch and again at closing.
+Everyone who sells at the till counts their own drawer: cashiers, managers and
+the owner. Each count closes your **counting period**: everything since your
+last approved count. It is not a shift, and every person has their own period.
+You can count more than once a day, for example when you hand cash to the
+manager at lunch and again at closing.
 
-1. Open the **Dashboard**. The **Cash count** card shows how much cash your
-   drawer should hold, for example "Not counted yet today. Your drawer should
+1. On the **Point of sale** page, press **Cash count** at the top. A panel
+   opens on the right and shows how much cash your drawer should hold, for example "Not counted yet today. Your drawer should
    hold Rs 12,450." or, after a count today, "Your drawer should now hold Rs
    3,200." Under it, "Your next count covers everything since" shows when your
    last approved count was ("This is your first count, so it covers all your
@@ -461,12 +460,12 @@ at lunch and again at closing.
 8. Add a **Note** if something explains the difference, then press **Save count**.
 
 Your count is saved as **Waiting for approval**. While it waits, **Count
-cash** is greyed out and the card says "Your last count is waiting for
+cash** is greyed out and the panel says "Your last count is waiting for
 approval. Count again after it is reviewed." Keep selling: sales made
 meanwhile go into your next period.
 
 A manager or the owner then presses **Approve** or **Reject**. Once it is
-approved, the card shows what was sent to the accounts, and your next period
+approved, the panel shows what was sent to the accounts, and your next period
 starts with the float you kept. If it is rejected, nothing moves and your
 period stays open, so your next count includes everything again.
 
@@ -583,6 +582,24 @@ show only in that total, which is why **Left** is an estimate.
 Labels are 50 mm wide and show the name, unit and barcode. Tick **Show price on
 labels** to add the price (off by default, because prices change often).
 
+**Change many prices at once (Price change)**
+
+1. Open **Price change** (under Catalog).
+2. Scan each item's barcode, or search its name and pick it. It joins the list.
+   A single item's barcode changes the product's own price; a promo pack or box
+   barcode changes that pack's price.
+3. Type the **New price** of each row. The **Change** column shows the
+   difference in rupees and percent. For a loose item, the row also shows the
+   sizes that follow the new rate, for example "Also changes: 500 g Rs 240 →
+   Rs 250".
+4. Press **Update N prices** and confirm. All prices change at once, and the till
+   uses them straight away.
+
+The list stays on the page (even after a refresh) until you update it or press
+**Clear list**. If someone else changed one of the prices meanwhile, nothing is
+saved: that row turns red with its new current price. Check it and press
+**Update** again.
+
 ### Stock
 
 The shop has two places: the **warehouse** and the **shop**. The till sells
@@ -592,6 +609,13 @@ other change can take stock below zero: it is refused. A product in minus shows
 **Minus stock** on the Products page. The next stock that comes in (purchase
 order, transfer or adjustment) fills the minus first, and **Reorder** adds it to
 the suggested quantity.
+
+**Cost pending.** Goods sold before their stock arrived have no real cost yet.
+Until the stock comes in, Reports, the Dashboard, the stock overview, the
+product report and the sale show **Cost pending**, and the profit leaves out
+their cost. When the purchase is received (or stock comes in with a cost), the
+real cost is added to those sales on the day they were sold, and the warning
+goes away.
 
 **Adjust stock** (product menu)
 
@@ -661,6 +685,44 @@ with the **Reports** permission).
 6. Press **Convert**.
 
 **Conversions** in the menu lists every conversion.
+
+**Processing** (grinding or mixing, for example chana daal into besan)
+
+Use it when items go to a mill (chakki) and come back as another product, such
+as chana daal into besan, or kali mirch, zeera and other spices into garam
+masala. Add the product it becomes (for example **Besan**) on Products first.
+
+*Send the items*
+
+1. Open **Processing** and press **New processing**.
+2. Choose **From** (Warehouse by default) and, if you like, the mill's name.
+3. In **Make into**, search the product the items become.
+4. In **Items to send**, scan or search each item and type its quantity.
+5. Press **Send for processing**. The items leave stock now, and the order shows
+   **At processing**.
+
+*Receive what came back*
+
+1. On the order press **Receive**.
+2. Type the **Received quantity**, or the **Kaat** (weight lost at the mill):
+   each fills the other. For 10 kg sent, a kaat of 500 g fills 9.5 kg received,
+   and the window shows "500 g (5%) of the 10 kg sent". The kaat box shows only
+   when everything sent is measured like the new product (all in kg, for
+   example).
+3. Choose **To** (where the new stock goes).
+4. Type the **Processing charge** (what the mill charged). With the
+   **Accounts** permission, choose **Paid from** to take it out of an account
+   (the balance may go below zero), or leave **Not paid from an account**.
+5. With the **Reports** permission, the window shows the value sent, the
+   charge, the total and the new cost per kg, and the margin.
+6. With the **Catalog** permission, type the **New sale price** to change the
+   price at the till now, or leave it empty. You can also add an expiry date and a note.
+7. Press **Receive**.
+
+The new stock's cost is the value of the items sent plus the mill's charge,
+spread over what came back. It is mixed into the **Avg cost** and becomes the
+**Last cost**, like a purchase. To undo a sending that did not happen, press
+**Cancel** on the order: the items go back to where they came from.
 
 ### Suppliers
 
@@ -966,6 +1028,9 @@ you can approve yesterday's close in the morning.
 
 **Approve or reject a count** (managers and the owner)
 
+A manager's own count shows **Your own count** instead of the buttons: another
+manager or the owner reviews it. The owner can approve their own count.
+
 1. Check the count: **Expected**, **Counted**, **Short/Over**, **Kept in
    drawer**, **Handed over** and the cashier's note. Ask about any **Short
    by**, and take the handed-over cash from the cashier.
@@ -997,8 +1062,8 @@ counts; the other sees "This cash count is already reviewed". Approvals and
 rejections show in the audit log as **Cash count approved** and **Cash count
 rejected**.
 
-Only cashiers count the drawer. Sales that a manager or the owner rings up on
-the till are not sent this way; add them with **Money in**.
+Managers and the owner who sell at the till count their own drawer the same way,
+so their sales reach the accounts through their approved counts too.
 
 **A count that cannot be approved**
 
@@ -1063,9 +1128,9 @@ no new money, but its history stays.
 
 **Money in**
 
-The cashiers' sales reach the accounts when you approve their cash counts (see
-[Cash counts](#cash-counts)). Use **Money in** for other money: sales a
-manager or the owner rang up on the till, or the owner's own money.
+All till sales reach the accounts when their cash counts are approved (see
+[Cash counts](#cash-counts)). Use **Money in** for other money, such as the
+owner's own money.
 
 1. Press **Money in** on the account's row (or on its page).
 2. Type the **Amount** and **Where it came from**, for example "Owner's
@@ -1226,7 +1291,7 @@ out. You cannot change your own role or deactivate yourself.
 | Switch | Allows |
 |---|---|
 | **Catalog** | Add and edit products and categories. |
-| **Stock** | Adjust stock and remove expired batches. Also stock counts and conversions. |
+| **Stock** | Adjust stock and remove expired batches. Also stock counts, conversions and processing. |
 | **Transfers** | Move stock between the warehouse and the shop. |
 | **Suppliers** | Add and edit suppliers. |
 | **Supplier payments** | Record payments to suppliers. |
@@ -1250,8 +1315,8 @@ For a cashier, a switch turned on also opens the pages it needs:
 
 | Switch | What the cashier also gets |
 |---|---|
-| **Catalog** | **Products** and **Categories** (also inactive categories). |
-| **Stock** | **Products**, **Stock movements**, **Expiry**, **Stock counts** and **Conversions**. |
+| **Catalog** | **Products**, **Price change** and **Categories** (also inactive categories). |
+| **Stock** | **Products**, **Stock movements**, **Expiry**, **Stock counts**, **Conversions** and **Processing**. |
 | **Transfers** | **Transfers**. |
 | **Purchase orders** | **Purchase orders** (new and edit too) and **Auto orders**. |
 | **Receive stock** | **Purchase orders**, to receive them. |
@@ -1271,8 +1336,9 @@ Some things do not follow the switches:
 
 - **Staff**, **Settings** and **Audit log** are for the owner only.
 - Only the owner voids money in, a move between accounts or an expense.
-- Only cashiers count their drawer (**Cash count**). Only managers and the
-  owner approve or reject the counts.
+- Everyone who sells counts their own drawer (**Cash count** on the till).
+  Only managers and the owner approve or reject the counts, and a manager
+  never their own: another manager or the owner does.
 - Only managers and the owner see **Needs attention** on the Dashboard, have
   **Back to app** on the till, and remove failed offline bills.
 - The **Cashier discount limit** in **Settings** applies to every cashier,
@@ -1366,9 +1432,10 @@ starts using the POS.
 1. Check every cashier's count on **Cash counts**, and ask about any **Short by**.
    Take the handed-over cash, then **Approve** each right count, or **Reject**
    it and ask the cashier to count again (see [Cash counts](#cash-counts)).
-2. Add sales you rang up yourself on the till with **Money in**, and record
-   any cash taken to the bank with **Move money** (see
-   [Money accounts](#money-accounts)).
+2. If you sold at the till, count your own cash too (see
+   [Count your cash before closing](#count-your-cash-before-closing)); another
+   manager or the owner approves a manager's count. Record any cash taken to
+   the bank with **Move money** (see [Money accounts](#money-accounts)).
 3. Check that today's backup was made (see [BACKUP.md](BACKUP.md)).
 
 ### Every week

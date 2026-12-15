@@ -22,9 +22,9 @@ can, and also manages staff accounts and shop settings, which the manager cannot
 | Sell at the till (`/pos`) | yes | yes | yes |
 | Sales list and receipt reprint | all sales | all sales | own sales of today, all sales with `voidsAndReturns` or `reports` |
 | Void a sale, record a return | yes | yes | with `voidsAndReturns` |
-| Count the cash drawer (closes their own counting period) | no | no | yes |
-| Cash counts of all cashiers | yes | yes | with `reports` |
-| Approve or reject a cash count (sends the sales money to the accounts) | yes | yes | no |
+| Count the cash drawer (closes their own counting period) | yes | yes | yes |
+| Cash counts of all staff | yes | yes | with `reports` |
+| Approve or reject a cash count (sends the sales money to the accounts) | yes, also their own | yes, not their own | no |
 
 On **Staff**, the super_admin can switch these 13 actions (products and
 categories, stock, transfers, suppliers, supplier payments, voiding supplier
@@ -92,6 +92,34 @@ of a product share the product's one stock.
   no other product's conversion recipe. Otherwise it is 409 `PRODUCT_IN_USE` and the
   dialog offers **Deactivate instead**. A delete is logged as `product.delete`.
 
+### Price change
+
+**Catalog → Price change** (`/products/price-change`, permission `catalog`)
+changes many prices in one step. The manager scans barcodes or searches names to
+build a list, types the new prices, and presses **Update N prices**.
+
+- A row is a product's own sale price (per kg, L or piece) or one unit's price.
+  A scanned barcode of one price unit without its own price (a single item's
+  barcode, or a "1 kg" unit that follows the rate) stands for the product's sale
+  price; any other unit barcode (a promo pack, a box) stands for that unit.
+- The row shows the change in rupees and percent. For a sale price it also lists
+  the units without their own price that follow it ("Also changes: 500 g Rs 240
+  → Rs 250"); a unit given its own new price in the list does not follow it.
+- The list is kept in the browser (per user) until it is applied or cleared, so
+  a refresh keeps it. At most 200 rows.
+- The update is all or nothing. Each row sends the price the page showed
+  (`expectedPrice`); if any price was changed meanwhile, nothing is saved, 409
+  `PRICES_CHANGED` returns the current prices, and the page marks those rows to
+  check again. Rows whose price is already the typed one are skipped; if none is
+  left, 400 `NOTHING_TO_CHANGE`.
+- Each update is numbered `PCH-000001`, and every product gets one
+  `product.update` audit entry, so the product report's **Price changes** tab
+  shows it like a product edit.
+
+API: `POST /api/products/price-changes` with `{ clientRequestId, items: [{
+productId, unitId?, price, expectedPrice }] }` returns `{ priceChange, products }`.
+A replay of the same `clientRequestId` returns the recorded change.
+
 ### Packs
 
 A unit is also a **pack** when the shop buys and sells it as one, for example
@@ -131,6 +159,34 @@ expiry batch gets only what is left above zero, and the average cost ignores the
 minus (it was already sold at the old cost). Reorder counts the minus, and the
 Products list marks that location **Minus stock**.
 
+**Cost pending.** A sale line sold beyond the stock keeps its provisional cost
+(the product's avgCost at the sale, 0 for a new product) in `lineCost`, and the
+part sold below zero opens a `PendingCost` row (`costPending` on the line). Per
+product, the open pending quantity always equals how far its stock at both
+locations is below zero.
+
+- When stock comes in, the pending costs are resolved oldest sale first, by as
+  much as the stock fills the minus. A known cost settles them at the real cost
+  per kg, L or piece: a purchase receipt's landed cost, a stock in or opening
+  stock with a cost, or the cost a conversion or processing carried. Stock that
+  comes in without a cost (a transfer, a count, a return) closes them at their
+  provisional cost.
+- A void, or a return put back in stock, first cancels that sale's own pending
+  cost.
+- `lineCost` is never changed. The difference goes to the line's
+  `costAdjustment` (`$inc`), with an append-only `SaleCostAdjustment` record per
+  change. Reports use `lineCost + costAdjustment`, counted on the **sale's**
+  date, so a later receipt restates the profit of the day the goods were sold.
+- Reports, the Dashboard, the stock overview, the product report and the sale
+  page show **Cost pending** (with the quantity still waiting) until it is
+  settled, to users who may see cost.
+- Sales made into minus before this was added are backfilled once with
+  `pnpm --filter backend backfill:pending-costs` (a dry run that prints the
+  changes), then the same command with `--apply` (`--product <id>` limits it to
+  one product). It replays each product's stock ledger, never changes stock,
+  avgCost or `lineCost`, skips products that already have pending costs, and
+  should run while no one is selling, after a backup.
+
 - **Adjust stock** (product menu): opening stock or stock in (with optional cost
   and expiry date), wastage, damage, expired, count correction (enter the counted
   quantity) or other.
@@ -164,8 +220,8 @@ Products list marks that location **Minus stock**.
   arrives as `convert_in`; the share that came from batches gets a batch with the
   earliest expiry taken, the rest is untracked. The value taken out (source
   avgCost × quantity) becomes the target's cost per kg, L or piece and is
-  weighted into its avgCost; a source with avgCost 0 carries no value and leaves
-  the target's avgCost unchanged. Both products must be
+  weighted into its avgCost and becomes its `lastCost`; a source with avgCost 0
+  carries no value and leaves the target's costs unchanged. Both products must be
   active and different; shop-only products cannot be converted in the warehouse.
   A product can save a recipe (`conversion: { toProductId, quantity }`, base
   units of the target per price unit of the source) that pre-fills the dialog.
@@ -174,6 +230,43 @@ Products list marks that location **Minus stock**.
   in **Inventory → Conversions**. API: `GET/POST /api/inventory/conversions`
   (`{ location, from: { productId, quantity }, to: { productId, quantity },
   note?, clientRequestId }`).
+- **Processing** (**Inventory → Processing**, permission `stock`) sends products
+  to a mill to be ground or mixed into another product, for example chana daal
+  into besan, or kali mirch, zeera and other spices into garam masala. It has
+  two steps, each one transaction:
+  - **Send** (`PRC-000001`, status `in_process`): the inputs (up to 50
+    products) leave their location (the warehouse by default; shop-only
+    products only from the shop) as `processing_out`, never below zero. Each
+    input keeps its avgCost at that moment; their sum is the order's
+    `inputValue`. The order names the product it will become, and optionally the
+    mill.
+  - **Receive**: the output comes in at the chosen location as `processing_in`
+    (shop-only products only into the shop), with an optional expiry date.
+    **Kaat** is what was sent minus what came back, when every input is in the
+    output's unit type (a negative kaat shows as extra weight). The dialog has
+    a **Kaat** box linked to the received quantity: typing either fills the
+    other, and the API takes only `receivedQuantity`. The
+    output's cost per kg, L or piece is (`inputValue` + the mill's charge) ÷ the
+    quantity received; it is weighted into the output's avgCost, becomes its
+    `lastCost` and settles its pending sale costs. A total of 0 is an unknown
+    cost: avgCost and `lastCost` stay and pending costs close at their
+    provisional cost. The charge can be paid from
+    a money account (permission `accounts`; a `processing` ledger entry, which
+    may take the balance below zero) or only recorded in the cost. A new sale
+    price can be set in the same step (permission `catalog`); it is saved like a
+    price change, with a `product.update` audit entry.
+  - **Cancel** puts every input back at its location as `processing_return`,
+    at the cost it left with.
+  Value sent, charge and costs are shown only to users who may see cost. A
+  product that a processing order makes cannot be deleted. API: `GET/POST
+  /api/inventory/processing` (`{ clientRequestId, fromLocation, inputs: [{
+  productId, quantity }], outputProductId, processor?, note? }`), `GET
+  .../processing/:id`, `POST .../processing/:id/receive` (`{ clientRequestId,
+  receivedQuantity, toLocation, processingCost?, accountId?, expiryDate?,
+  salePrice?, note? }`; a replay returns the received order) and `POST
+  .../processing/:id/cancel` (`{ reason? }`). Receiving or cancelling an order
+  that is not at processing is 409 `PROCESSING_NOT_RECEIVABLE` or
+  `PROCESSING_NOT_CANCELLABLE`.
 - Every stock change accepts a `clientRequestId`, so a retried request is applied
   only once.
 
@@ -665,10 +758,9 @@ only.
   count, see Cash count) and **Reversal**. Balances change with `$inc` inside the same transaction as the
   record that moves the money.
 - **Balances may go below zero.** Sales money reaches the accounts only when a
-  cashier's cash count is approved (see Cash count), so paying out in cash
-  before that can take the cash account below zero. Sales rung up by a manager
-  or the super_admin are never sent; record them, or the owner putting money
-  in, with **Money in**.
+  cash count is approved (see Cash count), so paying out in cash before that
+  can take the cash account below zero. Record other money, such as the owner
+  putting money in, with **Money in**.
 - **Money in** (`accounts`): amount, where it came from (a note, required),
   date and time (empty means now, never in the future) and up to 5 photos.
 - **Move money** (`accounts`): from and to (two different accounts), amount,
@@ -860,7 +952,9 @@ for orders received in the date range, valued at each line's received cost.
 `margin` (%, one decimal, null without revenue). Revenue is each sold line's
 share of its bill total (after the bill discount and round-off; the shares of a
 bill add up to its total exactly), less refunds given in the range. Cost is the
-lines' `lineCost`, less the cost of returns put back in stock. The totals match
+lines' `lineCost + costAdjustment` (see Cost pending under Stock), less the cost
+of returns put back in stock. Lines still waiting for their cost are counted in
+`costPendingLines` (and `costPending` per product). The totals match
 the sales summary's gross profit. Products are grouped by their current category.
 
 **Dead stock** (`GET /api/reports/dead-stock?days=30`, 1 to 365, default 30)
@@ -937,12 +1031,15 @@ sent.
 
 ## Cash count
 
-A cashier counts their drawer to close a **counting period**: everything since
-their last approved count. Each cashier has their own period. It is not a
-shift: a count does not close or lock the till, and a cashier can count many
-times a day (for example at lunch and at closing). A manager or the
-super_admin then approves or rejects the count. Only an approved count closes
-the period and sends its money to the money accounts.
+Whoever sells (a cashier, a manager or the super_admin) counts their own drawer
+to close a **counting period**: everything since their last approved count.
+Each person has their own period. It is not a shift: a count does not close or
+lock the till, and anyone can count many times a day (for example at lunch and
+at closing). A manager or the super_admin then approves or rejects the count; a
+manager never reviews their own count (403 `CANNOT_REVIEW_OWN_COUNT`, another
+manager or the super_admin does), while the super_admin may review their own.
+Only an approved count closes the period and sends its money to the money
+accounts. Below, "cashier" means whoever counts.
 
 - The money of each drawer is kept as drawer entries (`DrawerEntry`), and each
   entry belongs to exactly one period. A sale (the part not on khata) goes to
@@ -957,7 +1054,8 @@ the period and sends its money to the money accounts.
   (refunds and voids) + **Khata received**. JazzCash, Easypaisa, bank and card
   are not in the cash; their takings of the period (sales less refunds and
   voids) are kept on the count.
-- On the cashier's **Dashboard**, the **Cash count** card says "Not counted yet
+- On the till (`/pos`), the **Cash count** button in the header opens a side
+  panel (it is not on the Dashboard). It says "Not counted yet
   today. Your drawer should hold Rs 12,450." (after a count today: "Your drawer
   should now hold Rs 3,200.") and "Your next count covers everything since"
   the date and time of the last approved count ("This is your first count, so
@@ -982,7 +1080,7 @@ the period and sends its money to the money accounts.
   dialog warns while the cashier has any.
 - A new count is **Waiting for approval**. Nothing goes to any account yet.
   One count per cashier can wait at a time: until it is reviewed, **Count
-  cash** is disabled and the card says "Your last count is waiting for
+  cash** is disabled and the panel says "Your last count is waiting for
   approval. Count again after it is reviewed." Sales made meanwhile go into
   the next period.
 - **Cash counts** (`/cash-counts`; management always, a cashier only with
@@ -992,7 +1090,8 @@ the period and sends its money to the money accounts.
   notes and coins), **Short/Over**, **Kept in drawer**, **Handed over**,
   **Note**, **Status** and **Sent to accounts**. The **Waiting for approval**
   filter shows the waiting counts of any day, so yesterday's close can be
-  approved in the morning.
+  approved in the morning. A manager's own waiting count shows "Your own count"
+  instead of the buttons.
 - **Approve** (super_admin or manager) closes the period. The handed-over cash
   goes to the account for Cash in **Settings → Sales money**, and each other
   method's takings of the period to its account, as **Sales takings** entries
@@ -1016,8 +1115,6 @@ the period and sends its money to the money accounts.
   the other gets "This cash count is already reviewed".
 - The audit log has **Cash count approved** (`cash_count.approve`) and **Cash
   count rejected** (`cash_count.reject`).
-- Only cashiers count the drawer, so sales a manager or the super_admin rings up
-  on the till are not sent this way. Record them with **Money in**.
 - **After updating from an earlier version:** sales, refunds and khata
   payments saved before the update are in no counting period, so each
   cashier's first count after the update covers only new ones. Approve or
@@ -1036,11 +1133,11 @@ Bank" for Bank transfer and Card, for methods that have no account yet.
 
 | Method | Path | Access | Notes |
 |---|---|---|---|
-| GET | `/api/cash-counts/today` | cashier | `{ period: { since }, expected: { openingFloat, cashSales, cashRefunds, khataPayments, total }, salesMoney: [{ method, takings, account }], pending, cashCounts }`: the open period (`since` is `null` before the first count), its money per method with the account it goes to (or `null`), the waiting count (or `null`) and the counts of today |
-| POST | `/api/cash-counts` | cashier | `{ clientRequestId, notes: { "5000": 2, ... }, coins?, retained?, note? }` (`retained` is the float kept in the drawer) -> 201 `{ cashCount }` (200 on a replay). 400 `VALIDATION_ERROR` when `retained` is more than the counted cash, 409 `CASH_COUNT_PENDING` while a count of the cashier waits |
+| GET | `/api/cash-counts/today` | any staff (own drawer) | `{ period: { since }, expected: { openingFloat, cashSales, cashRefunds, khataPayments, total }, salesMoney: [{ method, takings, account }], pending, cashCounts }`: the open period (`since` is `null` before the first count), its money per method with the account it goes to (or `null`), the waiting count (or `null`) and the counts of today |
+| POST | `/api/cash-counts` | any staff (own drawer) | `{ clientRequestId, notes: { "5000": 2, ... }, coins?, retained?, note? }` (`retained` is the float kept in the drawer) -> 201 `{ cashCount }` (200 on a replay). 400 `VALIDATION_ERROR` when `retained` is more than the counted cash, 409 `CASH_COUNT_PENDING` while a count of the cashier waits |
 | GET | `/api/cash-counts` | management, a cashier with `reports` | `page, limit, dateFrom, dateTo, status` (`pending`, `approved` or `rejected`); today by default. `status=pending` without dates returns the waiting counts of every day |
-| POST | `/api/cash-counts/:cashCountId/approve` | super_admin, manager (no permission switch) | `{}` -> `{ cashCount }`; closes the period and sends its money. 404 `CASH_COUNT_NOT_FOUND`, 409 `CASH_COUNT_NOT_PENDING` (already approved or rejected), 409 `SALES_ACCOUNT_MISSING` (the methods without an active account in `details`), 409 `CASH_COUNT_OUTDATED` (another count of the cashier closed this period first; reject it) |
-| POST | `/api/cash-counts/:cashCountId/reject` | super_admin, manager | `{ note? }` (the reason, up to 500 characters) -> `{ cashCount }`; nothing moves and the period stays open. 404 `CASH_COUNT_NOT_FOUND`, 409 `CASH_COUNT_NOT_PENDING` |
+| POST | `/api/cash-counts/:cashCountId/approve` | super_admin, manager (no permission switch; a manager not their own) | `{}` -> `{ cashCount }`; closes the period and sends its money. 404 `CASH_COUNT_NOT_FOUND`, 403 `CANNOT_REVIEW_OWN_COUNT`, 409 `CASH_COUNT_NOT_PENDING` (already approved or rejected), 409 `SALES_ACCOUNT_MISSING` (the methods without an active account in `details`), 409 `CASH_COUNT_OUTDATED` (another count of the cashier closed this period first; reject it) |
+| POST | `/api/cash-counts/:cashCountId/reject` | super_admin, manager (a manager not their own) | `{ note? }` (the reason, up to 500 characters) -> `{ cashCount }`; nothing moves and the period stays open. 404 `CASH_COUNT_NOT_FOUND`, 403 `CANNOT_REVIEW_OWN_COUNT`, 409 `CASH_COUNT_NOT_PENDING` |
 
 A count in the API has `period` (`{ since, until }`; `since` is `null` for a
 cashier's first count), `expected` (`{ openingFloat, cashSales, cashRefunds,

@@ -78,7 +78,7 @@
   <div class="lane"><div class="name">2. Buy<small>Manager</small></div>
     <div class="chain"><span class="chip">Supplier</span><span class="arrow">&rarr;</span><span class="chip key">Purchase order</span><span class="arrow">&rarr;</span><span class="chip">+ Taxes from the bill</span><span class="arrow">&rarr;</span><span class="chip">Mark as ordered</span><span class="arrow">&rarr;</span><span class="chip key">Receive (with kaat)</span></div></div>
   <div class="lane"><div class="name">3. Store and move<small>Manager</small></div>
-    <div class="chain"><span class="chip key">Warehouse stock</span><span class="arrow">&rarr;</span><span class="chip">Transfer</span><span class="arrow">&rarr;</span><span class="chip key">Shop stock</span><span class="chip">Adjust</span><span class="chip">Count</span><span class="chip">Convert</span><span class="chip">Expiry</span></div></div>
+    <div class="chain"><span class="chip key">Warehouse stock</span><span class="arrow">&rarr;</span><span class="chip">Transfer</span><span class="arrow">&rarr;</span><span class="chip key">Shop stock</span><span class="chip">Adjust</span><span class="chip">Count</span><span class="chip">Convert</span><span class="chip">Process</span><span class="chip">Expiry</span></div></div>
   <div class="lane"><div class="name">4. Sell<small>Cashier</small></div>
     <div class="chain"><span class="chip">Scan or search</span><span class="arrow">&rarr;</span><span class="chip key">Sale at the till</span><span class="arrow">&rarr;</span><span class="chip">Receipt</span><span class="arrow">&rarr;</span><span class="chip key">Sales page</span></div></div>
   <div class="lane"><div class="name">5. Money<small>Manager, cashier</small></div>
@@ -138,9 +138,9 @@
   <tr><th style="width:22%">Account</th><th style="width:26%">Goes up when</th><th style="width:26%">Goes down when</th><th>Where to see it</th></tr>
   <tr><td><strong>Supplier balance</strong> (what you owe a supplier)</td><td>You receive a purchase order (the full bill with taxes, including kaat).</td><td>You record a supplier payment, pay at receive (<span class="ui">Paid now</span>), or return goods (debit note). Paying more than you owe leaves an advance with the supplier.</td><td><span class="ui">Suppliers</span> &gt; the supplier &gt; <span class="ui">Statement</span>. All suppliers: <span class="ui">Finance</span> &gt; <span class="ui">Overview</span>, or <span class="ui">Reports</span> &gt; <span class="ui">Supplier payables</span>.</td></tr>
   <tr><td><strong>Customer khata</strong> (what a customer owes you)</td><td>The cashier puts part of a bill <span class="ui">On khata</span>.</td><td>The customer pays (<span class="ui">Record payment</span>), or a khata sale is voided or returned.</td><td><span class="ui">Customers</span> &gt; the customer &gt; <span class="ui">Statement</span>.</td></tr>
-  <tr><td><strong>Money account</strong> (cash in the shop, a bank account, a wallet)</td><td>A manager or the owner approves a cashier's cash count (the cash handed over and the other takings of the cashier's period), you add <span class="ui">Money in</span>, or money is moved in from another account.</td><td>You pay a supplier or an expense from it, or move money out (for example cash to the bank).</td><td><span class="ui">Finance</span> &gt; <span class="ui">Accounts</span> &gt; the account. See chapter 15.</td></tr>
+  <tr><td><strong>Money account</strong> (cash in the shop, a bank account, a wallet)</td><td>A manager or the owner approves a cash count (the cash handed over and the other takings of that person's period), you add <span class="ui">Money in</span>, or money is moved in from another account.</td><td>You pay a supplier or an expense from it, or move money out (for example cash to the bank).</td><td><span class="ui">Finance</span> &gt; <span class="ui">Accounts</span> &gt; the account. See chapter 15.</td></tr>
 </table>
-<p>Sales go into the accounts when a manager or the owner approves the cashier's cash count (chapter 14), not when the sale is made. Sales that a manager or the owner rings up on the till are added with <span class="ui">Money in</span> (chapter 15).</p>
+<p>Sales go into the accounts when a manager or the owner approves the cash count of the person who sold (chapter 14), not when the sale is made. This is the same for sales that a manager or the owner rings up on the till: they count their own drawer too.</p>
 
 <div class="example"><strong>Example: one bag of rice from start to finish</strong>
 The manager orders 50 kg of Basmati Chawal from Al-Rehman Traders at Rs 330 per kg with 18% GST. When it arrives, 2 kg is lost to a torn sack (kaat). The manager receives 50 kg with 2 kg kaat. The warehouse gets 48 kg, the supplier is owed for the full 50 kg plus GST, and the real cost per kg goes up. The manager transfers 20 kg to the shop. The cashier sells a "5 kg bag" at the till. Shop stock drops by 5 kg, the sale shows on the Sales page, and the profit shows in Reports using the real (tax and kaat included) cost.</div>
@@ -154,19 +154,19 @@ The manager orders 50 kg of Basmati Chawal from Al-Rehman Traders at Rs 330 per 
   <tr><td>Give a discount</td><td class="yes">Any amount</td><td class="yes">Any amount</td><td class="part">Up to the limit</td></tr>
   <tr><td>See sales</td><td class="yes">All</td><td class="yes">All</td><td class="part">Own today (all if switched on)</td></tr>
   <tr><td>Add customers, take khata payments</td><td class="yes">Yes</td><td class="yes">Yes</td><td class="yes">Yes</td></tr>
-  <tr><td>Count the cash drawer before closing</td><td class="no">No</td><td class="no">No</td><td class="yes">Yes</td></tr>
+  <tr><td>Count your own cash drawer before closing (if you sold at the till)</td><td class="yes">Yes</td><td class="yes">Yes</td><td class="yes">Yes</td></tr>
   <tr><td>Set a customer credit limit, void a khata payment</td><td class="yes">Yes</td><td class="yes">Yes *</td><td class="part">If switched on</td></tr>
   <tr><td>Void a sale, take a return (also the cash refund when the till is offline)</td><td class="yes">Yes</td><td class="yes">Yes *</td><td class="part">If switched on</td></tr>
   <tr><td>Products, categories, barcodes, labels</td><td class="yes">Yes</td><td class="yes">Yes *</td><td class="part">If switched on</td></tr>
   <tr><td>Packs (how many of each pack came in, sold and are left)</td><td class="yes">Yes</td><td class="yes">Yes</td><td class="part">If switched on</td></tr>
-  <tr><td>Stock: adjust, transfer, count, convert, expiry</td><td class="yes">Yes</td><td class="yes">Yes *</td><td class="part">If switched on</td></tr>
+  <tr><td>Stock: adjust, transfer, count, convert, process, expiry</td><td class="yes">Yes</td><td class="yes">Yes *</td><td class="part">If switched on</td></tr>
   <tr><td>Suppliers, purchase orders, auto orders, receiving, payments, returns</td><td class="yes">Yes</td><td class="yes">Yes *</td><td class="part">If switched on</td></tr>
   <tr><td>Void a supplier payment</td><td class="yes">Yes</td><td class="part">If switched on</td><td class="part">If switched on</td></tr>
   <tr><td>Finance: money accounts, money in, moving money, expenses</td><td class="yes">Yes</td><td class="yes">Yes *</td><td class="part">If switched on</td></tr>
   <tr><td>Void money in, a move between accounts or an expense</td><td class="yes">Yes</td><td class="no">No</td><td class="no">No</td></tr>
   <tr><td>Reports, reorder, Stock overview, Product report, profit, cost prices, margins and stock value</td><td class="yes">Yes</td><td class="yes">Yes *</td><td class="part">Own sales today (Dashboard), all if switched on</td></tr>
-  <tr><td>See every cashier's cash counts (<span class="ui">Cash counts</span>)</td><td class="yes">Yes</td><td class="yes">Yes</td><td class="part">If switched on</td></tr>
-  <tr><td>Approve or reject a cash count (approving sends the period's money to the accounts)</td><td class="yes">Yes</td><td class="yes">Yes</td><td class="no">No</td></tr>
+  <tr><td>See everyone's cash counts (<span class="ui">Cash counts</span>)</td><td class="yes">Yes</td><td class="yes">Yes</td><td class="part">If switched on</td></tr>
+  <tr><td>Approve or reject a cash count (approving sends the period's money to the accounts). A manager cannot review their own count.</td><td class="yes">Yes</td><td class="yes">Yes</td><td class="no">No</td></tr>
   <tr><td>Staff accounts, staff permissions</td><td class="yes">Yes</td><td class="no">No</td><td class="no">No</td></tr>
   <tr><td>Settings (shop details, discount limit, scale)</td><td class="yes">Yes</td><td class="no">No</td><td class="no">No</td></tr>
   <tr><td>Audit log</td><td class="yes">Yes</td><td class="no">No</td><td class="no">No</td></tr>
@@ -215,8 +215,8 @@ The manager orders 50 kg of Basmati Chawal from Al-Rehman Traders at Rs 330 per 
   <tr><td><span class="ui">Customers</span></td><td>Everyone who is allowed to sell</td></tr>
   <tr><td><span class="ui">Reports</span></td><td>Manager and owner (if reports are switched on)</td></tr>
   <tr><td><span class="ui">Cash counts</span></td><td>Manager and owner (a cashier only if <span class="ui">Reports</span> is switched on)</td></tr>
-  <tr><td>Catalog: <span class="ui">Products</span>, <span class="ui">Categories</span></td><td>Manager and owner</td></tr>
-  <tr><td>Inventory: <span class="ui">Stock overview</span>, <span class="ui">Transfers</span>, <span class="ui">Stock movements</span>, <span class="ui">Expiry</span>, <span class="ui">Stock counts</span>, <span class="ui">Conversions</span></td><td>Manager and owner (<span class="ui">Stock overview</span> needs reports switched on)</td></tr>
+  <tr><td>Catalog: <span class="ui">Products</span>, <span class="ui">Price change</span>, <span class="ui">Categories</span></td><td>Manager and owner (<span class="ui">Price change</span> needs the <span class="ui">Catalog</span> switch)</td></tr>
+  <tr><td>Inventory: <span class="ui">Stock overview</span>, <span class="ui">Transfers</span>, <span class="ui">Stock movements</span>, <span class="ui">Expiry</span>, <span class="ui">Stock counts</span>, <span class="ui">Conversions</span>, <span class="ui">Processing</span></td><td>Manager and owner (<span class="ui">Stock overview</span> needs reports switched on)</td></tr>
   <tr><td>Purchasing: <span class="ui">Purchase orders</span>, <span class="ui">Auto orders</span>, <span class="ui">Suppliers</span>, <span class="ui">Reorder</span></td><td>Manager and owner (<span class="ui">Reorder</span> needs reports switched on)</td></tr>
   <tr><td>Finance: <span class="ui">Overview</span>, <span class="ui">Accounts</span>, <span class="ui">Supplier payments</span>, <span class="ui">Expenses</span></td><td>Manager and owner</td></tr>
   <tr><td>Admin: <span class="ui">Staff</span>, <span class="ui">Settings</span>, <span class="ui">Audit log</span></td><td>Owner only</td></tr>
@@ -231,13 +231,12 @@ The manager orders 50 kg of Basmati Chawal from Al-Rehman Traders at Rs 330 per 
   <li>The owner, and anyone with reports switched on, can check other days: pick them with the <span class="ui">From</span> and <span class="ui">To</span> dates above the cards. The cards and the payments then cover those days, the line under the welcome says which days (for example "Sales at the shop from 01-Dec-2026 to 05-Dec-2026."), and the payments card is called <span class="ui">Payments</span>.</li>
   <li><span class="ui">Payments today</span> shows what came in by each payment method (Cash, JazzCash, Easypaisa, Bank transfer, Card), less refunds given back that way. Khata is left out. <span class="ui">Cash in drawer today</span> is the cash that should be in the drawer from today's sales, after cash refunds.</li>
   <li><span class="ui">Open the till</span> takes you to the <span class="ui">Point of sale</span> page.</li>
-  <li>A cashier also sees the <span class="ui">Cash count</span> card, to count the drawer before closing. See "Count your cash before closing" in chapter 7.</li>
   <li>Managers and the owner also see <span class="ui">Needs attention</span>: <span class="ui">Low in the shop</span>, <span class="ui">Low in the warehouse</span>, <span class="ui">Expired batches</span> and <span class="ui">Auto orders to check</span> (the orders the system drafted for low stock, see "Auto orders" in chapter 10). Click a line to open the list.</li>
   <li>The owner, and anyone with reports switched on, also see <span class="ui">This month at a glance</span>: this month's sales, last month, the change against last month, profit this month, and four charts (<span class="ui">Daily sales</span>, <span class="ui">Monthly sales</span>, <span class="ui">Top products</span>, <span class="ui">Sales by category</span>). <span class="ui">All reports</span> opens the Reports page. See chapter 14.</li>
   <li><span class="ui">Active sessions</span> lists the devices where you are signed in. <span class="ui">Sign out everywhere</span> signs you out on all of them, including this one.</li>
 </ul>
 <figure data-shot="dashboard">The Dashboard of the owner: the From and To dates (today by default), the sales and payments of those days, "Needs attention" with its four lines (the last is Auto orders to check) and the start of "This month at a glance".</figure>
-<figure data-shot="dashboard-cashier">A cashier's Dashboard shows only their own sales today, and the Cash count card.</figure>
+<figure data-shot="dashboard-cashier">A cashier's Dashboard shows only their own sales today.</figure>
 <figure data-shot="payments-today">Payments today on the Dashboard: what came in by each method, and Cash in drawer today.</figure>
 
 <h3>My profile</h3>
@@ -521,10 +520,10 @@ The manager orders 50 kg of Basmati Chawal from Al-Rehman Traders at Rs 330 per 
 <figure data-shot="sales">The Sales page. Scan a receipt barcode in the box at the top to open that sale.</figure>
 
 <h3>Count your cash before closing</h3>
-<p>Before you close, count the cash in your drawer and save the count. The system compares it with the cash it expects, so you and the manager see at once if anything is over or short. Only cashier accounts have the <span class="ui">Cash count</span> card. The owner and managers check the counts on <span class="ui">Cash counts</span> (chapter 14).</p>
-<p>Each count closes your <strong>counting period</strong>: everything since your last approved count. It is not a shift, and every cashier has their own period. You can count more than once a day, for example when you hand cash to the manager at lunch and again at closing.</p>
+<p>Before you close, count the cash in your drawer and save the count. The system compares it with the cash it expects, so you and the manager see at once if anything is over or short. Everyone who sells at the till counts their own drawer: cashiers, managers and the owner. Managers and the owner check the counts on <span class="ui">Cash counts</span> (chapter 14).</p>
+<p>Each count closes your <strong>counting period</strong>: everything since your last approved count. It is not a shift, and every person has their own period. You can count more than once a day, for example when you hand cash to the manager at lunch and again at closing.</p>
 <ol class="steps">
-  <li>Open the <span class="ui">Dashboard</span>. The <span class="ui">Cash count</span> card says how much cash your drawer should hold, for example "Not counted yet today. Your drawer should hold Rs 12,450." Under it, "Your next count covers everything since ..." shows the time of your last approved count ("This is your first count, so it covers all your sales so far." before your first count).</li>
+  <li>On the <span class="ui">Point of sale</span> page, press <span class="ui">Cash count</span> in the till bar at the top. A panel opens on the right and says how much cash your drawer should hold, for example "Not counted yet today. Your drawer should hold Rs 12,450." Under it, "Your next count covers everything since ..." shows the time of your last approved count ("This is your first count, so it covers all your sales so far." before your first count).</li>
   <li>Press <span class="ui">Count cash</span>.</li>
   <li>Count the notes and type how many of each you have: Rs 5,000, 1,000, 500, 100, 50, 20 and 10. Leave a box empty if you have none.</li>
   <li>Type the total of all the coins in <span class="ui">Coins (total)</span>.</li>
@@ -543,12 +542,12 @@ The manager orders 50 kg of Basmati Chawal from Al-Rehman Traders at Rs 330 per 
 </ul>
 <p>JazzCash, Easypaisa, bank transfer and card are left out, because that money is not in the drawer. The part of a bill put on khata is left out too.</p>
 <div class="example"><strong>Example: a float for change</strong>Ayesha's drawer should hold Rs 12,450 and she counts Rs 12,450. She keeps Rs 2,000 for change and hands Rs 10,450 to the manager. After approval, Rs 10,450 goes to Cash in shop. Her next count starts with an <span class="ui">Opening float</span> of Rs 2,000.</div>
-<p>After you save, the card shows your latest count: <span class="ui">Counted at</span>, <span class="ui">Counted</span>, <span class="ui">Expected</span>, <span class="ui">Difference</span> and its status: <span class="ui">Waiting for approval</span>, <span class="ui">Approved</span> (with what was sent to the accounts) or <span class="ui">Rejected</span>.</p>
-<figure data-shot="cash-count-card" class="medium">The Cash count card after a count: the time, the cash counted, the cash expected, the difference and the status, here Waiting for approval, so Count cash is greyed out until a manager reviews it.</figure>
+<p>After you save, the <span class="ui">Cash count</span> panel shows your latest count: <span class="ui">Counted at</span>, <span class="ui">Counted</span>, <span class="ui">Expected</span>, <span class="ui">Difference</span> and its status: <span class="ui">Waiting for approval</span>, <span class="ui">Approved</span> (with what was sent to the accounts) or <span class="ui">Rejected</span>.</p>
+<figure data-shot="cash-count-card" class="medium">The Cash count panel on the till after a count: the time, the cash counted, the cash expected, the difference and the status, here Waiting for approval, so Count cash is greyed out until a manager reviews it.</figure>
 <ul>
   <li>A count does not close or lock the till. Keep selling: sales made after you save go into your next period.</li>
-  <li>Your count is saved as <span class="ui">Waiting for approval</span>. While it waits, <span class="ui">Count cash</span> is greyed out and the card says "Your last count is waiting for approval. Count again after it is reviewed."</li>
-  <li>A manager or the owner then presses <span class="ui">Approve</span> or <span class="ui">Reject</span>. Once it is approved, the cash you handed over and your other takings of the period go to the shop's accounts, and your next period starts with the float you kept. If it is rejected, nothing moves and your period stays open, so your next count includes everything again.</li>
+  <li>Your count is saved as <span class="ui">Waiting for approval</span>. While it waits, <span class="ui">Count cash</span> is greyed out and the panel says "Your last count is waiting for approval. Count again after it is reviewed."</li>
+  <li>A manager or the owner then presses <span class="ui">Approve</span> or <span class="ui">Reject</span> (a manager's own count is reviewed by another manager or the owner). Once it is approved, the cash you handed over and your other takings of the period go to the shop's accounts, and your next period starts with the float you kept. If it is rejected, nothing moves and your period stays open, so your next count includes everything again.</li>
   <li>You cannot keep more than you counted. The window then says "Keep back no more than you counted".</li>
   <li>If you press <span class="ui">Save count</span> with nothing typed, the window says "Enter the notes and coins in your drawer".</li>
   <li>If some of your offline bills have not synced yet, the window says so, because the expected cash leaves them out. Sync them first (see "Bills waiting to sync" in chapter 8), then count.</li>
@@ -755,6 +754,15 @@ Both barcodes sell from one stock. Scanning the Offer barcode charges Rs 470, an
 </ol>
 <p>The till picks up the new price within about two minutes, or when the page is reloaded. A cart that was open with the old price is stopped at complete and shows the new total. Every price change is in the audit log.</p>
 
+<h3>Change many prices at once (Price change)</h3>
+<ol class="steps">
+  <li>Open <span class="ui">Price change</span> (under Catalog in the menu).</li>
+  <li>Scan each item's barcode, or search its name and pick it. It joins the list. A single item's barcode changes the product's own price; a promo pack or box barcode changes that pack's price.</li>
+  <li>Type the <span class="ui">New price</span> of each row. The <span class="ui">Change</span> column shows the difference in rupees and percent. For a loose item, the row also shows the sizes that follow the new rate, for example "Also changes: 500 g Rs 240 &rarr; Rs 250".</li>
+  <li>Press <span class="ui">Update ... prices</span>, then <span class="ui">Update prices</span> in the window. All prices change at once, and the till uses them straight away.</li>
+</ol>
+<p>The list stays on the page (even after a refresh) until you update it or press <span class="ui">Clear list</span>. If someone else changed one of the prices meanwhile, nothing is saved: that row turns red with its new current price. Check it and press <span class="ui">Update ... prices</span> again.</p>
+
 <!-- ===================================================================== -->
 <h2 class="chapter" id="buying"><span class="num">10</span>Suppliers and purchase orders</h2>
 
@@ -938,6 +946,7 @@ Both barcodes sell from one stock. Scanning the Offer barcode charges Rs 470, an
 <h2 class="chapter" id="stock"><span class="num">11</span>Stock: warehouse and shop</h2>
 
 <p>The shop has two places: the <strong>warehouse</strong> and the <strong>shop</strong>. The till sells from the shop stock, and from the warehouse or into minus only when the cashier agrees (see <span class="ui">When the shop runs short</span>) or when a bill from an offline till syncs (chapter 8). Any other change that would make stock negative is refused as a whole. Every change is written to <span class="ui">Stock movements</span> with the balance after it.</p>
+<div class="note"><strong>Cost pending</strong>Goods sold before their stock arrived (sold into minus) have no real cost yet. Until the stock comes in, Reports, the Dashboard, the stock overview, the product report and the sale show <span class="ui">Cost pending</span>, and the profit leaves out their cost. When the purchase is received (or stock comes in with a cost), the real cost is added to those sales on the day they were sold, and the warning goes away.</div>
 
 <h3>Transfer stock to the shop</h3>
 <ol class="steps">
@@ -1044,6 +1053,28 @@ Both barcodes sell from one stock. Scanning the Offer barcode charges Rs 470, an
 </ol>
 <figure data-shot="convert-stock" class="medium">Converting one 50 kg atta bag into loose atta. The saved recipe fills in the amounts.</figure>
 <p><span class="ui">Conversions</span> in the menu lists every conversion. The cost of the bag moves to the loose product, so profit stays right.</p>
+
+<h3>Processing (grinding or mixing, for example chana daal into besan)</h3>
+<p>Use it when items go to a mill (chakki) and come back as another product, such as chana daal into besan, or kali mirch, zeera and other spices into garam masala. Add the product it becomes (for example "Besan") on <span class="ui">Products</span> first.</p>
+<h4>Send the items</h4>
+<ol class="steps">
+  <li>Open <span class="ui">Processing</span> and press <span class="ui">New processing</span>.</li>
+  <li>Choose <span class="ui">From</span> (<span class="ui">Warehouse</span> by default) and, if you like, type the mill's name in <span class="ui">Mill or processed by (optional)</span>.</li>
+  <li>In <span class="ui">Make into</span>, search the product the items become.</li>
+  <li>In <span class="ui">Items to send</span>, scan or search each item and type its quantity.</li>
+  <li>Press <span class="ui">Send for processing</span>. The items leave stock now, and the order shows <span class="ui">At processing</span>.</li>
+</ol>
+<h4>Receive what came back</h4>
+<ol class="steps">
+  <li>On the order press <span class="ui">Receive</span>.</li>
+  <li>Type the <span class="ui">Received quantity</span>, or the <span class="ui">Kaat</span> (weight lost at the mill): each fills the other. For 10 kg sent, a kaat of 500 g fills 9.5 kg received, and the window shows "500 g (5%) of the 10 kg sent". The kaat box shows only when everything sent is measured like the new product (all in kg, for example).</li>
+  <li>Choose <span class="ui">To</span> (where the new stock goes).</li>
+  <li>Type the <span class="ui">Processing charge (optional)</span>: what the mill charged. With the <span class="ui">Accounts and expenses</span> permission, choose <span class="ui">Paid from</span> to take it out of an account (the balance may go below zero), or leave <span class="ui">Not paid from an account</span>.</li>
+  <li>With the reports permission, the window shows the value sent, the charge, the total and the new cost per kg, and the margin.</li>
+  <li>With the <span class="ui">Catalog</span> switch, type the <span class="ui">New sale price (optional)</span> to change the price at the till now, or leave it empty. You can also add an <span class="ui">Expiry date (optional)</span> and a <span class="ui">Note (optional)</span>.</li>
+  <li>Press <span class="ui">Receive</span>.</li>
+</ol>
+<p>The new stock's cost is the value of the items sent plus the mill's charge, spread over what came back. It is mixed into the <span class="ui">Avg cost</span> and becomes the <span class="ui">Last cost</span>, like a purchase. To undo a sending that did not happen, press <span class="ui">Cancel</span> on the order, then <span class="ui">Cancel processing</span>: the items go back to where they came from.</p>
 
 <!-- ===================================================================== -->
 <h2 class="chapter" id="customers"><span class="num">12</span>Customers and khata</h2>
@@ -1180,7 +1211,7 @@ Both barcodes sell from one stock. Scanning the Offer barcode charges Rs 470, an
 </div>
 
 <h3>Cash counts</h3>
-<p>Each cashier counts their drawer on the Dashboard (see "Count your cash before closing" in chapter 7). Each count closes that cashier's counting period: everything since their last approved count. Open <span class="ui">Cash counts</span> in the menu to see every count. It shows today by default. Pick other days with <span class="ui">From</span> and <span class="ui">To</span>. Managers and the owner always see this page. A cashier sees it only with <span class="ui">Reports</span> switched on, and cannot approve.</p>
+<p>Everyone who sells at the till counts their own drawer with <span class="ui">Cash count</span> on the <span class="ui">Point of sale</span> page (see "Count your cash before closing" in chapter 7). Each count closes that person's counting period: everything since their last approved count. Open <span class="ui">Cash counts</span> in the menu to see every count. It shows today by default. Pick other days with <span class="ui">From</span> and <span class="ui">To</span>. Managers and the owner always see this page. A cashier sees it only with <span class="ui">Reports</span> switched on, and cannot approve.</p>
 <table>
   <tr><th style="width:26%">Column</th><th>What it shows</th></tr>
   <tr><td><span class="ui">Period</span></td><td>From the cashier's last approved count (or <span class="ui">First count</span>) to this count.</td></tr>
@@ -1196,6 +1227,7 @@ Both barcodes sell from one stock. Scanning the Offer barcode charges Rs 470, an
 </table>
 <p>The <span class="ui">Waiting for approval</span> filter shows the waiting counts of any day, so you can approve yesterday's close in the morning. A cashier can have only one count waiting, and can count again once you review it.</p>
 <h4>Approve or reject a count (manager or owner)</h4>
+<p>A manager's own count shows <span class="ui">Your own count</span> instead of the <span class="ui">Approve</span> and <span class="ui">Reject</span> buttons: another manager or the owner reviews it. The owner can approve their own count.</p>
 <ol class="steps">
   <li>Check the count: <span class="ui">Expected</span>, <span class="ui">Counted</span>, <span class="ui">Short/Over</span>, <span class="ui">Kept in drawer</span>, <span class="ui">Handed over</span> and the cashier's note. Ask about any <span class="ui">Short by</span>, and take the handed-over cash from the cashier.</li>
   <li>Press <span class="ui">Approve</span>. The window says what approving sends, for example "Approving sends Rs 10,450 cash handed over and Rs 300 JazzCash from Ayesha Khan's count to the accounts set in Settings." Press <span class="ui">Approve</span> in the window.</li>
@@ -1209,7 +1241,7 @@ Both barcodes sell from one stock. Scanning the Offer barcode charges Rs 470, an
 <p>In each account's history this shows as <span class="ui">Sales takings</span>, linked to the count. The float is not sent and is not counted as sales: it starts the cashier's next period. A shortage or an excess stays on the count; the account gets only the cash actually handed over. Each approval sends only its own period's money and never changes what earlier approvals sent.</p>
 <p>When you reject, nothing moves and the cashier's period stays open: their next count includes everything again. If two managers approve the same count at the same moment, only one approval counts; the other sees "This cash count is already reviewed". Approvals and rejections show in the audit log as <span class="ui">Cash count approved</span> and <span class="ui">Cash count rejected</span>.</p>
 <div class="example"><strong>Example: two counts in one day</strong>Ayesha's first count is at 2 pm: Rs 12,450 expected and counted. She keeps Rs 2,000 and hands over Rs 10,450, and the manager approves it: Rs 10,450 goes to Cash in shop. Her next count, at 10 pm, starts with the Rs 2,000 float. She sold Rs 6,000 in cash and took Rs 500 of khata, so <span class="ui">Expected</span> is Rs 8,500. She counts Rs 8,450 (<span class="ui">Short by Rs 50</span>), keeps Rs 2,000 and hands over Rs 6,450. Approving it sends Rs 6,450; the Rs 10,450 sent at 2 pm does not change.</div>
-<p>Only cashiers count the drawer. Sales that a manager or the owner rings up on the till are not sent this way: add them with <span class="ui">Money in</span> (chapter 15).</p>
+<p>Sales that a manager or the owner rings up on the till are sent this way too, through their own cash count. Do not add them with <span class="ui">Money in</span>.</p>
 <div class="warn"><strong>Choose a finance account for Cash</strong>A count cannot be approved while the account for Cash, or for any other kind of payment in that count, is not chosen in <span class="ui">Settings</span> &gt; <span class="ui">Sales money</span> or is closed. The <span class="ui">Approve</span> window then shows this red warning (for example "Choose a finance account for Cash and Card"): "A count with this money cannot be approved until one is chosen in Settings under Sales money." Its <span class="ui">Approve</span> button is greyed out. The owner gets an <span class="ui">Open Settings</span> link; a manager sees "Ask the owner to choose one." While Cash has no account, the same warning shows under the page title.</div>
 <figure data-shot="cash-counts">Cash counts for today. Ayesha Khan counted twice. Usman Tariq approved the first count: its handed-over cash went to Cash in shop and its JazzCash takings to the JazzCash wallet, and its float opened her next period. The closing count, after one more sale and a khata payment, is Rs 50 short, with her note, and waits with Approve and Reject.</figure>
 <figure data-shot="finance-sales-takings" class="tall">Cash in shop after the first count was approved: the last row, Sales takings, adds the cash Ayesha handed over, with her cash count as the reference.</figure>
@@ -1245,7 +1277,7 @@ Both barcodes sell from one stock. Scanning the Offer barcode charges Rs 470, an
 <p>The type and the opening balance cannot be changed later. <span class="ui">Edit</span> changes the name and the bank details. Untick <span class="ui">Active</span> for an account you stop using: it takes no new money, and its history stays. The filter above the list shows <span class="ui">All accounts</span>, inactive ones too.</p>
 
 <h3>Money in and moving money</h3>
-<p>The cashiers' sales go into the accounts when their cash counts are approved (chapter 14). Use <span class="ui">Money in</span> for other money: sales a manager or the owner rang up on the till, or the owner's own money.</p>
+<p>All till sales go into the accounts when their cash counts are approved (chapter 14). Use <span class="ui">Money in</span> for other money, such as the owner's own money.</p>
 <ol class="steps">
   <li>Press <span class="ui">Money in</span> on the account's row (or on its page).</li>
   <li>Type the <span class="ui">Amount</span> and <span class="ui">Where it came from</span>, for example "Owner's money".</li>
@@ -1322,7 +1354,7 @@ Both barcodes sell from one stock. Scanning the Offer barcode charges Rs 470, an
 </ul>
 <figure data-shot="finance-overview" class="tall">The Finance overview for this month.</figure>
 <div class="rules">
-  <div class="do"><h5>Do</h5><ul><li>Approve the cashiers' cash counts every evening, and record cash taken to the bank with <span class="ui">Move money</span>.</li><li>Choose the account the money really left, and add a photo of every bank slip and bill.</li><li>Compare each bank and wallet account with its statement every month.</li></ul></div>
+  <div class="do"><h5>Do</h5><ul><li>Approve the cash counts every evening, and record cash taken to the bank with <span class="ui">Move money</span>.</li><li>Choose the account the money really left, and add a photo of every bank slip and bill.</li><li>Compare each bank and wallet account with its statement every month.</li></ul></div>
   <div class="dont"><h5>Don't</h5><ul><li>Don't pay a supplier from the drawer without recording it. The cash count and the supplier balance would both be wrong.</li><li>Don't record the same bill twice. If it happens, ask the owner to void one.</li></ul></div>
 </div>
 
@@ -1363,7 +1395,7 @@ Both barcodes sell from one stock. Scanning the Offer barcode charges Rs 470, an
 <table>
   <tr><th style="width:26%">Switch</th><th>Allows</th></tr>
   <tr><td><span class="ui">Catalog</span></td><td>Add and edit products and categories.</td></tr>
-  <tr><td><span class="ui">Stock</span></td><td>Adjust stock and remove expired batches. Also stock counts and conversions.</td></tr>
+  <tr><td><span class="ui">Stock</span></td><td>Adjust stock and remove expired batches. Also stock counts, conversions and processing.</td></tr>
   <tr><td><span class="ui">Transfers</span></td><td>Move stock between the warehouse and the shop.</td></tr>
   <tr><td><span class="ui">Suppliers</span></td><td>Add and edit suppliers.</td></tr>
   <tr><td><span class="ui">Supplier payments</span></td><td>Record payments to suppliers (also needed to pay at receive and for supplier returns).</td></tr>
@@ -1382,8 +1414,8 @@ Both barcodes sell from one stock. Scanning the Offer barcode charges Rs 470, an
 <p>For a cashier, a switch turned on also opens the pages it needs in the menu.</p>
 <table>
   <tr><th style="width:26%">Switch</th><th>What the cashier also gets</th></tr>
-  <tr><td><span class="ui">Catalog</span></td><td><span class="ui">Products</span> and <span class="ui">Categories</span> (also inactive categories).</td></tr>
-  <tr><td><span class="ui">Stock</span></td><td><span class="ui">Products</span>, <span class="ui">Stock movements</span>, <span class="ui">Expiry</span>, <span class="ui">Stock counts</span> and <span class="ui">Conversions</span>.</td></tr>
+  <tr><td><span class="ui">Catalog</span></td><td><span class="ui">Products</span>, <span class="ui">Price change</span> and <span class="ui">Categories</span> (also inactive categories).</td></tr>
+  <tr><td><span class="ui">Stock</span></td><td><span class="ui">Products</span>, <span class="ui">Stock movements</span>, <span class="ui">Expiry</span>, <span class="ui">Stock counts</span>, <span class="ui">Conversions</span> and <span class="ui">Processing</span>.</td></tr>
   <tr><td><span class="ui">Transfers</span></td><td><span class="ui">Transfers</span>.</td></tr>
   <tr><td><span class="ui">Purchase orders</span></td><td><span class="ui">Purchase orders</span> (new and edit too) and <span class="ui">Auto orders</span>.</td></tr>
   <tr><td><span class="ui">Receive stock</span></td><td><span class="ui">Purchase orders</span>, to receive them.</td></tr>
@@ -1393,10 +1425,10 @@ Both barcodes sell from one stock. Scanning the Offer barcode charges Rs 470, an
   <tr><td><span class="ui">Voids and returns</span></td><td><span class="ui">Void sale</span> and <span class="ui">Return items</span> on a sale, and <span class="ui">Return</span> at the till.</td></tr>
   <tr><td><span class="ui">Customers and khata</span></td><td>Edit customers and credit limits, void khata payments.</td></tr>
   <tr><td><span class="ui">Reports</span></td><td><span class="ui">Reports</span>, <span class="ui">Cash counts</span> (to look, not to approve), <span class="ui">Stock overview</span>, <span class="ui">Reorder</span>, the Dashboard's sales of any days with <span class="ui">This month at a glance</span>, and cost prices.</td></tr>
-  <tr><td><span class="ui">Accounts and expenses</span></td><td>The <span class="ui">Finance</span> pages: <span class="ui">Overview</span>, <span class="ui">Accounts</span>, <span class="ui">Supplier payments</span> and <span class="ui">Expenses</span>.</td></tr>
+  <tr><td><span class="ui">Accounts and expenses</span></td><td>The <span class="ui">Finance</span> pages: <span class="ui">Overview</span>, <span class="ui">Accounts</span>, <span class="ui">Supplier payments</span> and <span class="ui">Expenses</span>. Supplier names show as plain text unless <span class="ui">Suppliers</span> or <span class="ui">Supplier payments</span> is on too.</td></tr>
 </table>
 <p>With <span class="ui">Voids and returns</span> or <span class="ui">Reports</span> on, the cashier's <span class="ui">Sales</span> page shows every cashier's sales on any day, with the dates, so they can find any sale to refund. Without them it shows only their own sales of today.</p>
-<p>Some things do not follow the switches. <span class="ui">Staff</span>, <span class="ui">Settings</span> and <span class="ui">Audit log</span> are for the owner only. Only cashiers count their drawer (<span class="ui">Cash count</span>), and only managers and the owner approve or reject the counts. Only the owner can void money in, a move between accounts or an expense. Only managers and the owner see <span class="ui">Needs attention</span> on the Dashboard, have <span class="ui">Back to app</span> on the till, and remove failed offline bills. The <span class="ui">Cashier discount limit</span> in <span class="ui">Settings</span> applies to every cashier, whatever their switches.</p>
+<p>Some things do not follow the switches. <span class="ui">Staff</span>, <span class="ui">Settings</span> and <span class="ui">Audit log</span> are for the owner only. Everyone who sells counts their own drawer (<span class="ui">Cash count</span> on the till). Only managers and the owner approve or reject the counts, and a manager never their own: another manager or the owner does. Only the owner can void money in, a move between accounts or an expense. Only managers and the owner see <span class="ui">Needs attention</span> on the Dashboard, have <span class="ui">Back to app</span> on the till, and remove failed offline bills. The <span class="ui">Cashier discount limit</span> in <span class="ui">Settings</span> applies to every cashier, whatever their switches.</p>
 <div class="rules">
   <div class="do"><h5>Do</h5><ul><li>Give each person their own account and the lowest role they need.</li><li>Turn on for a cashier only what they need, for example <span class="ui">Voids and returns</span> for a senior cashier.</li><li>Give <span class="ui">Accounts and expenses</span> only to people you trust with the shop's money.</li><li>Deactivate staff who leave, the same day.</li><li>Keep at least two owner accounts or a written-down owner password in a safe place.</li></ul></div>
   <div class="dont"><h5>Don't</h5><ul><li>Don't make a cashier a manager just so they can give a bigger discount. Raise the limit or let the manager handle it.</li><li>Don't share the owner login with managers.</li></ul></div>
@@ -1477,7 +1509,7 @@ Both barcodes sell from one stock. Scanning the Offer barcode charges Rs 470, an
 <h4>Closing (cashier)</h4>
 <ul class="checklist">
   <li>If the till bar shows a <span class="ui">... to sync</span> button, sync the bills first (chapter 8).</li>
-  <li>Count your cash: <span class="ui">Dashboard</span> &gt; <span class="ui">Count cash</span>, then <span class="ui">Save count</span> (chapter 7).</li>
+  <li>Count your cash: <span class="ui">Point of sale</span> &gt; <span class="ui">Cash count</span> &gt; <span class="ui">Count cash</span>, then <span class="ui">Save count</span> (chapter 7).</li>
   <li>Hand the counted cash to the manager or the owner.</li>
   <li>Sign out.</li>
 </ul>
@@ -1485,7 +1517,8 @@ Both barcodes sell from one stock. Scanning the Offer barcode charges Rs 470, an
 <ul class="checklist">
   <li>Open <span class="ui">Cash counts</span> and check each cashier's count. Ask about any <span class="ui">Short by</span>. Take the handed-over cash, then approve each right count, or reject it and ask the cashier to count again.</li>
   <li>Open <span class="ui">Sales</span> and check today's voids and returns. Ask about anything unusual.</li>
-  <li>Add sales you rang up yourself on the till with <span class="ui">Money in</span>, and record any cash taken to the bank with <span class="ui">Move money</span>.</li>
+  <li>If you sold at the till yourself, count your own cash the same way (chapter 7). A manager's count is approved by another manager or the owner.</li>
+  <li>Record any cash taken to the bank with <span class="ui">Move money</span>.</li>
   <li>Check that today's backup was made.</li>
 </ul>
 
@@ -1580,6 +1613,7 @@ Both barcodes sell from one stock. Scanning the Offer barcode charges Rs 470, an
   <li><span class="ui">Approve</span> is greyed out with a red "Choose a finance account for ...": that kind of payment has no account in <span class="ui">Settings</span> &gt; <span class="ui">Sales money</span>, or its account is closed. The owner chooses an active account there, then the count can be approved (chapter 14).</li>
   <li>The window says "Another count of this cashier closed this period first. Reject this count.": reject it. The cashier's next count covers the rest.</li>
   <li>A cashier's <span class="ui">Count cash</span> is greyed out: their last count is still waiting. Approve or reject it, then they can count again.</li>
+  <li>A manager sees <span class="ui">Your own count</span> instead of <span class="ui">Approve</span> and <span class="ui">Reject</span>: it is their own count. Another manager or the owner reviews it.</li>
 </ul>
 
 <h4>A photo does not upload</h4>
@@ -1609,7 +1643,8 @@ Both barcodes sell from one stock. Scanning the Offer barcode charges Rs 470, an
   <dt>Auto order</dt><dd>A purchase order the system drafts by itself when a product's stock falls to its low stock alert: the last 30 days' sales plus 20% by default (changeable on the Auto orders page), from its last supplier. You check it on the Auto orders page and mark it as ordered.</dd>
   <dt>Average cost</dt><dd>The cost per kg, L or piece averaged over everything you bought, including taxes and kaat. Used for profit and stock value.</dd>
   <dt>Batch</dt><dd>Stock of one product that came in with one expiry date.</dd>
-  <dt>Cash count</dt><dd>The cashier counting the drawer note by note, at closing or more often. Each count closes the cashier's counting period: everything since their last approved count. The system compares it with the cash it expects and shows the difference. When a manager or the owner approves it, the handed-over cash and the other takings of the period go to the accounts.</dd>
+  <dt>Cash count</dt><dd>A person who sells at the till (cashier, manager or owner) counting their drawer note by note, at closing or more often. Each count closes their counting period: everything since their last approved count. The system compares it with the cash it expects and shows the difference. When a manager or the owner approves it, the handed-over cash and the other takings of the period go to the accounts.</dd>
+  <dt>Cost pending</dt><dd>Shown for goods sold before their stock arrived (sold into minus). Profit leaves out their cost until the stock comes in and the real cost is added.</dd>
   <dt>Credit limit</dt><dd>The most a khata customer may owe. 0 means no khata.</dd>
   <dt>Debit note</dt><dd>The printed note for goods returned to a supplier. It lowers what you owe them.</dd>
   <dt>Direct stock-in</dt><dd>Receiving goods that arrived without a purchase order, in one step.</dd>
@@ -1626,10 +1661,11 @@ Both barcodes sell from one stock. Scanning the Offer barcode charges Rs 470, an
   <dt>Move money</dt><dd>Money taken from one account to another, for example cash deposited at the bank. Numbered MOV-.</dd>
   <dt>Offer</dt><dd>A unit whose fixed price is below its auto price (for example Surf Excel "Offer" at Rs 470, normally Rs 500). The receipt shows the saving.</dd>
   <dt>PO (purchase order)</dt><dd>An order to a supplier: Draft, Ordered, then Received (or Cancelled).</dd>
+  <dt>Processing</dt><dd>Sending items to a mill (chakki) to be ground or mixed into another product, for example chana daal into besan, then receiving what comes back.</dd>
   <dt>Purchase tax</dt><dd>A tax or charge on supplier bills, such as GST (percent) or freight (fixed amount). Typed on each purchase order and checked again when the goods are received.</dd>
   <dt>Reversal</dt><dd>The row added to an account's history when a payment, money in, move or expense is voided. It puts the money back.</dd>
   <dt>Round off</dt><dd>The small amount added or taken off to make the bill a whole rupee.</dd>
-  <dt>Sales takings</dt><dd>The money of one counting period that a cashier's approved cash count sends to an account (the handed-over cash, or the JazzCash, Easypaisa, bank or card money), shown in the account's history.</dd>
+  <dt>Sales takings</dt><dd>The money of one counting period that an approved cash count sends to an account (the handed-over cash, or the JazzCash, Easypaisa, bank or card money), shown in the account's history.</dd>
   <dt>Scale code</dt><dd>The product number set on the label scale and in the product form, so scale labels find the product.</dd>
   <dt>Shop only</dt><dd>A product (meat, chicken) that is never kept in the warehouse. It is received straight into the shop.</dd>
   <dt>SKU</dt><dd>Stock keeping unit: the shop's own short code for a product.</dd>
