@@ -10,6 +10,7 @@ import {
 } from '@/features/offline/offline-store';
 import {
   isNetworkError,
+  isSessionRefused,
   onPermissionDenied,
   onSessionExpired,
   setAccessToken,
@@ -60,7 +61,8 @@ export function AuthProvider({ children }) {
   }, [queryClient]);
 
   // Restore the session from the refresh cookie on first load, after any offline sign out.
-  // Without a response (no internet), the till opens offline for the user saved on this device.
+  // Unless the server refused the session (401), as without internet or with a busy server (429),
+  // the till opens offline for the user saved on this device and keeps retrying.
   useEffect(() => {
     let active = true;
 
@@ -70,8 +72,8 @@ export function AuthProvider({ children }) {
         if (active) setState({ status: 'authenticated', user: data.user });
       })
       .catch(async (error) => {
-        const user = isNetworkError(error) ? await loadSessionUser() : null;
-        if (error.status === 401) clearSessionUser();
+        const user = isSessionRefused(error) ? null : await loadSessionUser();
+        if (isSessionRefused(error)) clearSessionUser();
         if (active) setState(user ? { status: 'authenticated', user, offline: true } : SIGNED_OUT);
       });
 

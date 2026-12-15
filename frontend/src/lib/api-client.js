@@ -6,7 +6,8 @@ import { env } from '@/config/env';
  * - The access token lives in memory only (never localStorage), which
  *   limits what an XSS bug could steal.
  * - The refresh token is an httpOnly cookie handled by the browser.
- * - On a 401, the client refreshes once and retries the request.
+ * - On a 401, the client refreshes once and retries the request. Only a refresh the server
+ *   refuses (401) ends the session; a busy (429) or failing server leaves it signed in.
  * - Concurrent refreshes share one request ("single flight"), because the
  *   backend rotates the refresh token on every refresh.
  */
@@ -130,15 +131,34 @@ async function send(path, { method = 'GET', body, auth = true, signal, responseT
   return parseResponse(response, responseType);
 }
 
+/** True when the server refused the session itself, so it cannot be refreshed again. */
+export const isSessionRefused = (error) => error instanceof ApiError && error.status === 401;
+
+// Another tab sharing the cookie may have just rotated it; a second try sends the new one.
+const REFRESH_CONFLICT_RETRY_MS = 300;
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function sendRefresh() {
+  return send('/auth/refresh', { method: 'POST', auth: false }).catch(async (error) => {
+    if (error.code !== 'REFRESH_CONFLICT') {
+      throw error;
+    }
+    await wait(REFRESH_CONFLICT_RETRY_MS);
+    return send('/auth/refresh', { method: 'POST', auth: false });
+  });
+}
+
 /** Exchanges the refresh cookie for a new access token. Resolves to `{ user, accessToken }`. */
 export function refreshSession() {
-  refreshPromise ??= send('/auth/refresh', { method: 'POST', auth: false })
+  refreshPromise ??= sendRefresh()
     .then((data) => {
       setAccessToken(data.accessToken);
       return data;
     })
     .catch((error) => {
-      setAccessToken(null);
+      if (isSessionRefused(error)) {
+        setAccessToken(null);
+      }
       throw error;
     })
     .finally(() => {
@@ -167,8 +187,12 @@ export async function apiRequest(path, options = {}) {
 
     try {
       await refreshSession();
-    } catch {
-      notifySessionExpired();
+    } catch (refreshError) {
+      // Only a refused session signs out; a busy or unreachable server keeps it for a later try.
+      // Callers still get the 401, so work such as offline bills waits instead of failing.
+      if (isSessionRefused(refreshError)) {
+        notifySessionExpired();
+      }
       throw error;
     }
 
