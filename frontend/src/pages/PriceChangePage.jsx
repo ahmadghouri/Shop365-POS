@@ -141,31 +141,54 @@ export function PriceChangePage() {
     input?.focus();
   }, [focused]);
 
-  function addRow(product, scanned) {
-    const unit = pricedUnit(product, scanned);
-    const key = lineKey({ productId: product.id, unitId: unit?.id });
-    if (!rows.some((row) => lineKey(row) === key)) {
-      if (rows.length >= MAX_ITEMS) {
-        toast.error(`The list holds up to ${MAX_ITEMS} items. Update these prices first.`);
-        return;
+  /**
+   * Adds a row per entry of `units` (null for the product's own price) that is not listed yet,
+   * new rows on top in the given order, and focuses the first one.
+   */
+  function addRows(product, units, scannedBarcode = null) {
+    const listed = new Set(rows.map(lineKey));
+    const added = [];
+    for (const unit of units) {
+      const key = lineKey({ productId: product.id, unitId: unit?.id });
+      if (listed.has(key)) {
+        continue;
       }
-      setRows([
-        {
-          productId: product.id,
-          productName: product.name,
-          unitType: product.unitType,
-          unitId: unit?.id ?? null,
-          unitLabel: unit?.label ?? null,
-          barcode: scanned?.barcode ?? null,
-          currentPrice: unit ? unit.price : product.salePrice,
-          newPrice: null,
-          invalid: false,
-          conflict: false,
-        },
-        ...rows,
-      ]);
+      listed.add(key);
+      added.push({
+        productId: product.id,
+        productName: product.name,
+        unitType: product.unitType,
+        unitId: unit?.id ?? null,
+        unitLabel: unit?.label ?? null,
+        barcode: scannedBarcode ?? unit?.barcode ?? null,
+        currentPrice: unit ? unit.price : product.salePrice,
+        newPrice: null,
+        invalid: false,
+        conflict: false,
+      });
     }
-    setFocused({ key });
+    if (rows.length + added.length > MAX_ITEMS) {
+      toast.error(`The list holds up to ${MAX_ITEMS} items. Update these prices first.`);
+      return;
+    }
+    if (added.length > 0) {
+      setRows([...added, ...rows]);
+    }
+    setFocused({ key: lineKey({ productId: product.id, unitId: units[0]?.id }) });
+  }
+
+  /** A scanned barcode (or a pick found by one) adds just that item. */
+  const addScanned = (product, scanned) =>
+    addRows(product, [pricedUnit(product, scanned)], scanned?.barcode ?? null);
+
+  /** A product picked by name adds its own price and every unit with a price of its own row. */
+  function addPicked(product, unit) {
+    if (unit) {
+      addScanned(product, unit);
+      return;
+    }
+    const units = product.units.map((item) => pricedUnit(product, item)).filter(Boolean);
+    addRows(product, [null, ...units]);
   }
 
   const updateRow = (key, changes) =>
@@ -216,7 +239,7 @@ export function PriceChangePage() {
     <div className="grid gap-6">
       <PageHeader
         title="Price change"
-        description="Scan or search items, type their new prices, then update them all at once."
+        description="Scan an item, or search a product to list its price and all its units. Type the new prices, then update them all at once."
       />
       <FormAlert message={error} />
 
@@ -227,8 +250,8 @@ export function PriceChangePage() {
           currencyLabel={currencyLabel}
           inputRef={searchRef}
           placeholder="Scan a barcode or search products to add"
-          onScan={addRow}
-          onPick={addRow}
+          onScan={addScanned}
+          onPick={addPicked}
           onNotFound={(code) => toast.error(`No active product found for "${code}".`)}
         />
         <div className="rounded-md border">
@@ -252,7 +275,7 @@ export function PriceChangePage() {
                     colSpan={6}
                     className="h-16 text-center whitespace-normal text-muted-foreground"
                   >
-                    Scan a barcode or search a product to add it to the list.
+                    Scan a barcode or search a product to add it with all its units.
                   </TableCell>
                 </TableRow>
               )}

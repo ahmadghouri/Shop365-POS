@@ -14,7 +14,7 @@ import {
 import { renderApp } from '@/test/render';
 
 const PAGE = '/products/price-change';
-const EMPTY_LIST = 'Scan a barcode or search a product to add it to the list.';
+const EMPTY_LIST = 'Scan a barcode or search a product to add it with all its units.';
 const PRICE_ERROR = 'Enter a price from Rs 0.01 to Rs 100,000.';
 const STORAGE_KEY = `price-change-list:${manager.id}`;
 const routes = { ...signedInAs(manager), ...catalogRoute([daal, biscuits]) };
@@ -74,14 +74,17 @@ const postedBodies = (fetchMock) =>
     .map(([, options]) => JSON.parse(options.body));
 
 describe('PriceChangePage', () => {
-  it('adds an own price by name, and a unit by scanning or typing its barcode', async () => {
+  it('adds a product by name with all its units, and one unit by scanning or typing its barcode', async () => {
     const { user } = await openPage();
     expect(screen.getByText(EMPTY_LIST)).toBeInTheDocument();
 
+    // Picked by name: its own price and its 500 g unit, at once.
     await addByName(user, 'Daal Mash');
     expect(priceInput('Daal Mash per kg')).toHaveFocus();
     expect(within(rowOf('Daal Mash per kg')).getByText('per kg')).toBeInTheDocument();
     expect(within(rowOf('Daal Mash per kg')).getByText('Rs 500')).toBeInTheDocument();
+    expect(within(rowOf('Daal Mash · 500 g')).getByText('2000000000015')).toBeInTheDocument();
+    expect(within(rowOf('Daal Mash · 500 g')).getByText('Rs 250')).toBeInTheDocument();
 
     await scan(user, '8964000000017');
     expect(priceInput('Biscuits · Box of 8')).toHaveFocus();
@@ -90,17 +93,18 @@ describe('PriceChangePage', () => {
     expect(within(box).getByText('8964000000017')).toBeInTheDocument();
     expect(within(box).getByText('Rs 400')).toBeInTheDocument();
 
+    // Typing a listed unit's barcode finds its row instead of adding it again.
     await user.type(search(), '2000000000015');
     await user.click(await screen.findByRole('option', { name: /Daal Mash/ }));
-    expect(within(rowOf('Daal Mash · 500 g')).getByText('Rs 250')).toBeInTheDocument();
+    expect(priceInput('Daal Mash · 500 g')).toHaveFocus();
 
-    // New rows go on top.
+    // New rows go on top; a product's rows keep their order.
     expect(
       screen.getAllByRole('textbox', { name: /^New price of/ }).map((input) => input.id),
     ).toEqual([
-      `new-price-${daal.id}:unit-500g`,
       `new-price-${biscuits.id}:unit-box`,
       `new-price-${daal.id}:`,
+      `new-price-${daal.id}:unit-500g`,
     ]);
     expect(screen.queryByText(EMPTY_LIST)).not.toBeInTheDocument();
   });
