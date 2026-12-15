@@ -22,6 +22,13 @@ export const productService = {
   /** Active products for the POS (all roles, no cost fields). */
   catalog: ({ signal } = {}) => apiRequest('/products/catalog', { signal }),
 
+  /**
+   * Changes many prices at once: `{ clientRequestId, items: [{ productId, unitId, price,
+   * expectedPrice }] }`. A null `unitId` is the product's own sale price. 409 PRICES_CHANGED
+   * when a price is no longer `expectedPrice`.
+   */
+  changePrices: (body) => apiRequest('/products/price-changes', { method: 'POST', body }),
+
   /** A fresh, unused in-store EAN-13 barcode. */
   generateBarcode: () => apiRequest('/products/barcodes', { method: 'POST' }),
 

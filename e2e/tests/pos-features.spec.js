@@ -132,6 +132,59 @@ test('price check at the till shows prices and leaves the cart empty', async ({
   await expect(page.getByRole('list', { name: 'Cart' }).getByRole('listitem')).toHaveCount(0);
 });
 
+test('a manager lists items by scan and search, then updates all their prices at once', async ({
+  page,
+  request,
+}) => {
+  const id = uniqueId();
+  const manager = await createStaffViaApi(request, { role: 'manager' });
+  const api = await apiClientAs(request, manager);
+  const { categoryId } = await createCategoryAndSupplier(api, id);
+  const barcode = `PR${id}`;
+  const ketchupName = `E2E Ketchup ${id}`;
+  const daalName = `E2E Daal Mash ${id}`;
+  const ketchup = await createProduct(api, {
+    name: ketchupName,
+    categoryId,
+    unitType: 'piece',
+    salePrice: 25_000,
+    units: [{ label: 'Single', quantity: 1, barcode }],
+  });
+  const daal = await createProduct(api, {
+    name: daalName,
+    categoryId,
+    unitType: 'weight',
+    salePrice: 48_000,
+    units: [{ label: '500 g', quantity: 500 }],
+  });
+
+  await loginViaUi(page, manager);
+  await page.getByRole('link', { name: 'Price change' }).click();
+  await expect(page.getByRole('heading', { name: 'Price change' })).toBeVisible();
+
+  // A single item's barcode stands for the product's own price.
+  await scan(page, barcode);
+  await page.getByLabel(`New price of ${ketchupName} per piece`).fill('300');
+  await pickProduct(page, daalName);
+  await page.getByLabel(`New price of ${daalName} per kg`).fill('500');
+  await expect(page.getByText('Also changes: 500 g Rs 240 → Rs 250')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Update 2 prices' }).click();
+  await page
+    .getByRole('alertdialog', { name: 'Update 2 prices?' })
+    .getByRole('button', { name: 'Update prices' })
+    .click();
+  await expect(page.getByText(/^Updated 2 prices \(PCH-\d+\)\.$/)).toBeVisible();
+  await expect(
+    page.getByText('Scan a barcode or search a product to add it to the list.'),
+  ).toBeVisible();
+
+  expect((await api.get(`/api/products/${ketchup.id}`)).product.salePrice).toBe(30_000);
+  const { product } = await api.get(`/api/products/${daal.id}`);
+  expect(product.salePrice).toBe(50_000);
+  expect(product.units[0].price).toBe(25_000);
+});
+
 test('kaat on receive: stock gets the net quantity, the supplier is owed the full bill', async ({
   page,
   request,

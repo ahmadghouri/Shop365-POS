@@ -1,3 +1,4 @@
+const priceChangeService = require('../services/price-change.service');
 const productPackService = require('../services/product-pack.service');
 const productService = require('../services/product.service');
 const { canSeeCost } = require('../models/User');
@@ -62,6 +63,15 @@ async function getPackSummary(req, res) {
   res.json({ data: summary });
 }
 
+async function createPriceChange(req, res) {
+  const { priceChange, products, replayed } = await priceChangeService.createPriceChange({
+    ...req.validated.body,
+    userId: req.auth.userId,
+    includeCost: await canSeeCost(req.auth),
+  });
+  res.status(replayed ? 200 : 201).json({ data: { priceChange, products } });
+}
+
 async function generateBarcode(req, res) {
   const barcode = await productService.generateBarcode();
   res.status(201).json({ data: { barcode } });
@@ -75,5 +85,6 @@ module.exports = {
   updateProduct,
   deleteProduct,
   getPackSummary,
+  createPriceChange,
   generateBarcode,
 };

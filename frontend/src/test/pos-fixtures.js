@@ -111,7 +111,7 @@ export const toCatalogProduct = (product) => ({
   unitType: product.unitType,
   shopOnly: product.shopOnly,
   salePrice: product.salePrice,
-  units: product.units.map(({ priceOverride: _override, ...unit }) => unit),
+  units: product.units,
   scaleCode: product.scaleCode ?? null,
   shopQuantity: product.stock.shop.quantity,
   hasExpiredStock: false,

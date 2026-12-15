@@ -18,6 +18,7 @@ import {
   Settings,
   ShoppingCart,
   Shuffle,
+  Tag,
   Tags,
   TrendingUp,
   Truck,
@@ -65,6 +66,13 @@ export const NAV_ITEMS = [
     access: PAGE_ACCESS.products,
     group: 'Catalog',
     shortcut: 'Alt+6',
+  },
+  {
+    to: '/products/price-change',
+    label: 'Price change',
+    icon: Tag,
+    permission: 'catalog',
+    group: 'Catalog',
   },
   {
     to: '/categories',

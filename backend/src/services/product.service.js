@@ -177,6 +177,18 @@ async function getProduct(productId, { includeCost = false } = {}) {
   return toPublicProduct(product, { stock: levels.get(String(product._id)), includeCost });
 }
 
+/** The given products in the manager view, sorted by name. */
+async function getProducts(productIds, { includeCost = false } = {}) {
+  const products = await Product.find({ _id: { $in: productIds } })
+    .populate('category', 'name')
+    .sort(NAME_ORDER)
+    .lean();
+  const levels = await stockService.getStockLevels(productIds);
+  return products.map((product) =>
+    toPublicProduct(product, { stock: levels.get(String(product._id)), includeCost }),
+  );
+}
+
 /** Products at or below a set (non-zero) low-stock threshold at `location`. */
 function findLowStockProductIds(location) {
   return Stock.distinct('product', {
@@ -403,8 +415,12 @@ module.exports = {
   listProducts,
   getCatalog,
   getProduct,
+  getProducts,
   createProduct,
   updateProduct,
   deleteProduct,
   generateBarcode,
+  // Shared with the price change, so its edits show in the product's price history.
+  AUDITED_FIELDS,
+  auditView,
 };

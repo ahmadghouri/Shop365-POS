@@ -95,6 +95,8 @@ function createApp({ rateLimit = config.rateLimit } = {}) {
   app.use('/api/inventory', express.json({ limit: '100kb' }));
   // Supplier returns can carry up to 100 lines.
   app.use('/api/suppliers', express.json({ limit: '100kb' }));
+  // A price change can carry up to 200 rows.
+  app.use('/api/products/price-changes', express.json({ limit: '100kb' }));
   app.use(express.json({ limit: '10kb' }));
   app.use(cookieParser());
 

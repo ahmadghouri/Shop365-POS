@@ -123,6 +123,7 @@ function toCatalogProduct(product, { shopQuantity, hasExpiredStock }) {
       label: unit.label,
       quantity: unit.quantity,
       barcode: unit.barcode ?? null,
+      priceOverride: unit.priceOverride ?? null,
       price: unitPrice(unit, product),
     })),
     scaleCode: product.scaleCode ?? null,

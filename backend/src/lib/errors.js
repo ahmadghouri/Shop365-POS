@@ -17,8 +17,8 @@ const unauthorized = (code = 'UNAUTHORIZED', message = 'Authentication required'
   new AppError(401, code, message);
 const forbidden = (code = 'FORBIDDEN', message = 'You are not allowed to perform this action') =>
   new AppError(403, code, message);
-const notFound = (code = 'NOT_FOUND', message = 'Resource not found') =>
-  new AppError(404, code, message);
+const notFound = (code = 'NOT_FOUND', message = 'Resource not found', details) =>
+  new AppError(404, code, message, details);
 const conflict = (code, message, details) => new AppError(409, code, message, details);
 const tooManyRequests = (message = 'Too many requests, please try again later') =>
   new AppError(429, 'RATE_LIMITED', message);

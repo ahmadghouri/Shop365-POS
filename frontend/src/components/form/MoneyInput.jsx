@@ -12,7 +12,8 @@ function toText(paisa) {
 }
 
 /**
- * Amount input that emits integer paisa, or null while the text is empty or invalid.
+ * Amount input that emits integer paisa, or null while the text is empty or invalid:
+ * `onChange(paisa, text)`, where `text` tells an invalid amount from an empty one.
  * Other props (id, aria-*, disabled, placeholder) go to the input, so it works inside FormField.
  */
 export function MoneyInput({ value, onChange, currencyLabel = 'Rs', className, ...props }) {
@@ -30,7 +31,7 @@ export function MoneyInput({ value, onChange, currencyLabel = 'Rs', className, .
     const next = parseMoney(event.target.value);
     setText(event.target.value);
     setSyncedValue(next);
-    onChange(next);
+    onChange(next, event.target.value);
   }
 
   return (

@@ -22,6 +22,7 @@ import { MoneyAccountsPage } from '@/pages/MoneyAccountsPage';
 import { MovementsPage } from '@/pages/MovementsPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { PosPage } from '@/pages/PosPage';
+import { PriceChangePage } from '@/pages/PriceChangePage';
 import { ProductsPage } from '@/pages/ProductsPage';
 import { ProductReportPage } from '@/pages/ProductReportPage';
 import { ProfilePage } from '@/pages/ProfilePage';
@@ -82,6 +83,9 @@ export function AppRoutes() {
             </Route>
             <Route element={<RoleRoute access={PAGE_ACCESS.products} />}>
               <Route path="/products" element={<ProductsPage />} />
+            </Route>
+            <Route element={<RoleRoute permission="catalog" />}>
+              <Route path="/products/price-change" element={<PriceChangePage />} />
             </Route>
             <Route element={<RoleRoute access={PAGE_ACCESS.categories} />}>
               <Route path="/categories" element={<CategoriesPage />} />

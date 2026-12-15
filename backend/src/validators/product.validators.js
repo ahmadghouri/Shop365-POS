@@ -6,6 +6,7 @@ const { objectId, paginationQuery } = require('./common.validators');
 
 const MAX_PRICE = 10_000_000;
 const MAX_QUANTITY = 1_000_000;
+const MAX_PRICE_CHANGE_ITEMS = 200;
 const BARCODE_PATTERN = /^[A-Za-z0-9-]{4,32}$/;
 
 const text = (label, max) =>
@@ -145,4 +146,41 @@ const updateProductBody = z
     message: 'Provide at least one field to change',
   });
 
-module.exports = { listProductsQuery, productIdParams, createProductBody, updateProductBody };
+const priceChangeItem = z
+  .object({
+    productId: objectId('product id'),
+    // Missing or null: the product's own sale price.
+    unitId: objectId('unit id').nullable().default(null),
+    price: money('Price').min(1, 'Price must be at least 1 paisa'),
+    // The current price the page showed.
+    expectedPrice: money('Expected price'),
+  })
+  .strict();
+
+const createPriceChangeBody = z
+  .object({
+    clientRequestId: z.uuid('Invalid request id'),
+    items: z
+      .array(priceChangeItem, { error: 'Items are required' })
+      .min(1, 'Add at least one price')
+      .max(MAX_PRICE_CHANGE_ITEMS, `At most ${MAX_PRICE_CHANGE_ITEMS} prices per change`)
+      .superRefine((items, ctx) => {
+        const seen = new Set();
+        items.forEach((item, index) => {
+          const key = `${item.productId}:${item.unitId ?? ''}`;
+          if (seen.has(key)) {
+            ctx.addIssue({ code: 'custom', message: 'This price is listed twice', path: [index] });
+          }
+          seen.add(key);
+        });
+      }),
+  })
+  .strict();
+
+module.exports = {
+  listProductsQuery,
+  productIdParams,
+  createProductBody,
+  updateProductBody,
+  createPriceChangeBody,
+};

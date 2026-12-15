@@ -10,6 +10,7 @@ import {
   Pencil,
   Plus,
   Shuffle,
+  Tag,
   Trash2,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -261,10 +262,18 @@ export function ProductsPage() {
         description="Prices, sale units, barcodes and stock in the warehouse and the shop."
         actions={
           can(user, 'catalog') && (
-            <Button onClick={() => setDialog({ type: 'edit' })}>
-              <Plus aria-hidden="true" />
-              Add product
-            </Button>
+            <>
+              <Button variant="outline" asChild>
+                <Link to="/products/price-change">
+                  <Tag aria-hidden="true" />
+                  Price change
+                </Link>
+              </Button>
+              <Button onClick={() => setDialog({ type: 'edit' })}>
+                <Plus aria-hidden="true" />
+                Add product
+              </Button>
+            </>
           )
         }
       />

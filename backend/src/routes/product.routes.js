@@ -7,6 +7,7 @@ const {
   productIdParams,
   createProductBody,
   updateProductBody,
+  createPriceChangeBody,
 } = require('../validators/product.validators');
 // The reports' `?dateFrom&dateTo` range.
 const { kaatQuery: packsQuery } = require('../validators/report.validators');
@@ -29,6 +30,12 @@ function createProductRouter() {
     controller.createProduct,
   );
   router.post('/barcodes', requirePermission('catalog'), controller.generateBarcode);
+  router.post(
+    '/price-changes',
+    requirePermission('catalog'),
+    validate({ body: createPriceChangeBody }),
+    controller.createPriceChange,
+  );
   router.get('/:productId', validate({ params: productIdParams }), controller.getProduct);
   router.get(
     '/:productId/packs',

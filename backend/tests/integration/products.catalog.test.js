@@ -75,12 +75,20 @@ describe('GET /api/products/catalog', () => {
       shopOnly: false,
       salePrice: 50_000,
       units: [
-        { id: String(daal.units[0]._id), label: '500 g', quantity: 500, barcode: null, price: 25_000 },
+        {
+          id: String(daal.units[0]._id),
+          label: '500 g',
+          quantity: 500,
+          barcode: null,
+          priceOverride: null,
+          price: 25_000,
+        },
         {
           id: String(daal.units[1]._id),
           label: '1 kg',
           quantity: 1000,
           barcode: '1000-0001',
+          priceOverride: 48_000,
           price: 48_000,
         },
       ],
@@ -88,7 +96,7 @@ describe('GET /api/products/catalog', () => {
       shopQuantity: 7250,
       hasExpiredStock: false,
     });
-    expect(JSON.stringify(products)).not.toMatch(/avgCost|lastCost|priceOverride/);
+    expect(JSON.stringify(products)).not.toMatch(/avgCost|lastCost/);
   });
 
   it('flags products with expired stock still in the shop', async () => {
