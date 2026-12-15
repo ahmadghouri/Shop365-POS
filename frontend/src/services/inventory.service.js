@@ -56,4 +56,31 @@ export const inventoryService = {
   /** `{ clientRequestId, location, from: { productId, quantity }, to: { ... }, note? }`. */
   createConversion: (conversion) =>
     apiRequest('/inventory/conversions', { method: 'POST', body: conversion }),
+
+  listProcessing: ({ page, limit, status, productId } = {}, { signal } = {}) =>
+    apiRequest(`/inventory/processing${toQueryString({ page, limit, status, productId })}`, {
+      signal,
+    }),
+
+  /**
+   * `{ clientRequestId, fromLocation, inputs: [{ productId, quantity }], outputProductId,
+   * processor?, note? }`: the inputs leave stock until the order is received or cancelled.
+   */
+  createProcessing: (processingOrder) =>
+    apiRequest('/inventory/processing', { method: 'POST', body: processingOrder }),
+
+  /**
+   * `{ clientRequestId, receivedQuantity, toLocation, processingCost?, accountId?, expiryDate?,
+   * salePrice?, note? }`.
+   */
+  receiveProcessing: (processingId, receipt) =>
+    apiRequest(`/inventory/processing/${encodeURIComponent(processingId)}/receive`, {
+      method: 'POST',
+      body: receipt,
+    }),
+
+  cancelProcessing: (processingId) =>
+    apiRequest(`/inventory/processing/${encodeURIComponent(processingId)}/cancel`, {
+      method: 'POST',
+    }),
 };

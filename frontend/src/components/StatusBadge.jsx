@@ -7,6 +7,7 @@ import {
   CircleMinus,
   CircleX,
   Clock,
+  Factory,
   FilePen,
   Hourglass,
   ListChecks,
@@ -28,6 +29,8 @@ const STATUSES = Object.freeze({
   draft: { label: 'Draft', icon: FilePen, variant: 'secondary' },
   open: { label: 'Open', icon: ListChecks, variant: 'outline' },
   ordered: { label: 'Ordered', icon: Send, variant: 'outline' },
+  // Processing orders at the mill.
+  in_process: { label: 'At processing', icon: Factory, variant: 'outline' },
   received: { label: 'Received', icon: PackageCheck, variant: 'outline', className: SUCCESS },
   cancelled: { label: 'Cancelled', icon: CircleX, variant: 'secondary' },
   completed: { label: 'Completed', icon: CircleCheck, variant: 'outline', className: SUCCESS },

@@ -15,6 +15,9 @@ const MOVEMENT_TYPES = Object.freeze([
   'supplier_return',
   'expense',
   'expense_void',
+  'processing_out',
+  'processing_in',
+  'processing_return',
 ]);
 
 const ADJUSTMENT_REASONS = Object.freeze([

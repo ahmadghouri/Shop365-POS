@@ -260,6 +260,32 @@ describe('backfill-pending-costs', () => {
     ]);
   });
 
+  it('settles at the cost a processing receipt carried', async () => {
+    const sale = await backfillAfter(async ({ token, soap }) => {
+      const daal = await createProduct({ avgCost: 20_000, stock: { warehouse: 10_000 } });
+      const sold = await sell(token, soap, 4);
+      const sent = await authed('post', '/api/inventory/processing', token)
+        .send({
+          clientRequestId: crypto.randomUUID(),
+          fromLocation: 'warehouse',
+          inputs: [{ productId: String(daal._id), quantity: 10_000 }],
+          outputProductId: String(soap._id),
+        })
+        .expect(201);
+      const { id } = sent.body.data.processingOrder;
+      await authed('post', `/api/inventory/processing/${id}/receive`, token)
+        .send({ clientRequestId: crypto.randomUUID(), receivedQuantity: 10, toLocation: 'shop' })
+        .expect(200);
+      return sold;
+    });
+
+    // Rs 2,000 of daal over 10 pieces.
+    expect(await lineOf(sale)).toMatchObject({ costAdjustment: 80_000, costPending: 0 });
+    expect(await SaleCostAdjustment.find().lean()).toMatchObject([
+      { kind: 'settled', toUnitCost: 20_000, source: { kind: 'processing', label: 'PRC-000001' } },
+    ]);
+  });
+
   it('keeps the pending cost of a product still below zero for the next live receipt', async () => {
     const context = await setup();
     const sale = await backfillAfter(async ({ token, supplier, soap }) => {

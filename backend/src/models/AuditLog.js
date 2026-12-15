@@ -37,6 +37,9 @@ const AUDIT_ACTIONS = Object.freeze([
   'account_entry.void',
   'expense.create',
   'expense.void',
+  'processing.create',
+  'processing.receive',
+  'processing.cancel',
 ]);
 
 const changeSchema = new Schema(

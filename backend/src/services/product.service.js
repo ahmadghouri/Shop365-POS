@@ -6,6 +6,7 @@ const { escapeRegex } = require('../lib/search');
 const { runInTransaction } = require('../lib/transaction');
 const { Category } = require('../models/Category');
 const { nextBarcode } = require('../models/Counter');
+const { ProcessingOrder } = require('../models/ProcessingOrder');
 const { Product, toPublicProduct, toCatalogProduct } = require('../models/Product');
 const { PurchaseOrder } = require('../models/PurchaseOrder');
 const { Sale } = require('../models/Sale');
@@ -355,7 +356,8 @@ async function updateProduct(
 }
 
 // What keeps a product from being deleted: stock on hand, its ledger (every stock change, sale,
-// receipt, transfer and return writes one), sales, orders (drafts too), counts or a recipe using it.
+// receipt, transfer and return writes one), sales, orders (drafts too), counts, a recipe using it
+// or processing that makes it.
 const IN_USE_CHECKS = Object.freeze([
   [Stock, (productId) => ({ product: productId, quantity: { $ne: 0 } })],
   [StockMovement, (productId) => ({ product: productId })],
@@ -363,6 +365,7 @@ const IN_USE_CHECKS = Object.freeze([
   [PurchaseOrder, (productId) => ({ 'items.product': productId })],
   [StockCount, (productId) => ({ 'items.product': productId })],
   [Product, (productId) => ({ 'conversion.toProduct': productId })],
+  [ProcessingOrder, (productId) => ({ 'output.product': productId })],
 ]);
 
 async function isProductInUse(productId, session) {

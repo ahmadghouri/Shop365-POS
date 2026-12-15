@@ -419,6 +419,70 @@ test('converting a 50 kg bag into loose stock moves the stock', async ({ page, r
   expect(await stockOf(api, loose.id)).toEqual({ warehouse: 50_000, shop: 0 });
 });
 
+test('chana daal sent for grinding comes back as besan with its kaat, cost and new price', async ({
+  page,
+  request,
+}) => {
+  const id = uniqueId();
+  const manager = await createStaffViaApi(request, { role: 'manager' });
+  const api = await apiClientAs(request, manager);
+  const { categoryId } = await createCategoryAndSupplier(api, id);
+  const daalName = `E2E Chana Daal ${id}`;
+  const besanName = `E2E Besan ${id}`;
+  const daal = await createProduct(api, {
+    name: daalName,
+    categoryId,
+    unitType: 'weight',
+    salePrice: 30_000,
+  });
+  const besan = await createProduct(api, {
+    name: besanName,
+    categoryId,
+    unitType: 'weight',
+    salePrice: 32_000,
+  });
+  // 20 kg at Rs 250/kg.
+  await stockIn(api, daal.id, 'warehouse', 20_000, 25_000);
+
+  await loginViaUi(page, manager);
+  await expect(page.getByRole('heading', { name: `Welcome, ${manager.name}` })).toBeVisible();
+  await page.getByRole('link', { name: 'Processing' }).click();
+  await page.getByRole('button', { name: 'New processing' }).click();
+  const sendDialog = page.getByRole('dialog', { name: 'New processing' });
+  await sendDialog.getByLabel('Mill or processed by (optional)').fill('Chakki');
+  // "Make into" comes first, the items to send after it.
+  const searches = sendDialog.getByRole('combobox', { name: 'Search products' });
+  await searches.first().fill(besanName);
+  await sendDialog.getByRole('option', { name: new RegExp(besanName) }).click();
+  await searches.last().fill(daalName);
+  await sendDialog.getByRole('option', { name: new RegExp(daalName) }).click();
+  await sendDialog.getByLabel(`Quantity of ${daalName}`).fill('10');
+  await expect(sendDialog.getByText('Total 10 kg')).toBeVisible();
+  await sendDialog.getByRole('button', { name: 'Send for processing' }).click();
+  const sent = page.getByText(/^PRC-\d+ was sent for processing\.$/);
+  await expect(sent).toBeVisible();
+  const [number] = (await sent.textContent()).split(' ');
+  expect(await stockOf(api, daal.id)).toEqual({ warehouse: 10_000, shop: 0 });
+
+  await page.getByRole('button', { name: `Receive ${number}` }).click();
+  const receiveDialog = page.getByRole('dialog', { name: `Receive ${number}` });
+  // Typing the kaat fills what came back: 10 kg less 500 g.
+  await receiveDialog.getByLabel('Kaat', { exact: true }).fill('0.5');
+  await expect(receiveDialog.getByLabel('Received quantity')).toHaveValue('9.5');
+  await expect(receiveDialog.getByText('500 g (5%) of the 10 kg sent')).toBeVisible();
+  // Rs 2,500 of daal and a Rs 350 charge over 9.5 kg is Rs 300/kg.
+  await receiveDialog.getByLabel('Processing charge (optional)').fill('350');
+  await expect(receiveDialog.getByLabel('Cost preview')).toContainText('Rs 300/kg');
+  await receiveDialog.getByLabel('New sale price (optional)').fill('360');
+  await receiveDialog.getByRole('button', { name: 'Receive', exact: true }).click();
+  await expect(page.getByText(`${number} was received into stock.`)).toBeVisible();
+
+  expect(await stockOf(api, besan.id)).toEqual({ warehouse: 9_500, shop: 0 });
+  const { product } = await api.get(`/api/products/${besan.id}`);
+  expect(product.salePrice).toBe(36_000);
+  expect(product.avgCost).toBe(30_000);
+});
+
 test('a supplier return takes the stock out and lowers the supplier balance', async ({
   page,
   request,

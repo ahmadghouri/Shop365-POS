@@ -10,6 +10,7 @@ const ENTRY_TYPES = Object.freeze([
   'expense',
   'reversal',
   'sales',
+  'processing',
 ]);
 const ENTRY_STATUSES = Object.freeze(['completed', 'voided']);
 

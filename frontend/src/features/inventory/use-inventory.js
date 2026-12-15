@@ -1,8 +1,13 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { inventoryService } from '@/services/inventory.service';
+import { moneyAccountKeys } from '@/features/money-accounts/use-money-accounts';
 import { productKeys } from '@/features/products/use-products';
+import { reportKeys } from '@/features/reports/use-reports';
 
-/** Movements, batches, transfers, counts and conversions. Product stock lives under `productKeys`. */
+/**
+ * Movements, batches, transfers, counts, conversions and processing. Product stock lives under
+ * `productKeys`.
+ */
 export const inventoryKeys = {
   all: ['inventory'],
   movements: (params) => ['inventory', 'movements', params],
@@ -11,6 +16,7 @@ export const inventoryKeys = {
   counts: (params) => ['inventory', 'counts', 'list', params],
   count: (countId) => ['inventory', 'counts', 'detail', countId],
   conversions: (params) => ['inventory', 'conversions', params],
+  processing: (params) => ['inventory', 'processing', params],
 };
 
 export function useMovements(params) {
@@ -37,16 +43,20 @@ export function useTransfers(params) {
   });
 }
 
-/** A stock change moves product stock (lists, catalog) and the ledger, batches and transfers. */
-function useStockMutation(mutationFn) {
+/**
+ * A stock change moves product stock (lists, catalog) and the ledger, batches and transfers;
+ * `alsoChanges` lists any other query keys it moves.
+ */
+function useStockMutation(mutationFn, alsoChanges = []) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn,
     onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: productKeys.all }),
-        queryClient.invalidateQueries({ queryKey: inventoryKeys.all }),
-      ]),
+      Promise.all(
+        [productKeys.all, inventoryKeys.all, ...alsoChanges].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
+      ),
   });
 }
 
@@ -104,4 +114,28 @@ export function useConversions(params) {
 
 export function useConvertStock() {
   return useStockMutation(inventoryService.createConversion);
+}
+
+export function useProcessingOrders(params) {
+  return useQuery({
+    queryKey: inventoryKeys.processing(params),
+    queryFn: ({ signal }) => inventoryService.listProcessing(params, { signal }),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useCreateProcessing() {
+  return useStockMutation(inventoryService.createProcessing);
+}
+
+/** Receiving also sets the output's cost and maybe its price, and may pay the mill from an account. */
+export function useReceiveProcessing() {
+  return useStockMutation(
+    ({ processingId, ...receipt }) => inventoryService.receiveProcessing(processingId, receipt),
+    [reportKeys.all, moneyAccountKeys.all],
+  );
+}
+
+export function useCancelProcessing() {
+  return useStockMutation(inventoryService.cancelProcessing);
 }

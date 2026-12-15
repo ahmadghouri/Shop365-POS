@@ -12,5 +12,6 @@ export const ENTRY_TYPE_LABELS = Object.freeze({
   supplier_payment: 'Supplier payment',
   expense: 'Expense',
   sales: 'Sales takings',
+  processing: 'Processing charge',
   reversal: 'Reversal',
 });

@@ -23,6 +23,7 @@ const { PRICE_UNIT_SIZE, lineTotal, mulDivRound } = require('../src/lib/pricing'
 const { runInTransaction } = require('../src/lib/transaction');
 const { Expense } = require('../src/models/Expense');
 const { PendingCost } = require('../src/models/PendingCost');
+const { ProcessingOrder } = require('../src/models/ProcessingOrder');
 const { Product } = require('../src/models/Product');
 const { PurchaseOrder } = require('../src/models/PurchaseOrder');
 const { Sale } = require('../src/models/Sale');
@@ -37,7 +38,7 @@ const USAGE = 'Usage: backfill:pending-costs [--apply] [--product <product id>]'
 // Increases whose `unitCost` is the actual cost per price unit of the stock that came in.
 const COSTED_TYPES = new Set(['purchase_receive', 'opening', 'adjustment']);
 // Increases carrying a cost from other stock; 0 means it had none.
-const CARRIED_TYPES = new Set(['convert_in']);
+const CARRIED_TYPES = new Set(['convert_in', 'processing_in', 'processing_return']);
 // The document number that names a movement's source (its `ref.kind`) on a cost adjustment.
 const SOURCE_LABELS = Object.freeze({
   purchase_order: [PurchaseOrder, 'poNumber'],
@@ -45,6 +46,7 @@ const SOURCE_LABELS = Object.freeze({
   conversion: [StockConversion, 'conversionNumber'],
   stock_count: [StockCount, 'countNumber'],
   expense: [Expense, 'expenseNumber'],
+  processing: [ProcessingOrder, 'processingNumber'],
 });
 const UNIT_NAMES = Object.freeze({
   weight: { base: 'g', price: 'kg' },
@@ -59,7 +61,7 @@ const bySoldAt = (a, b) => a.soldAt - b.soldAt || String(a._id).localeCompare(St
 
 /**
  * The cost an increase resolves pending costs at, as the live flow passes it: the landed cost of
- * a purchase receipt, the cost of a stock in, the cost a conversion carried (0 when
+ * a purchase receipt, the cost of a stock in, the cost a conversion or processing carried (0 when
  * it had none), else null to close them at their provisional cost.
  */
 function fillCost(movement) {

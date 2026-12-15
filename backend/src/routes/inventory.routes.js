@@ -22,9 +22,17 @@ const {
   listConversionsQuery,
   createConversionBody,
 } = require('../validators/stock-conversion.validators');
+const processingController = require('../controllers/processing-order.controller');
+const {
+  listProcessingQuery,
+  processingIdParams,
+  createProcessingBody,
+  receiveProcessingBody,
+  cancelProcessingBody,
+} = require('../validators/processing-order.validators');
 
 /**
- * Stock movements, adjustments, expiry batches, transfers, counts and conversions.
+ * Stock movements, adjustments, expiry batches, transfers, counts, conversions and processing.
  * Management, and cashiers given stock or transfers.
  */
 function createInventoryRouter() {
@@ -90,6 +98,35 @@ function createInventoryRouter() {
     requirePermission('stock'),
     validate({ body: createConversionBody }),
     conversionController.createConversion,
+  );
+
+  router.get(
+    '/processing',
+    validate({ query: listProcessingQuery }),
+    processingController.listProcessingOrders,
+  );
+  router.post(
+    '/processing',
+    requirePermission('stock'),
+    validate({ body: createProcessingBody }),
+    processingController.createProcessingOrder,
+  );
+  router.get(
+    '/processing/:processingId',
+    validate({ params: processingIdParams }),
+    processingController.getProcessingOrder,
+  );
+  router.post(
+    '/processing/:processingId/receive',
+    requirePermission('stock'),
+    validate({ params: processingIdParams, body: receiveProcessingBody }),
+    processingController.receiveProcessingOrder,
+  );
+  router.post(
+    '/processing/:processingId/cancel',
+    requirePermission('stock'),
+    validate({ params: processingIdParams, body: cancelProcessingBody }),
+    processingController.cancelProcessingOrder,
   );
 
   return router;

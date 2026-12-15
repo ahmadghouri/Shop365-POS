@@ -27,11 +27,13 @@ import { formatDateTime, formatMoney } from '@/lib/format';
 const VOIDABLE_TYPES = new Set(['money_in', 'transfer_out', 'transfer_in']);
 const MOVE_DIRECTIONS = Object.freeze({ transfer_out: 'To', transfer_in: 'From' });
 // Entry references that open their record (`to(ref.id)`) for users who may open it.
-// A supplier payment's `ref.id` is its supplier; sales takings open the cash counts list.
+// A supplier payment's `ref.id` is its supplier; sales takings open the cash counts list and a
+// processing charge the processing list.
 const REF_PATHS = Object.freeze({
   expense: { to: (id) => `/finance/expenses/${id}`, access: PAGE_ACCESS.accounts },
   supplier_payment: { to: (id) => `/suppliers/${id}`, access: PAGE_ACCESS.suppliers },
   cash_count: { to: () => '/cash-counts', access: ['reports'] },
+  processing: { to: () => '/inventory/processing', access: PAGE_ACCESS.stock },
 });
 
 /** "To Meezan Bank. Deposited. Voided: wrong amount" from the parts an entry has. */
