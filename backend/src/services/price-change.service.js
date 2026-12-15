@@ -52,9 +52,26 @@ function assertChangeable(rows, changed) {
   }
 }
 
+/**
+ * Groups rows by their product document, in first-seen order. A plain loop instead of
+ * `Map.groupBy`, which needs Node 21+ (the shop server may run Node 20).
+ */
+function groupByProduct(rows) {
+  const groups = new Map();
+  for (const row of rows) {
+    const group = groups.get(row.product);
+    if (group) {
+      group.push(row);
+    } else {
+      groups.set(row.product, [row]);
+    }
+  }
+  return groups;
+}
+
 /** Saves each product's new prices with one `product.update` audit entry, like a product edit. */
 async function applyPrices(changed, userId, session) {
-  for (const [product, rows] of Map.groupBy(changed, (row) => row.product)) {
+  for (const [product, rows] of groupByProduct(changed)) {
     const before = auditView(product);
     const base = rows.find((row) => !row.unit);
     if (base) {
