@@ -9,6 +9,10 @@ export const productService = {
       { signal },
     ),
 
+  /** One product with stock; `avgCost` only for users who may see costs (`reports`). */
+  get: (productId, { signal } = {}) =>
+    apiRequest(`/products/${encodeURIComponent(productId)}`, { signal }),
+
   create: (product) => apiRequest('/products', { method: 'POST', body: product }),
 
   /** `changes` takes the create fields except `unitType`; `units` replaces the whole list. */

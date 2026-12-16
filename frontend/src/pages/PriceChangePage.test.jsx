@@ -129,6 +129,13 @@ describe('PriceChangePage', () => {
     await scan(user, '8961000000028');
     expect(within(rowOf('Excel Surf · Promo')).getByText('Rs 450')).toBeInTheDocument();
 
+    await user.click(screen.getByRole('button', { name: 'Remove Excel Surf per piece' }));
+    // Picked by name, its own price shows the barcode of the single item sold at it.
+    await addByName(user, 'Excel Surf');
+    expect(
+      within(rowOf('Excel Surf per piece')).getByText('8961000000011'),
+    ).toBeInTheDocument();
+
     await user.type(priceInput('Excel Surf per piece'), '550');
     // The promo has its own price, so a new sale price leaves it alone.
     expect(screen.queryByText(/^Also changes/)).not.toBeInTheDocument();
@@ -269,6 +276,116 @@ describe('PriceChangePage', () => {
     expect(await screen.findByText('Updated 1 price (PCH-000001).')).toBeInTheDocument();
     const [first, second] = postedBodies(fetchMock);
     expect(second.clientRequestId).toBe(first.clientRequestId);
+  });
+
+  it('sends a new request id when the prices change after a network error', async () => {
+    let attempts = 0;
+    const { user, fetchMock } = await openPage({
+      'POST /api/products/price-changes': () => {
+        attempts += 1;
+        return attempts === 1 ? networkDown() : created(1);
+      },
+    });
+    await addByName(user, 'Daal Mash');
+    await user.type(priceInput('Daal Mash per kg'), '550');
+    await confirmUpdate(user, 'Update 1 price?');
+    expect(
+      await screen.findByText('Unable to reach the server. Check your connection.'),
+    ).toBeInTheDocument();
+
+    // A replay of the old id would answer with the old update and drop this price.
+    await user.clear(priceInput('Daal Mash per kg'));
+    await user.type(priceInput('Daal Mash per kg'), '560');
+    await confirmUpdate(user, 'Update 1 price?');
+    expect(await screen.findByText('Updated 1 price (PCH-000001).')).toBeInTheDocument();
+    const [first, second] = postedBodies(fetchMock);
+    expect(second.clientRequestId).not.toBe(first.clientRequestId);
+    expect(second.items).toEqual([
+      { productId: daal.id, unitId: null, price: 56000, expectedPrice: 50000 },
+    ]);
+  });
+
+  it('warns, without blocking, when a new price is below cost', async () => {
+    const { user, fetchMock } = await openPage({
+      'GET /api/products/product-daal': ok({ product: daal }),
+      'POST /api/products/price-changes': created(2),
+    });
+    await addByName(user, 'Daal Mash');
+    // Rs 400 per kg, so Rs 200 for the 500 g unit.
+    await user.type(priceInput('Daal Mash per kg'), '350');
+    expect(
+      await within(rowOf('Daal Mash per kg')).findByText('Below cost Rs 400, a loss of Rs 50'),
+    ).toBeInTheDocument();
+    await user.type(priceInput('Daal Mash · 500 g'), '180');
+    expect(
+      within(rowOf('Daal Mash · 500 g')).getByText('Below cost Rs 200, a loss of Rs 20'),
+    ).toBeInTheDocument();
+    await user.clear(priceInput('Daal Mash · 500 g'));
+    await user.type(priceInput('Daal Mash · 500 g'), '210');
+    expect(within(rowOf('Daal Mash · 500 g')).queryByText(/Below cost/)).not.toBeInTheDocument();
+    expect(updateButton()).toBeEnabled();
+
+    await user.click(updateButton());
+    const dialog = await screen.findByRole('alertdialog', { name: 'Update 2 prices?' });
+    expect(
+      within(dialog).getByText(
+        '1 price is below cost and will sell at a loss. The new prices apply at the till straight away.',
+      ),
+    ).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Update prices' }));
+    expect(await screen.findByText('Updated 2 prices (PCH-000001).')).toBeInTheDocument();
+    expect(postedBodies(fetchMock)).toHaveLength(1);
+  });
+
+  it('does not load costs for staff who may not see them', async () => {
+    const pricing = {
+      ...testUser,
+      permissions: permissionsWith(false, { sell: true, catalog: true }),
+    };
+    const fetchMock = mockApi({
+      ...signedInAs(pricing),
+      ...catalogRoute(),
+      'GET /api/products/product-daal': ok({ product: daal }),
+    });
+    const { user } = renderApp(PAGE);
+    await screen.findByRole('heading', { name: 'Price change' });
+    await addByName(user, 'Daal Mash');
+    await user.type(priceInput('Daal Mash per kg'), '350');
+
+    expect(screen.queryByText(/Below cost/)).not.toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([url]) => url === '/api/products/product-daal')).toBe(false);
+  });
+
+  it('brings a saved list up to date with the catalog', async () => {
+    const savedRow = (fields) => ({
+      unitId: null,
+      unitLabel: null,
+      barcode: null,
+      newPrice: 60000,
+      conflict: false,
+      ...fields,
+    });
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify([
+        // Saved at Rs 450 and named differently; the catalog now has Rs 500.
+        savedRow({ productId: daal.id, productName: 'Old name', unitType: 'weight', currentPrice: 45000 }),
+        savedRow({ productId: 'product-gone', productName: 'Gone Rice', unitType: 'weight', currentPrice: 30000 }),
+      ]),
+    );
+    await openPage();
+
+    // Shown with its saved name until the catalog loads.
+    await screen.findByLabelText('New price of Daal Mash per kg');
+    const daalRow = rowOf('Daal Mash per kg');
+    expect(within(daalRow).getByText('Rs 500')).toBeInTheDocument();
+    expect(within(daalRow).getByText('+Rs 100 (+20%)')).toBeInTheDocument();
+    const goneRow = rowOf('Gone Rice per kg');
+    expect(
+      within(goneRow).getByText('No longer for sale. Remove it from the list.'),
+    ).toBeInTheDocument();
+    // Only the product still for sale is counted.
+    expect(updateButton()).toHaveTextContent('Update 1 price');
   });
 
   it('keeps the list after a reload until it is cleared', async () => {

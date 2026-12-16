@@ -658,13 +658,23 @@ time.
    difference in rupees and percent. For a loose item, the row also shows the
    sizes that follow the new rate, for example "Also changes: 500 g Rs 240 →
    Rs 250".
-4. Press **Update N prices** and confirm. All prices change at once, and the till
-   uses them straight away.
+   If you may see costs (the Reports switch), a new price below the item's
+   average cost shows a red line, for example "Below cost Rs 400, a loss of
+   Rs 50". This is only a warning: you can still update the price.
+4. Press **Update N prices** and confirm. The confirm window also says how many
+   prices are below cost. All prices change at once, and the till uses them
+   straight away.
 
 The list stays on the page (even after a refresh) until you update it or press
-**Clear list**. If someone else changed one of the prices meanwhile, nothing is
-saved: that row turns red with its new current price. Check it and press
-**Update** again.
+**Clear list**. When you open the page again, each row shows the price the
+product has now, even if it changed since you made the list. A product that was
+deleted or made inactive shows "No longer for sale": remove it from the list.
+If someone else changed one of the prices meanwhile, nothing is saved: that row
+turns red with its new current price. Check it and press **Update** again.
+
+If the connection drops while updating, press **Update** again. The same
+prices are never applied twice, and prices you changed after the error are
+sent as a new update.
 
 ### Stock
 

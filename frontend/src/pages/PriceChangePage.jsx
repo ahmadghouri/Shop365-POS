@@ -16,12 +16,13 @@ import { FormAlert } from '@/components/form/FormAlert';
 import { MoneyInput } from '@/components/form/MoneyInput';
 import { PageHeader } from '@/components/PageHeader';
 import { useAuth } from '@/features/auth/auth-context';
+import { can } from '@/features/auth/roles';
 import { ProductSearch } from '@/features/pos/ProductSearch';
 import { usePosCatalog } from '@/features/pos/use-pos';
 import { lineKey } from '@/features/products/form-rows';
 import { lineErrorMessage } from '@/features/products/line-errors';
 import { PRICE_UNIT_LABELS, lineLabel } from '@/features/products/product-labels';
-import { useChangePrices } from '@/features/products/use-products';
+import { useChangePrices, useProductCosts } from '@/features/products/use-products';
 import { useSettings } from '@/features/settings/use-settings';
 import { formatMoney } from '@/lib/format';
 import { PRICE_UNIT_SIZE, lineTotal } from '@/lib/pricing';
@@ -39,10 +40,65 @@ const pricesText = (count) => `${count} ${count === 1 ? 'price' : 'prices'}`;
 const hasError = (row) =>
   row.invalid || (row.newPrice !== null && (row.newPrice < MIN_PRICE || row.newPrice > MAX_PRICE));
 const isChanged = (row) =>
-  row.newPrice !== null && !hasError(row) && row.newPrice !== row.currentPrice;
+  !row.gone && row.newPrice !== null && !hasError(row) && row.newPrice !== row.currentPrice;
 // "Daal Mash per kg" for the product's own price, "Daal Mash · 500 g" for a unit.
 const rowLabel = (row) =>
   row.unitId ? lineLabel(row) : `${row.productName} ${PRICE_UNIT_LABELS[row.unitType]}`;
+
+/**
+ * The row with the catalog's current name and price, since a saved list can be days old. A row
+ * the server just reported as changed keeps that newer price. `gone` marks a product or unit no
+ * longer for sale.
+ */
+function withCatalog(row, productsById) {
+  const product = productsById.get(row.productId);
+  const unit = row.unitId ? product?.units.find((item) => item.id === row.unitId) : null;
+  if (!product || (row.unitId && !unit)) {
+    return { ...row, gone: true };
+  }
+  return {
+    ...row,
+    gone: false,
+    productName: product.name,
+    unitLabel: unit?.label ?? null,
+    barcode: row.barcode ?? (unit ? unit.barcode : ownPriceBarcode(product)) ?? null,
+    currentPrice: row.conflict ? row.currentPrice : (unit?.price ?? product.salePrice),
+  };
+}
+
+/**
+ * The cost of what one row prices: the average cost per price unit, times the unit's size for a
+ * unit. Undefined when the cost is hidden, still loading or not known yet (0).
+ */
+function rowCost(row, productsById, costs) {
+  const avgCost = costs.get(row.productId);
+  if (!avgCost) {
+    return undefined;
+  }
+  const units = productsById.get(row.productId)?.units ?? [];
+  const unit = row.unitId && units.find((item) => item.id === row.unitId);
+  return unit ? lineTotal(unit.quantity, avgCost, row.unitType) : avgCost;
+}
+
+/** The update dialog's text, with a warning when some new prices are below cost. */
+function confirmText(belowCostCount) {
+  const tillText = 'The new prices apply at the till straight away.';
+  if (belowCostCount === 0) {
+    return tillText;
+  }
+  const loss =
+    belowCostCount === 1 ? '1 price is below cost' : `${belowCostCount} prices are below cost`;
+  return `${loss} and will sell at a loss. ${tillText}`;
+}
+
+/**
+ * The barcode of the product's own price: that of a unit sold at it (1 piece, 1 kg, 1 L without a
+ * price of its own), which has no row of its own.
+ */
+const ownPriceBarcode = (product) =>
+  product.units.find((unit) => unit.barcode && !pricedUnit(product, unit))?.barcode ?? null;
+
+const isBelowCost = (row) => isChanged(row) && row.cost !== undefined && row.newPrice < row.cost;
 
 /** The list saved in this browser for `storageKey`. Unreadable data reads as none. */
 function readRows(storageKey) {
@@ -125,14 +181,24 @@ export function PriceChangePage() {
     [products],
   );
   const changePrices = useChangePrices();
-  const [rows, setRows] = useSavedRows(`price-change-list:${user.id}`);
-  // One id per update, so a retry after a network error is not applied twice.
-  const [requestId, setRequestId] = useState(createRequestId);
+  const [savedRows, setRows] = useSavedRows(`price-change-list:${user.id}`);
+  const costs = useProductCosts([...new Set(savedRows.map((row) => row.productId))], {
+    enabled: can(user, 'reports'),
+  });
+  // Shown and sent with the catalog's prices once it has loaded.
+  const rows = savedRows.map((row) => {
+    const current = catalog.data ? withCatalog(row, productsById) : row;
+    return { ...current, cost: rowCost(current, productsById, costs) };
+  });
+  // The last update tried: a retry of the same prices reuses its id, so a lost reply is not
+  // applied twice; changed prices get a new id, so they are not answered with the old update.
+  const attemptRef = useRef(null);
   // The row last added or found again: highlighted, with its new price focused.
   const [focused, setFocused] = useState(null);
   const [error, setError] = useState(null);
   const searchRef = useRef(null);
   const changed = rows.filter(isChanged);
+  const belowCost = changed.filter(isBelowCost);
   const pending = changePrices.isPending;
 
   useEffect(() => {
@@ -146,7 +212,7 @@ export function PriceChangePage() {
    * new rows on top in the given order, and focuses the first one.
    */
   function addRows(product, units, scannedBarcode = null) {
-    const listed = new Set(rows.map(lineKey));
+    const listed = new Set(savedRows.map(lineKey));
     const added = [];
     for (const unit of units) {
       const key = lineKey({ productId: product.id, unitId: unit?.id });
@@ -160,19 +226,19 @@ export function PriceChangePage() {
         unitType: product.unitType,
         unitId: unit?.id ?? null,
         unitLabel: unit?.label ?? null,
-        barcode: scannedBarcode ?? unit?.barcode ?? null,
+        barcode: scannedBarcode ?? (unit ? unit.barcode : ownPriceBarcode(product)) ?? null,
         currentPrice: unit ? unit.price : product.salePrice,
         newPrice: null,
         invalid: false,
         conflict: false,
       });
     }
-    if (rows.length + added.length > MAX_ITEMS) {
+    if (savedRows.length + added.length > MAX_ITEMS) {
       toast.error(`The list holds up to ${MAX_ITEMS} items. Update these prices first.`);
       return;
     }
     if (added.length > 0) {
-      setRows([...added, ...rows]);
+      setRows([...added, ...savedRows]);
     }
     setFocused({ key: lineKey({ productId: product.id, unitId: units[0]?.id }) });
   }
@@ -204,18 +270,23 @@ export function PriceChangePage() {
   async function handleUpdate() {
     setError(null);
     try {
+      const items = changed.map(({ productId, unitId, newPrice, currentPrice }) => ({
+        productId,
+        unitId,
+        price: newPrice,
+        expectedPrice: currentPrice,
+      }));
+      const body = JSON.stringify(items);
+      if (attemptRef.current?.body !== body) {
+        attemptRef.current = { body, id: createRequestId() };
+      }
       const { priceChange } = await changePrices.mutateAsync({
-        clientRequestId: requestId,
-        items: changed.map(({ productId, unitId, newPrice, currentPrice }) => ({
-          productId,
-          unitId,
-          price: newPrice,
-          expectedPrice: currentPrice,
-        })),
+        clientRequestId: attemptRef.current.id,
+        items,
       });
       toast.success(`Updated ${pricesText(priceChange.items.length)} (${priceChange.number}).`);
       setRows([]);
-      setRequestId(createRequestId());
+      attemptRef.current = null;
     } catch (problem) {
       if (problem.code !== 'PRICES_CHANGED') {
         setError(lineErrorMessage(problem, changed));
@@ -303,6 +374,11 @@ export function PriceChangePage() {
                           Also changes: {follows.join(', ')}
                         </span>
                       )}
+                      {row.gone && (
+                        <span className="block text-xs text-destructive">
+                          No longer for sale. Remove it from the list.
+                        </span>
+                      )}
                       {row.conflict && (
                         <span className="block text-xs text-destructive">
                           Price changed by someone else. Check and update again.
@@ -340,6 +416,12 @@ export function PriceChangePage() {
                     <TableCell className="pt-4 text-right tabular-nums">
                       {isChanged(row) &&
                         formatChange(row.currentPrice, row.newPrice, currencyLabel)}
+                      {isBelowCost(row) && (
+                        <span className="block text-xs whitespace-normal text-destructive">
+                          Below cost {formatMoney(row.cost, currencyLabel)}, a loss of{' '}
+                          {formatMoney(row.cost - row.newPrice, currencyLabel)}
+                        </span>
+                      )}
                     </TableCell>
                     <TableCell className="text-right">
                       <Button
@@ -347,7 +429,9 @@ export function PriceChangePage() {
                         variant="ghost"
                         size="icon"
                         aria-label={`Remove ${label}`}
-                        onClick={() => setRows(rows.filter((item) => lineKey(item) !== key))}
+                        onClick={() =>
+                          setRows((current) => current.filter((item) => lineKey(item) !== key))
+                        }
                       >
                         <Trash2 aria-hidden="true" />
                       </Button>
@@ -374,7 +458,7 @@ export function PriceChangePage() {
         </ConfirmDialog>
         <ConfirmDialog
           title={`Update ${pricesText(changed.length)}?`}
-          description="The new prices apply at the till straight away."
+          description={confirmText(belowCost.length)}
           confirmLabel="Update prices"
           onConfirm={handleUpdate}
         >
