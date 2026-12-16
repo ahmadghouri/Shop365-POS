@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import { CalendarDays, CalendarRange, Coins, TrendingDown, TrendingUp } from 'lucide-react';
+import { CalendarDays, CalendarRange, Coins, PackageX, TrendingDown, TrendingUp } from 'lucide-react';
 import { FormAlert } from '@/components/form/FormAlert';
 import { Button } from '@/components/ui/button';
 import {
@@ -16,6 +16,7 @@ import {
   useProfit,
   useSalesByDay,
   useSalesByMonth,
+  useStockLoss,
   useTopProducts,
 } from '@/features/reports/use-reports';
 import { formatDate, formatMoney, formatMonth } from '@/lib/format';
@@ -71,7 +72,7 @@ function ChartCard({ title, description, query, isEmpty, emptyMessage, children 
   );
 }
 
-/** Owner overview: this month against last month, daily and monthly sales, best sellers. */
+/** Owner overview: this month against last month, stock loss, daily and monthly sales, best sellers. */
 export function SalesOverview({ today, currencyLabel }) {
   const thisMonth = monthStart(today);
   const monthRange = { dateFrom: thisMonth, dateTo: today };
@@ -79,6 +80,7 @@ export function SalesOverview({ today, currencyLabel }) {
   const monthly = useSalesByMonth({});
   const top = useTopProducts({ ...monthRange, limit: TOP_ROWS });
   const profit = useProfit(monthRange);
+  const stockLoss = useStockLoss(monthRange);
   const money = (paisa) => formatMoney(paisa, currencyLabel);
 
   const days = daily.data?.days ?? [];
@@ -88,6 +90,8 @@ export function SalesOverview({ today, currencyLabel }) {
   const previousToDate = previous.filter((row) => row.date.slice(8) <= today.slice(8));
   const change = percentChange(sum(current, 'revenue'), sum(previousToDate, 'revenue'));
   const loaded = Boolean(daily.data);
+  const loss = stockLoss.data;
+  const writeOffCount = loss && `${loss.count} write-off${loss.count === 1 ? '' : 's'}`;
 
   const topRows = (top.data ?? []).map((row) => ({
     id: row.productId,
@@ -109,7 +113,7 @@ export function SalesOverview({ today, currencyLabel }) {
         </Button>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-5">
         <StatCard
           label="This month"
           icon={CalendarDays}
@@ -134,6 +138,18 @@ export function SalesOverview({ today, currencyLabel }) {
           icon={Coins}
           value={loaded ? money(sum(current, 'grossProfit')) : undefined}
           note="Gross profit, after refunds"
+        />
+        <StatCard
+          label="Stock loss this month"
+          icon={PackageX}
+          value={loss ? money(loss.total) : undefined}
+          className={cn(loss?.total > 0 && 'text-destructive')}
+          note={
+            loss &&
+            (loaded
+              ? `${writeOffCount}. Profit after losses: ${money(sum(current, 'grossProfit') - loss.total)}`
+              : writeOffCount)
+          }
         />
       </div>
 

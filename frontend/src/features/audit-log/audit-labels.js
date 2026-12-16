@@ -43,6 +43,9 @@ export const ACTION_LABELS = Object.freeze({
   'expense.void': 'Expense voided',
   'cash_count.approve': 'Cash count approved',
   'cash_count.reject': 'Cash count rejected',
+  'write_off.create': 'Write-off asked',
+  'write_off.approve': 'Write-off approved',
+  'write_off.reject': 'Write-off rejected',
 });
 
 export const ENTITY_TYPE_LABELS = Object.freeze({
@@ -64,6 +67,7 @@ export const ENTITY_TYPE_LABELS = Object.freeze({
   account_entry: 'Money entry',
   expense: 'Expense',
   cash_count: 'Cash count',
+  write_off: 'Write-off',
 });
 
 // Fields stored in paisa.

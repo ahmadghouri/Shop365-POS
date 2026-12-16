@@ -1,6 +1,6 @@
 const { Types } = require('mongoose');
 const { recordAudit } = require('../lib/audit');
-const { badRequest, notFound } = require('../lib/errors');
+const { badRequest, forbidden, notFound } = require('../lib/errors');
 const { zonedDayRange } = require('../lib/dates');
 const { withIdempotency } = require('../lib/idempotency');
 const { paginate } = require('../lib/pagination');
@@ -165,8 +165,15 @@ async function recordAdjustment(
 /**
  * Adds or removes stock at one location (delta), or sets it to a counted quantity (count).
  * Replaying the same `clientRequestId` returns the recorded movement and the current balance.
+ * Wastage, damage and expiry go through a write-off for approval, except for the owner.
  */
-async function createAdjustment({ userId, clientRequestId, includeCost, ...adjustment }) {
+async function createAdjustment({ userId, role, clientRequestId, includeCost, ...adjustment }) {
+  if (role !== 'super_admin' && REMOVAL_REASONS.includes(adjustment.reason)) {
+    throw forbidden(
+      'WRITE_OFF_NEEDS_APPROVAL',
+      'Wastage, damage and expiry need approval. Ask for a write-off instead.',
+    );
+  }
   let stock;
   const { doc, replayed } = await withIdempotency(
     StockMovement,

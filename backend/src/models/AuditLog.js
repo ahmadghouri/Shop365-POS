@@ -40,6 +40,9 @@ const AUDIT_ACTIONS = Object.freeze([
   'processing.create',
   'processing.receive',
   'processing.cancel',
+  'write_off.create',
+  'write_off.approve',
+  'write_off.reject',
 ]);
 
 const changeSchema = new Schema(

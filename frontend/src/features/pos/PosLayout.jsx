@@ -11,6 +11,7 @@ import { TillOfflineStatus } from '@/features/offline/TillOfflineStatus';
 import { useSettings } from '@/features/settings/use-settings';
 import { ShortcutsHelp } from '@/features/shortcuts/ShortcutsHelp';
 import { useShortcuts } from '@/features/shortcuts/shortcuts';
+import { WriteOffButton } from '@/features/write-offs/WriteOffButton';
 
 /** Full-screen till: no sidebar, only the shop, the signed-in cashier and sign out. */
 export function PosLayout() {
@@ -41,6 +42,7 @@ export function PosLayout() {
           <TillOfflineStatus />
           <p className="hidden text-sm text-muted-foreground sm:block">Cashier: {user.name}</p>
           <CashCountButton />
+          <WriteOffButton />
           <Button asChild variant="ghost">
             <Link to="/sales">
               <ReceiptText aria-hidden="true" />

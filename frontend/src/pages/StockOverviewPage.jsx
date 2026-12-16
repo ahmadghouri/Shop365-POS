@@ -1,11 +1,23 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
-import { Boxes, Download, Store, Tags, TrendingUp, Warehouse } from 'lucide-react';
+import {
+  BadgePercent,
+  Boxes,
+  CircleAlert,
+  Download,
+  PackageX,
+  Store,
+  Tags,
+  TrendingUp,
+  Warehouse,
+} from 'lucide-react';
 import { DataTable } from '@/components/data-table/DataTable';
 import { FilterSelect } from '@/components/data-table/FilterSelect';
 import { PageHeader } from '@/components/PageHeader';
 import { StatusBadge } from '@/components/StatusBadge';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useCategories } from '@/features/categories/use-categories';
@@ -15,6 +27,7 @@ import { StockLevel } from '@/features/products/StockLevel';
 import { CostPendingAlert, CostPendingBadge } from '@/features/reports/CostPending';
 import { DateRangeFilter } from '@/features/reports/DateRangeFilter';
 import { formatMargin } from '@/features/reports/report-format';
+import { StockOverviewHelp } from '@/features/reports/StockOverviewHelp';
 import { StatCards } from '@/features/reports/SummaryCards';
 import { monthStart, todayIn, useDateRangeParams } from '@/features/reports/use-date-range-params';
 import { useFetchStockOverview, useStockOverview } from '@/features/reports/use-reports';
@@ -33,6 +46,7 @@ const LOCATION_OPTIONS = [
 const SORT_OPTIONS = [
   { value: 'value', label: 'By stock value' },
   { value: 'revenue', label: 'By revenue' },
+  { value: 'loss', label: 'By stock loss' },
   { value: 'name', label: 'By name' },
 ];
 
@@ -121,6 +135,7 @@ export function StockOverviewPage() {
               {row.name}
             </Link>
             {!row.isActive && <StatusBadge status="inactive" />}
+            {row.noCost && <Badge variant="secondary">No cost</Badge>}
           </span>
         ),
       text: (row) => row.name,
@@ -132,10 +147,14 @@ export function StockOverviewPage() {
     rateColumn('salePrice', 'Sale price'),
     moneyColumn('stockValue', 'Stock value', (row) => row.stockValue),
     moneyColumn('retailValue', 'Retail value', (row) => row.retailValue),
-    moneyColumn('expectedProfit', 'Expected profit', (row) => row.expectedProfit),
+    {
+      ...moneyColumn('expectedProfit', 'Expected profit', (row) => row.expectedProfit),
+      // A product without a cost yet has no expected profit.
+      cell: (row) => (row.noCost ? '-' : money(row.expectedProfit)),
+    },
     {
       id: 'margin',
-      header: 'Margin %',
+      header: 'Expected margin %',
       className: NUMBER,
       totals: true,
       cell: (row) => formatMargin(row.margin),
@@ -147,6 +166,7 @@ export function StockOverviewPage() {
       cell: (row) => formatQuantity(row.sold.quantity, row.unitType),
     },
     moneyColumn('revenue', 'Revenue', (row) => row.sold.revenue),
+    moneyColumn('discount', 'Discount', (row) => row.sold.discount),
     {
       ...moneyColumn('profit', 'Profit earned', (row) => row.sold.grossProfit),
       cell: (row) => (
@@ -158,6 +178,29 @@ export function StockOverviewPage() {
         </span>
       ),
       text: (row) => money(row.sold.grossProfit),
+    },
+    {
+      id: 'soldMargin',
+      header: 'Sold margin %',
+      className: NUMBER,
+      totals: true,
+      cell: (row) => formatMargin(row.sold.margin),
+    },
+    {
+      id: 'writtenOff',
+      header: 'Written off',
+      className: NUMBER,
+      cell: (row) => formatQuantity(row.writtenOff.quantity, row.unitType),
+    },
+    moneyColumn('loss', 'Loss', (row) => row.writtenOff.value),
+    {
+      ...moneyColumn('profitAfterLoss', 'Profit after loss', (row) => row.profitAfterLoss),
+      cell: (row) => (
+        <span className={row.profitAfterLoss < 0 ? 'text-destructive' : undefined}>
+          {money(row.profitAfterLoss)}
+        </span>
+      ),
+      text: (row) => money(row.profitAfterLoss),
     },
   ]);
   const rows = data && [...data.products, ...(data.products.length > 0 ? [totalsRow(data)] : [])];
@@ -190,6 +233,7 @@ export function StockOverviewPage() {
       />
 
       <StatCards
+        className="md:grid-cols-2 xl:grid-cols-4"
         items={[
           { label: 'Warehouse value', icon: Warehouse, value: summary && money(summary.warehouseValue) },
           { label: 'Shop value', icon: Store, value: summary && money(summary.shopValue) },
@@ -201,14 +245,40 @@ export function StockOverviewPage() {
             value: summary && money(summary.expectedProfit),
             note: summary && `Margin ${formatMargin(summary.margin)}`,
           },
+          {
+            label: 'Discounts given',
+            icon: BadgePercent,
+            value: summary && money(summary.discount),
+            note: 'Item and bill, in the chosen days',
+          },
+          {
+            label: 'Stock loss',
+            icon: PackageX,
+            value: summary && money(summary.stockLoss.value),
+            note:
+              summary &&
+              `${summary.stockLoss.count} approved write-off${summary.stockLoss.count === 1 ? '' : 's'}, in the chosen days`,
+          },
         ]}
       />
       <p className="text-sm text-muted-foreground">
         Stock value is at average cost; retail value is at the sale price per kg, L or piece
-        (offer and pack prices are not used). Minus stock counts as 0. The cards cover every
-        product; the totals row covers the products in the list.
+        (offer and pack prices are not used). Minus stock counts as 0. Margin is profit as a
+        percent of the sale price, not of the cost. Discount is the item
+        discounts plus each item's share of bill discounts; revenue is already after them. Loss is
+        stock written off (dead, damaged, expired) on write-offs approved in the chosen days, at the
+        avg cost on approval; profit after loss is profit earned minus that loss. The cards cover
+        every product; the totals row covers the products in the list.
       </p>
       <CostPendingAlert lines={data?.totals.sold.costPendingLines} />
+      {summary?.noCostProducts > 0 && (
+        <Alert>
+          <CircleAlert aria-hidden="true" />
+          <AlertDescription>
+            {`${summary.noCostProducts} ${summary.noCostProducts === 1 ? 'product has' : 'products have'} stock but no cost yet, so ${summary.noCostProducts === 1 ? 'it is' : 'they are'} left out of the expected profit and margin. Receive a purchase or set the cost to include ${summary.noCostProducts === 1 ? 'it' : 'them'}.`}
+          </AlertDescription>
+        </Alert>
+      )}
 
       <div className="flex flex-wrap items-center gap-3">
         <Input
@@ -248,6 +318,7 @@ export function StockOverviewPage() {
           <Download aria-hidden="true" />
           CSV
         </Button>
+        <StockOverviewHelp />
       </div>
 
       <DataTable

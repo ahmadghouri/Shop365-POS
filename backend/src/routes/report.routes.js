@@ -8,6 +8,7 @@ const {
   salesByMonthQuery,
   topProductsQuery,
   kaatQuery,
+  stockLossQuery,
   profitQuery,
   deadStockQuery,
   reorderQuery,
@@ -47,6 +48,12 @@ function createReportRouter() {
   router.get('/stock-value', fullReports, controller.stockValue);
   router.get('/supplier-payables', fullReports, controller.supplierPayables);
   router.get('/kaat', fullReports, validate({ query: kaatQuery }), controller.kaat);
+  router.get(
+    '/stock-loss',
+    fullReports,
+    validate({ query: stockLossQuery }),
+    controller.stockLoss,
+  );
   router.get('/profit', fullReports, validate({ query: profitQuery }), controller.profit);
   router.get(
     '/dead-stock',

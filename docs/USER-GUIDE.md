@@ -66,6 +66,7 @@ supplier, also has a link at the top back to its list, for example
 | **Void items** | Manager and owner (a cashier only if the owner switched on **Reports**) |
 | **Catalog:** **Products**, **Price change**, **Categories** | Manager and owner (**Price change** needs the Catalog switch) |
 | **Inventory:** **Stock overview**, **Transfers**, **Stock movements**, **Expiry**, **Stock counts**, **Conversions**, **Processing** | Manager and owner (**Stock overview** needs reports switched on) |
+| **Inventory:** **Write-offs** | Everyone (a cashier sees only their own; a manager or the owner approves) |
 | **Purchasing:** **Purchase orders**, **Auto orders**, **Suppliers**, **Reorder** | Manager and owner (**Reorder** needs reports switched on) |
 | **Finance:** **Overview**, **Accounts**, **Supplier payments**, **Expenses** | Manager and owner |
 | **Admin:** **Staff**, **Settings**, **Audit log** | Owner only |
@@ -93,7 +94,8 @@ for example **Products** and **Categories** with **Catalog** (see
   (see [Auto orders](#auto-orders)). Click a line to open the list.
 - The owner, and anyone with reports switched on, also see **This month at a
   glance**: this month's sales, last month's sales, the change against the same
-  days of last month, this month's profit, a **Daily sales** chart, a
+  days of last month, this month's profit, **Stock loss this month** (approved
+  write-offs at cost, and the profit after that loss), a **Daily sales** chart, a
   **Monthly sales** chart (last 12 months), **Top products** and
   **Sales by category**. **All reports** opens the Reports page.
 - **Active sessions** lists the devices where you are signed in.
@@ -474,6 +476,30 @@ On the sale page, **Customer saved** shows what the customer saved on offers
 and the discount, and **Offline slip** shows the slip number of a sale made
 offline.
 
+### Report damaged or expired stock
+
+When something on the shelf is dead (gone bad), damaged or expired, report it
+so it can be taken out of stock. The stock does not change until a manager or
+the owner approves it.
+
+1. On the **Point of sale** page, press **Damage / expired** at the top (or
+   open **Write-offs** in the menu and press **New write-off**).
+2. Choose the **Reason** (**Dead / wastage**, **Damage** or **Expired**) and
+   **From** (the shop or the warehouse).
+3. Scan or search each product and type the quantity.
+4. Add a **Note** if you like, for example "Bag torn", and press **Send for
+   approval**.
+
+If the supplier takes damaged or expired goods back (or replaces them), do not
+write them off. Ask a manager to record a **supplier return** instead (see
+[Supplier returns](#supplier-returns-debit-notes)), so the value comes off what
+the shop owes the supplier instead of becoming a loss. The form reminds you of
+this when the reason is **Damage** or **Expired**.
+
+Open **Write-offs** to see your requests: **Waiting for approval**,
+**Approved** or **Rejected** (with the reason). You can **Cancel request**
+while it is still waiting.
+
 ### Count your cash before closing
 
 Everyone who sells at the till counts their own drawer: cashiers, managers and
@@ -712,6 +738,10 @@ goes away.
    **Expiry date (optional)**.
 5. Press **Save adjustment**.
 
+**Wastage**, **Damage** and **Expired** do not change the stock straight away
+for a manager: they become a write-off (see **Write-offs** below), and the
+button says **Send for approval**. The owner's is approved at once.
+
 **Transfers** (warehouse and shop)
 
 1. Open **Transfers** and press **New transfer**.
@@ -736,10 +766,42 @@ sold first.
 1. Open **Expiry**.
 2. The **Expired** tab lists expired batches. **Expiring soon** lists batches
    that expire within the days you choose in **Expiring within**.
-3. Press **Remove** on a batch, then **Remove stock**, to take it out as
-   expired.
+3. Press **Remove** on a batch to write it off as expired. For a manager it
+   goes for approval (**Send for approval**); the owner presses **Remove
+   stock** and it leaves at once.
 
 The till warns the cashier when a product has expired stock in the shop.
+
+**Write-offs** (dead, damaged and expired stock)
+
+Anyone can ask to write off stock: cashiers, managers and the owner. The stock
+leaves only when it is approved.
+
+| Who | Asks | Approves or rejects |
+|---|---|---|
+| Cashier | Yes | No |
+| Manager (with **Stock** on) | Yes | Yes, but never their own: another manager or the owner approves it |
+| Owner | Yes, approved at once | Yes |
+
+1. Open **Write-offs**. The number next to it in the menu shows how many wait
+   for approval.
+2. Choose **Waiting for approval** in **Filter by status** and open a write-off.
+3. Check the items, the reason and the note, then:
+   - **Approve**: the items leave the stock now, at the average cost of this
+     moment. This cannot be undone.
+   - **Reject**: type the reason. The stock stays as it is and the person who
+     asked sees the reason.
+
+If the stock was sold in the meantime and there is no longer enough, approval
+is refused and nothing changes; reject it and ask again with the right
+quantity. With the **Reports** permission you also see the **Loss at cost** of
+each approved write-off, and **Reports → Stock loss** totals them (see
+[Reports](#reports)). Every request, approval and rejection is in the
+**Audit log**.
+
+A write-off is a stock loss, not an expense: the money was already spent when
+the stock was bought, so nothing is added under **Finance**. It shows in
+**Reports** as **Stock loss** and comes off the gross profit there.
 
 **Stock counts**
 
@@ -1162,6 +1224,7 @@ now.
 | **Profit** (**By category**, **By product**) | What you earned: revenue (after discounts and returns) minus cost. **Margin** is profit as a percent of revenue. |
 | **Top products** | Best sellers by sales amount, or **By quantity** (kg, litres and pieces counted alike). |
 | **Kaat** | Stock lost on delivery but billed by suppliers, by product and by supplier, at cost. |
+| **Stock loss** | Dead, damaged and expired stock taken out on write-offs approved in the chosen days, at the average cost on approval: by reason, by product and by the person who asked. The **Profit** section shows **Gross profit − stock loss = profit after losses**. |
 | **Dead stock** | Products in stock that did not sell at all in the last **Days** you choose, and the money stuck in them. |
 | **Product margins** | For each product and fixed-price unit: last cost, average cost, sale price and margin. Flags: **No cost**, **Loss** (sold below cost) and **Low margin** (under 5%). Tick **Show only problems** to see only flagged rows. |
 | **Stock value** | Value of the stock in the warehouse and the shop at average cost, and how many items are low. |
@@ -1288,16 +1351,36 @@ is worth and how each product sells.
 - The cards show the **Warehouse value**, **Shop value** and **Total stock
   value** (at average cost), the **Retail value** (at the sale price per kg, L
   or piece; offer and pack prices are not used) and the **Expected profit** with
-  its margin. They cover every product. Minus stock counts as 0 in the values.
+  its margin, **Discounts given** and **Stock loss** (approved write-offs, at
+  cost) in the chosen days. They cover every product. Minus stock counts as 0 in the values.
 - The table lists each product with its stock in the warehouse, the shop and in
   total, **Avg cost**, **Last cost**, **Sale price**, **Stock value**, **Retail
-  value**, **Expected profit**, **Margin %**, and **Sold**, **Revenue** and
-  **Profit earned** in the chosen days (this month by default). The last row has
+  value**, **Expected profit**, **Expected margin %** (of the stock), and
+  **Sold**, **Revenue**, **Discount**, **Profit earned** and **Sold margin %**
+  (of what was sold), and **Written off**, **Loss** and **Profit after loss**
+  in the chosen days (this month by default).
+  **Discount** is the item discounts on the product plus its share of bill
+  discounts (a bill discount is split over the items by their amount); revenue
+  is already after it. Voided bills are not counted. The last row has
   the totals of the listed products. Stock and **Sold** show one total in the
   product's own measure, for example **2.75 kg** or **80 pcs** (not split into
   bags or packs).
+- A product with stock but no cost yet (never received on a purchase) shows
+  **No cost** and **-** as its expected profit. It is left out of the expected
+  profit and margin, in the cards and the totals, so it does not look like pure
+  profit; a note above the table says how many there are. Receive a purchase
+  or set the cost to count it.
+- **Written off** is the quantity taken out on
+  write-offs (dead, damaged or expired; see **Write-offs** under
+  [Stock](#stock)) approved in the chosen
+  days; waiting or rejected requests are not counted. **Loss** is that
+  quantity at the average cost on the day of approval, and **Profit after
+  loss** = profit earned - loss (red when it is below zero), so you see which
+  product sells but still loses money to wastage or expiry.
 - Search, choose a category or a location, sort **By stock value**, **By
-  revenue** or **By name**, and press **CSV** to download the list.
+  revenue**, **By stock loss** or **By name**, and press **CSV** to download the list.
+- Press **How it is calculated** to see how every card and column is worked
+  out, with an example.
 
 **How the numbers are worked out** (example: Atta, 100 kg in stock, average
 cost Rs 120/kg, sale price Rs 150/kg, 40 kg sold this month):
@@ -1307,12 +1390,18 @@ cost Rs 120/kg, sale price Rs 150/kg, 40 kg sold this month):
 - **Stock value** = stock × avg cost = 100 × 120 = Rs 12,000.
 - **Retail value** = stock × sale price = 100 × 150 = Rs 15,000.
 - **Expected profit** = retail value - stock value = Rs 3,000, and its
-  **Margin %** = 3,000 ÷ 15,000 = 20%.
+  **Expected margin %** = 3,000 ÷ 15,000 = 20%. Margin is always profit as a
+  percent of the sale price, not of the cost: here the profit on cost (markup)
+  would be 3,000 ÷ 12,000 = 25%.
 - **Revenue** = what the sales brought in after discounts and refunds, for
   example 40 × 150 = Rs 6,000.
 - **Profit earned** = revenue - the cost of what was sold. The cost of each
   sale is fixed at the moment it is sold (the avg cost then), for example
-  40 × 120 = Rs 4,800, so the profit is Rs 1,200 (a margin of 20%).
+  40 × 120 = Rs 4,800, so the profit is Rs 1,200 (a **Sold margin %** of
+  1,200 ÷ 6,000 = 20%).
+- **Loss**: if 2 kg went bad and was approved as a write-off when the avg cost
+  was Rs 120/kg, the loss is 2 × 120 = Rs 240, and **Profit after loss** is
+  1,200 - 240 = Rs 960.
 
 Click a product name (or **Product report** in the Products row menu) to open
 its report:
@@ -1666,6 +1755,7 @@ starts using the POS.
 1. Count a few categories (**Stock counts**). Rotate them so every category is
    counted each month.
 2. Open **Expiry** and remove expired stock. Look at **Expiring soon**.
+   Approve or reject the requests waiting in **Write-offs**.
 3. Open **Reorder** and create draft orders.
 4. In **Reports**, look at **Product margins** (**Show only problems**) and
    **Dead stock**.

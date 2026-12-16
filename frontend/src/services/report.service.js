@@ -26,6 +26,10 @@ export const reportService = {
   kaat: ({ dateFrom, dateTo } = {}, { signal } = {}) =>
     apiRequest(`/reports/kaat${toQueryString({ dateFrom, dateTo })}`, { signal }),
 
+  /** Approved write-offs at cost: `{ total, count, reasons, products, people }`. */
+  stockLoss: ({ dateFrom, dateTo } = {}, { signal } = {}) =>
+    apiRequest(`/reports/stock-loss${toQueryString({ dateFrom, dateTo })}`, { signal }),
+
   stockValue: ({ signal } = {}) => apiRequest('/reports/stock-value', { signal }),
 
   supplierPayables: ({ signal } = {}) => apiRequest('/reports/supplier-payables', { signal }),

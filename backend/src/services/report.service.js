@@ -10,6 +10,7 @@ const { Sale, PAYMENT_METHODS } = require('../models/Sale');
 const { Stock, LOCATIONS } = require('../models/Stock');
 const { StockBatch } = require('../models/StockBatch');
 const { Supplier } = require('../models/Supplier');
+const { WriteOff } = require('../models/WriteOff');
 const { checkPermission, MANAGEMENT_ROLES } = require('../models/User');
 const { getSettings } = require('./settings.service');
 
@@ -474,6 +475,70 @@ async function kaat({ dateFrom, dateTo }) {
   };
 }
 
+/** Write-offs approved in `range` (a `reviewedAt` filter). */
+const approvedWriteOffs = (range) =>
+  WriteOff.find({ status: 'approved', reviewedAt: range })
+    .select('items createdBy createdByName')
+    .lean();
+
+/** A write-off line's value at the average cost saved on approval. */
+const writeOffValue = (item) => lineTotal(item.quantity, item.unitCost ?? 0, item.unitType);
+
+/**
+ * Stock loss: approved write-offs (wastage, damage, expiry) approved in the date range, valued at
+ * the average cost saved on approval. Totals per reason, per product and per person who asked.
+ */
+async function stockLoss({ dateFrom, dateTo }) {
+  const { range } = await dateRangeFilter({ dateFrom, dateTo });
+  const writeOffs = await approvedWriteOffs(range);
+
+  const reasons = new Map();
+  const products = new Map();
+  const people = new Map();
+  let total = 0;
+  for (const writeOff of writeOffs) {
+    const personId = String(writeOff.createdBy);
+    const person = people.get(personId) ?? {
+      id: personId,
+      name: writeOff.createdByName,
+      count: 0,
+      value: 0,
+    };
+    person.count += 1;
+    people.set(personId, person);
+
+    for (const item of writeOff.items) {
+      const value = writeOffValue(item);
+      total += value;
+      person.value += value;
+
+      const reason = reasons.get(item.reason) ?? { reason: item.reason, value: 0 };
+      reason.value += value;
+      reasons.set(item.reason, reason);
+
+      const productId = String(item.product);
+      const product = products.get(productId) ?? {
+        id: productId,
+        name: item.productName,
+        unitType: item.unitType,
+        quantity: 0,
+        value: 0,
+      };
+      product.quantity += item.quantity;
+      product.value += value;
+      products.set(productId, product);
+    }
+  }
+
+  return {
+    total,
+    count: writeOffs.length,
+    reasons: [...reasons.values()].sort(byValue),
+    products: [...products.values()].sort(byValue),
+    people: [...people.values()].sort(byValue),
+  };
+}
+
 const REORDER_SALES_DAYS = 30;
 
 /** A product's units as `{ label, quantity }`, so stock can be shown in whole units. */
@@ -523,7 +588,8 @@ function lineShares({ items, subtotal, total }) {
  * report counts them: a sold line brings its share of the bill total, its `lineCost` plus later
  * settlements and its pieces still waiting for a cost; a return takes back its refund, and its
  * cost when restocked. `productId` keeps one product's lines. Entries: `{ line, at, returned,
- * quantity, revenue, cost, costPending, costPendingLines }`, where `line` is the sold line.
+ * quantity, revenue, cost, costPending, costPendingLines, discount }`, where `line` is the sold
+ * line and `discount` its item discount plus its share of the bill discount (0 on a return).
  */
 async function profitLines(range, productId) {
   const product = productId ? new Types.ObjectId(productId) : null;
@@ -531,7 +597,7 @@ async function profitLines(range, productId) {
   const [sales, returns] = await Promise.all([
     Sale.find(
       { status: 'completed', createdAt: range, ...ofProduct },
-      'items subtotal total createdAt',
+      'items subtotal discount total createdAt',
     ).lean(),
     Sale.aggregate([
       { $match: { 'returns.createdAt': range, ...ofProduct } },
@@ -556,6 +622,8 @@ async function profitLines(range, productId) {
   const lines = [];
   for (const sale of sales) {
     const shares = lineShares(sale);
+    // The bill discount is shared over the lines like the bill total.
+    const billDiscounts = lineShares({ ...sale, total: sale.discount ?? 0 });
     sale.items.forEach((line, index) => {
       if (!product || product.equals(line.product)) {
         const values = {
@@ -564,6 +632,7 @@ async function profitLines(range, productId) {
           cost: line.lineCost + (line.costAdjustment ?? 0),
           costPending: line.costPending ?? 0,
           costPendingLines: line.costPending > 0 ? 1 : 0,
+          discount: (line.discount ?? 0) + billDiscounts[index],
         };
         lines.push({ line, at: sale.createdAt, returned: false, ...values });
       }
@@ -571,7 +640,7 @@ async function profitLines(range, productId) {
   }
   for (const { at, item, line } of returns) {
     const cost = item.restock ? -item.cost : 0;
-    const values = { quantity: -item.quantity, revenue: -item.refund, cost };
+    const values = { quantity: -item.quantity, revenue: -item.refund, cost, discount: 0 };
     lines.push({ ...NO_SALES, line, at, returned: true, ...values });
   }
   return lines;
@@ -867,9 +936,13 @@ const NO_STOCK = Object.freeze({
   quantity: { warehouse: 0, shop: 0, total: 0 },
   lowStockThreshold: { warehouse: 0, shop: 0 },
 });
+// Nothing written off in the range.
+const NO_LOSS = Object.freeze({ quantity: 0, value: 0 });
+
 const OVERVIEW_SORT = Object.freeze({
   value: (a, b) => b.stockValue - a.stockValue,
   revenue: (a, b) => b.sold.revenue - a.sold.revenue,
+  loss: (a, b) => b.writtenOff.value - a.writtenOff.value,
   // Products come sorted by name.
   name: () => 0,
 });
@@ -891,7 +964,8 @@ const pageOf = (rows, page, limit) => ({
 
 /**
  * Stock at `locations` valued at average cost and at the sale price (offer and unit prices are
- * not used), with the expected profit and its margin %. Stock below zero counts as 0.
+ * not used), with the expected profit and its margin %. Stock below zero counts as 0. A product
+ * without a cost yet (`noCost`) has no expected profit or margin, rather than its whole price.
  */
 function stockValues(product, quantity, locations = LOCATIONS) {
   const valueAt = (price) =>
@@ -902,8 +976,30 @@ function stockValues(product, quantity, locations = LOCATIONS) {
     );
   const stockValue = valueAt(product.avgCost);
   const retailValue = valueAt(product.salePrice);
+  const noCost = product.avgCost === 0;
+  if (noCost) {
+    return { stockValue, retailValue, expectedProfit: null, margin: null, noCost };
+  }
   const expectedProfit = retailValue - stockValue;
-  return { stockValue, retailValue, expectedProfit, margin: percentOf(expectedProfit, retailValue) };
+  return {
+    stockValue,
+    retailValue,
+    expectedProfit,
+    margin: percentOf(expectedProfit, retailValue),
+    noCost,
+  };
+}
+
+/**
+ * Totals of stock rows: values, and the expected profit and margin of the rows with a cost
+ * (their retail value is the margin's base).
+ */
+function stockTotals(rows) {
+  const costed = rows.filter((row) => !row.noCost);
+  const totals = sumOf(rows, ['stockValue', 'retailValue']);
+  const expectedProfit = costed.reduce((sum, row) => sum + row.expectedProfit, 0);
+  const costedRetail = costed.reduce((sum, row) => sum + row.retailValue, 0);
+  return { ...totals, expectedProfit, margin: percentOf(expectedProfit, costedRetail) };
 }
 
 /** A product with its stock at both locations, prices and the stock's values at `locations`. */
@@ -935,44 +1031,79 @@ function productStockRow(product, { quantity, lowStockThreshold }, locations) {
  */
 async function stockOverview({ search, categoryId, location, dateFrom, dateTo, sort, page, limit }) {
   const { range } = await dateRangeFilter({ dateFrom, dateTo });
-  const [products, stock, lines] = await Promise.all([
+  const [products, stock, lines, writeOffs] = await Promise.all([
     Product.find({}, PRODUCT_FIELDS).populate('category', 'name').sort({ name: 1, _id: 1 }).lean(),
     stockByProduct(),
     profitLines(range),
+    approvedWriteOffs(range),
   ]);
   const sold = new Map();
+  // Item and bill discounts given on each product's lines in the range.
+  const discounts = new Map();
   for (const { line, ...values } of lines) {
-    addTo(sold, String(line.product), {}, values);
+    const id = String(line.product);
+    addTo(sold, id, {}, values);
+    discounts.set(id, (discounts.get(id) ?? 0) + values.discount);
+  }
+  const totalDiscount = [...discounts.values()].reduce((sum, discount) => sum + discount, 0);
+
+  // Stock written off (wastage, damage, expiry) on write-offs approved in the range, at cost.
+  const writtenOff = new Map();
+  let totalLoss = 0;
+  for (const item of writeOffs.flatMap((writeOff) => writeOff.items)) {
+    const id = String(item.product);
+    const row = writtenOff.get(id) ?? { quantity: 0, value: 0 };
+    const value = writeOffValue(item);
+    row.quantity += item.quantity;
+    row.value += value;
+    totalLoss += value;
+    writtenOff.set(id, row);
   }
 
   const pattern = search ? new RegExp(escapeRegex(search), 'i') : null;
-  const value = { warehouse: 0, shop: 0, retail: 0 };
+  const value = { warehouse: 0, shop: 0, retail: 0, costedRetail: 0 };
+  // Products holding stock without a cost yet, left out of the expected profit.
+  let noCostProducts = 0;
   const listed = [];
   for (const product of products) {
     const id = String(product._id);
     const productStock = stock.get(id) ?? NO_STOCK;
     const { quantity } = productStock;
-    if (!product.isActive && !sold.has(id) && quantity.warehouse === 0 && quantity.shop === 0) {
+    const inactiveAndIdle =
+      !product.isActive && !sold.has(id) && !writtenOff.has(id) && quantity.warehouse === 0;
+    if (inactiveAndIdle && quantity.shop === 0) {
       continue;
     }
     for (const at of LOCATIONS) {
       const values = stockValues(product, quantity, [at]);
       value[at] += values.stockValue;
       value.retail += values.retailValue;
+      value.costedRetail += values.noCost ? 0 : values.retailValue;
+    }
+    if (product.avgCost === 0 && (quantity.warehouse > 0 || quantity.shop > 0)) {
+      noCostProducts += 1;
     }
     const inCategory = !categoryId || String(product.category?._id) === categoryId;
     if (inCategory && (!pattern || pattern.test(product.name))) {
+      const soldRow = withProfit({ ...(sold.get(id) ?? NO_SALES), discount: discounts.get(id) ?? 0 });
+      const lossRow = writtenOff.get(id) ?? NO_LOSS;
       listed.push({
         ...productStockRow(product, productStock, location ? [location] : LOCATIONS),
-        sold: withProfit(sold.get(id) ?? NO_SALES),
+        sold: soldRow,
+        writtenOff: { ...lossRow },
+        profitAfterLoss: soldRow.grossProfit - lossRow.value,
       });
     }
   }
 
   listed.sort(OVERVIEW_SORT[sort]);
   const stockValue = value.warehouse + value.shop;
-  const totals = sumOf(listed, ['stockValue', 'retailValue', 'expectedProfit']);
-  const soldTotals = sumOf(listed.map((row) => row.sold), ['revenue', 'cost', 'costPendingLines']);
+  const totals = stockTotals(listed);
+  const soldTotals = sumOf(
+    listed.map((row) => row.sold),
+    ['revenue', 'cost', 'costPendingLines', 'discount'],
+  );
+  const lossTotal = listed.reduce((sum, row) => sum + row.writtenOff.value, 0);
   const { rows, pagination } = pageOf(listed, page, limit);
   return {
     summary: {
@@ -980,13 +1111,17 @@ async function stockOverview({ search, categoryId, location, dateFrom, dateTo, s
       shopValue: value.shop,
       stockValue,
       retailValue: value.retail,
-      expectedProfit: value.retail - stockValue,
-      margin: percentOf(value.retail - stockValue, value.retail),
+      expectedProfit: value.costedRetail - stockValue,
+      margin: percentOf(value.costedRetail - stockValue, value.costedRetail),
+      noCostProducts,
+      discount: totalDiscount,
+      stockLoss: { value: totalLoss, count: writeOffs.length },
     },
     totals: {
       ...totals,
-      margin: percentOf(totals.expectedProfit, totals.retailValue),
       sold: withProfit(soldTotals),
+      writtenOff: { value: lossTotal },
+      profitAfterLoss: soldTotals.revenue - soldTotals.cost - lossTotal,
     },
     products: rows,
     pagination,
@@ -1161,6 +1296,7 @@ module.exports = {
   stockValue,
   supplierPayables,
   kaat,
+  stockLoss,
   profit,
   deadStock,
   reorder,

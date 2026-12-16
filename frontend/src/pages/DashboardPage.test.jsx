@@ -63,6 +63,13 @@ const overviewRoutes = {
       { id: 'c1', name: 'Pulses', revenue: 150000, cost: 120000, grossProfit: 30000, margin: 20 },
     ],
   }),
+  [`GET /api/reports/stock-loss?dateFrom=${thisMonth}&dateTo=${today}`]: ok({
+    total: 5000,
+    count: 2,
+    reasons: [],
+    products: [],
+    people: [],
+  }),
 };
 
 // Rs 1,500 of sales today: Rs 1,250 in cash, Rs 250 by JazzCash.
@@ -232,6 +239,9 @@ describe('DashboardPage', () => {
     expect(screen.getByRole('group', { name: 'Last month' })).toHaveTextContent('Rs 1,000');
     expect(screen.getByRole('group', { name: 'Vs last month' })).toHaveTextContent('+50%');
     expect(screen.getByRole('group', { name: 'Profit this month' })).toHaveTextContent('Rs 300');
+    const lossCard = screen.getByRole('group', { name: 'Stock loss this month' });
+    expect(await within(lossCard).findByText('Rs 50')).toBeInTheDocument();
+    expect(lossCard).toHaveTextContent('2 write-offs. Profit after losses: Rs 250');
     expect(
       await screen.findByRole('img', { name: /^Daily sales this month. Total Rs 1,500./ }),
     ).toBeInTheDocument();

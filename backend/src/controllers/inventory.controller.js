@@ -12,6 +12,7 @@ async function listMovements(req, res) {
 async function createAdjustment(req, res) {
   const { movement, stock, replayed } = await inventoryService.createAdjustment({
     userId: req.auth.userId,
+    role: req.auth.role,
     ...req.validated.body,
     includeCost: await canSeeCost(req.auth),
   });

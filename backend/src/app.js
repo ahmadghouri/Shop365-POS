@@ -18,6 +18,7 @@ const { createSaleRouter } = require('./routes/sale.routes');
 const { createCustomerRouter } = require('./routes/customer.routes');
 const { createCashCountRouter } = require('./routes/cash-count.routes');
 const { createVoidItemRouter } = require('./routes/void-item.routes');
+const { createWriteOffRouter } = require('./routes/write-off.routes');
 const { createReportRouter } = require('./routes/report.routes');
 const { createSupplierRouter } = require('./routes/supplier.routes');
 const { createSupplierPaymentRouter } = require('./routes/supplier-payment.routes');
@@ -98,6 +99,8 @@ function createApp({ rateLimit = config.rateLimit } = {}) {
   app.use('/api/suppliers', express.json({ limit: '100kb' }));
   // Voided items come in batches of up to 200.
   app.use('/api/void-items', express.json({ limit: '100kb' }));
+  // A write-off can carry up to 100 items.
+  app.use('/api/write-offs', express.json({ limit: '100kb' }));
   // A price change can carry up to 200 rows.
   app.use('/api/products/price-changes', express.json({ limit: '100kb' }));
   app.use(express.json({ limit: '10kb' }));
@@ -115,6 +118,7 @@ function createApp({ rateLimit = config.rateLimit } = {}) {
   app.use('/api/customers', createCustomerRouter());
   app.use('/api/cash-counts', createCashCountRouter());
   app.use('/api/void-items', createVoidItemRouter());
+  app.use('/api/write-offs', createWriteOffRouter());
   app.use('/api/reports', createReportRouter());
   app.use('/api/suppliers', createSupplierRouter());
   app.use('/api/supplier-payments', createSupplierPaymentRouter());

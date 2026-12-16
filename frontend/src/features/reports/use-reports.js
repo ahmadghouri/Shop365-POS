@@ -9,6 +9,7 @@ export const reportKeys = {
   salesByMonth: (params) => ['reports', 'sales-by-month', params],
   topProducts: (params) => ['reports', 'top-products', params],
   kaat: (params) => ['reports', 'kaat', params],
+  stockLoss: (params) => ['reports', 'stock-loss', params],
   stockValue: ['reports', 'stock-value'],
   supplierPayables: ['reports', 'supplier-payables'],
   profit: (params) => ['reports', 'profit', params],
@@ -62,6 +63,15 @@ export function useKaat(params) {
     queryKey: reportKeys.kaat(params),
     queryFn: ({ signal }) => reportService.kaat(params, { signal }),
     placeholderData: keepPreviousData,
+  });
+}
+
+export function useStockLoss(params, { enabled = true } = {}) {
+  return useQuery({
+    queryKey: reportKeys.stockLoss(params),
+    queryFn: ({ signal }) => reportService.stockLoss(params, { signal }),
+    placeholderData: keepPreviousData,
+    enabled,
   });
 }
 

@@ -11,8 +11,9 @@ import { StatusBadge } from '@/components/StatusBadge';
 import { useAuth } from '@/features/auth/auth-context';
 import { can } from '@/features/auth/roles';
 import { LOCATION_LABELS } from '@/features/inventory/inventory-labels';
-import { useAdjustStock, useBatches } from '@/features/inventory/use-inventory';
+import { useBatches } from '@/features/inventory/use-inventory';
 import { useSettings } from '@/features/settings/use-settings';
+import { useCreateWriteOff } from '@/features/write-offs/use-write-offs';
 import { useListParams } from '@/hooks/use-list-params';
 import { formatDate, formatQuantity } from '@/lib/format';
 import { createRequestId } from '@/lib/request-id';
@@ -27,24 +28,36 @@ const DAYS_OPTIONS = ['7', '30', '60', '90'].map((days) => ({
   label: `Next ${days} days`,
 }));
 
-/** Takes the whole remaining batch out of stock as expired. Mounted only while open. */
+/**
+ * Asks to write off the whole remaining batch as expired. It waits for approval, except the
+ * owner's, which takes the stock out at once. Mounted only while open.
+ */
 function RemoveBatchDialog({ batch, onClose }) {
-  const adjustStock = useAdjustStock();
+  const { user } = useAuth();
+  const isOwner = user.role === 'super_admin';
+  const createWriteOff = useCreateWriteOff();
   const [clientRequestId] = useState(createRequestId);
   const quantity = formatQuantity(batch.quantity, batch.product.unitType);
 
   async function removeBatch() {
     try {
-      await adjustStock.mutateAsync({
+      const { writeOff } = await createWriteOff.mutateAsync({
         clientRequestId,
-        productId: batch.product.id,
-        location: batch.location,
-        mode: 'delta',
-        quantity: -batch.quantity,
-        reason: 'expiry',
-        batchId: batch.id,
+        items: [
+          {
+            productId: batch.product.id,
+            location: batch.location,
+            quantity: batch.quantity,
+            reason: 'expiry',
+            batchId: batch.id,
+          },
+        ],
       });
-      toast.success(`${quantity} of ${batch.product.name} was removed as expired.`);
+      toast.success(
+        writeOff.status === 'approved'
+          ? `${quantity} of ${batch.product.name} was removed as expired (${writeOff.writeOffNumber}).`
+          : `${writeOff.writeOffNumber} is sent for approval. The stock goes out once it is approved.`,
+      );
     } catch (error) {
       toast.error(error.message);
     }
@@ -54,9 +67,13 @@ function RemoveBatchDialog({ batch, onClose }) {
     <ConfirmDialog
       open
       onOpenChange={onClose}
-      title="Remove expired stock?"
-      description={`${quantity} of ${batch.product.name} leaves the ${batch.location} stock as expired.`}
-      confirmLabel="Remove stock"
+      title={isOwner ? 'Remove expired stock?' : 'Ask to remove expired stock?'}
+      description={
+        isOwner
+          ? `${quantity} of ${batch.product.name} leaves the ${batch.location} stock as expired.`
+          : `A write-off for ${quantity} of ${batch.product.name} goes to a manager or the owner. The stock leaves the ${batch.location} once it is approved.`
+      }
+      confirmLabel={isOwner ? 'Remove stock' : 'Send for approval'}
       destructive
       onConfirm={removeBatch}
     />

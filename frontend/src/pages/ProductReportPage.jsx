@@ -106,8 +106,8 @@ function ProductReport({ report, range, onRangeChange }) {
           {
             label: 'Expected profit',
             icon: TrendingUp,
-            value: money(product.expectedProfit),
-            note: `Margin ${formatMargin(product.margin)}`,
+            value: product.noCost ? '-' : money(product.expectedProfit),
+            note: product.noCost ? 'No cost yet' : `Margin ${formatMargin(product.margin)}`,
           },
         ]}
       />
