@@ -20,6 +20,7 @@ const NO_SALES = {
   cost: 0,
   costPending: 0,
   costPendingLines: 0,
+  discount: 0,
   grossProfit: 0,
   margin: null,
 };
@@ -129,6 +130,9 @@ describe('GET /api/reports/stock-overview', () => {
       retailValue: 925_000,
       expectedProfit: 170_000,
       margin: 18.4,
+      noCostProducts: 0,
+      discount: 0,
+      stockLoss: { value: 0, count: 0 },
     });
     expect(summary.warehouseValue).toBe(stockValue.body.data.warehouse);
     expect(summary.shopValue).toBe(stockValue.body.data.shop);
@@ -151,7 +155,10 @@ describe('GET /api/reports/stock-overview', () => {
       retailValue: 600_000,
       expectedProfit: 100_000,
       margin: 16.7,
+      noCost: false,
       sold: NO_SALES,
+      writtenOff: { quantity: 0, value: 0 },
+      profitAfterLoss: 0,
     });
     expect(products[1]).toMatchObject({
       productId: String(rice._id),
@@ -167,9 +174,50 @@ describe('GET /api/reports/stock-overview', () => {
       retailValue: 925_000,
       expectedProfit: 170_000,
       margin: 18.4,
-      sold: { revenue: 0, cost: 0, costPendingLines: 0, grossProfit: 0, margin: null },
+      sold: { revenue: 0, cost: 0, costPendingLines: 0, discount: 0, grossProfit: 0, margin: null },
+      writtenOff: { value: 0 },
+      profitAfterLoss: 0,
     });
     expect(pagination).toEqual({ page: 1, limit: 50, total: 3, totalPages: 1 });
+  });
+
+  it('leaves products without a cost out of the expected profit and margin', async () => {
+    await createStock();
+    // 10 pieces at Rs 100 that were never bought, so they have no cost yet.
+    const gift = await createProduct({
+      name: 'Gift Pack',
+      unitType: 'piece',
+      salePrice: 10_000,
+      avgCost: 0,
+      stock: { shop: 10 },
+    });
+    const { accessToken } = await loginAs('manager');
+
+    const response = await authed('/api/reports/stock-overview', accessToken).expect(200);
+    const report = await authed(`/api/reports/products/${gift._id}`, accessToken).expect(200);
+
+    const { summary, totals, products } = response.body.data;
+    expect(summary).toMatchObject({
+      stockValue: 755_000,
+      retailValue: 1_025_000,
+      expectedProfit: 170_000,
+      margin: 18.4,
+      noCostProducts: 1,
+    });
+    expect(products.find((row) => row.productId === String(gift._id))).toMatchObject({
+      stockValue: 0,
+      retailValue: 100_000,
+      expectedProfit: null,
+      margin: null,
+      noCost: true,
+    });
+    expect(totals).toMatchObject({
+      stockValue: 755_000,
+      retailValue: 1_025_000,
+      expectedProfit: 170_000,
+      margin: 18.4,
+    });
+    expect(report.body.data.product).toMatchObject({ expectedProfit: null, noCost: true });
   });
 
   it('counts one location, filters, sorts and pages without changing the summary', async () => {
@@ -243,6 +291,7 @@ describe('GET /api/reports/stock-overview', () => {
         cost,
         costPending,
         costPendingLines,
+        discount: expect.any(Number),
         grossProfit,
         margin,
       });
@@ -254,10 +303,43 @@ describe('GET /api/reports/stock-overview', () => {
       cost: 22_500,
       costPending: 0,
       costPendingLines: 0,
+      discount: 3_000,
       grossProfit: 4_500,
       margin: 16.7,
     });
-    expect(totals.sold).toEqual(profit.body.data.totals);
+    expect(totals.sold).toEqual({ ...profit.body.data.totals, discount: 9_000 });
+  });
+
+  it('counts item discounts and each line share of the bill discount, but not voided bills', async () => {
+    const { rice, surf } = await createStock();
+    const { accessToken } = await loginAs('manager');
+
+    // Rice Rs 300 less Rs 20 on the item, surf Rs 600, then Rs 88 off the Rs 880 bill.
+    await sell(
+      accessToken,
+      [
+        { productId: String(rice._id), quantity: 1_500, discount: 2_000 },
+        { productId: String(surf._id), quantity: 2 },
+      ],
+      { discount: 8_800, expectedTotal: 79_200 },
+    );
+    const voided = await sell(
+      accessToken,
+      [{ productId: String(surf._id), quantity: 1, discount: 1_000 }],
+      { expectedTotal: 29_000 },
+    );
+    await post(`/api/sales/${voided.id}/void`, accessToken, { reason: 'Mistake' }).expect(200);
+
+    const overview = await authed('/api/reports/stock-overview', accessToken).expect(200);
+
+    const { products, totals, summary } = overview.body.data;
+    const discountOf = (product) =>
+      products.find((row) => row.productId === String(product._id)).sold.discount;
+    // Rs 20 item discount plus 280/880 of Rs 88; surf gets the rest of the bill discount.
+    expect(discountOf(rice)).toBe(2_000 + 2_800);
+    expect(discountOf(surf)).toBe(6_000);
+    expect(totals.sold.discount).toBe(10_800);
+    expect(summary.discount).toBe(10_800);
   });
 });
 
@@ -423,8 +505,8 @@ describe('cost settled after selling below zero', () => {
       avgCost: 4_500,
       stockValue: 18_000,
     });
-    expect(overview.products[0].sold).toEqual({ ...sold, ...settled });
-    expect(overview.totals.sold).toEqual(profit.totals);
+    expect(overview.products[0].sold).toEqual({ ...sold, ...settled, discount: 0 });
+    expect(overview.totals.sold).toEqual({ ...profit.totals, discount: 0 });
     expect(overview.summary.stockValue).toBe(18_000);
     expect(report.product).toMatchObject({ avgCost: 4_500, stockValue: 18_000 });
     expect(report.period).toEqual({
@@ -515,10 +597,10 @@ describe('cost settled after selling below zero', () => {
 
     const soldOf = (product) =>
       overview.products.find((row) => row.productId === String(product._id)).sold;
-    expect(soldOf(rice)).toEqual(riceSold);
-    expect(soldOf(surf)).toEqual(surfSold);
+    expect(soldOf(rice)).toEqual({ ...riceSold, discount: 0 });
+    expect(soldOf(surf)).toEqual({ ...surfSold, discount: 0 });
     expect(soldOf(oil)).toEqual(NO_SALES);
-    expect(overview.totals.sold).toEqual(totals);
+    expect(overview.totals.sold).toEqual({ ...totals, discount: 0 });
     expect(riceReport.period).toMatchObject({ cost: 16_500, costPending: 400 });
     expect(surfReport.period).toMatchObject({ cost: 0, costPending: 3 });
   });

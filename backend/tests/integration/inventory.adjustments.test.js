@@ -5,6 +5,7 @@ const { Product } = require('../../src/models/Product');
 const { Stock } = require('../../src/models/Stock');
 const { StockBatch } = require('../../src/models/StockBatch');
 const { StockMovement } = require('../../src/models/StockMovement');
+const { User } = require('../../src/models/User');
 const { useTestDatabase } = require('../helpers/db');
 const { createUserAndLogin } = require('../helpers/auth');
 const { createProduct } = require('../helpers/fixtures');
@@ -118,8 +119,29 @@ describe('POST /api/inventory/adjustments', () => {
     expect(await costsOf(product)).toMatchObject({ avgCost: 0, lastCost: 0 });
   });
 
-  it('removes stock as wastage', async () => {
-    const { accessToken } = await loginAs('manager');
+  it.each(['manager', 'cashier'])(
+    'sends a %s to a write-off for wastage, damage and expiry, leaving the stock',
+    async (role) => {
+      const { user, accessToken } = await loginAs(role);
+      await User.updateOne({ _id: user.id }, { grantedPermissions: ['stock'] });
+      const product = await createProduct({ stock: { shop: 1500 } });
+
+      for (const reason of ['wastage', 'damage', 'expiry']) {
+        const response = await adjust(accessToken, {
+          productId: String(product._id),
+          location: 'shop',
+          quantity: -250,
+          reason,
+        }).expect(403);
+        expect(response.body.error.code).toBe('WRITE_OFF_NEEDS_APPROVAL');
+      }
+      expect(await stockAt(product, 'shop')).toBe(1500);
+      expect(await StockMovement.countDocuments()).toBe(0);
+    },
+  );
+
+  it('removes stock as wastage for the owner', async () => {
+    const { accessToken } = await loginAs('super_admin');
     const product = await createProduct({ stock: { shop: 1500 } });
 
     const response = await adjust(accessToken, {
@@ -241,7 +263,7 @@ describe('POST /api/inventory/adjustments', () => {
     ['wastage that adds stock', { mode: 'delta', quantity: 100, reason: 'wastage' }],
     ['expiry counted above the balance', { mode: 'count', quantity: 900, reason: 'expiry' }],
   ])('rejects %s with INVALID_DIRECTION', async (_, body) => {
-    const { accessToken } = await loginAs('manager');
+    const { accessToken } = await loginAs('super_admin');
     const product = await createProduct({ stock: { shop: 500 } });
 
     const response = await adjust(accessToken, {
@@ -255,7 +277,7 @@ describe('POST /api/inventory/adjustments', () => {
   });
 
   it('rejects removing more than the stock with INSUFFICIENT_STOCK and writes nothing', async () => {
-    const { accessToken } = await loginAs('manager');
+    const { accessToken } = await loginAs('super_admin');
     const product = await createProduct({ stock: { shop: 300 } });
 
     const response = await adjust(accessToken, {
@@ -448,7 +470,7 @@ describe('POST /api/inventory/adjustments', () => {
     });
 
     it('removes stock from the chosen batch, not the earliest one', async () => {
-      const { accessToken } = await loginAs('manager');
+      const { accessToken } = await loginAs('super_admin');
       const product = await createProduct();
       const early = await stockInBatch(accessToken, product, 1000, '2030-01-01');
       const late = await stockInBatch(accessToken, product, 1000, '2030-06-01');
@@ -467,7 +489,7 @@ describe('POST /api/inventory/adjustments', () => {
     });
 
     it('removes stock from the earliest batches when no batch is chosen', async () => {
-      const { accessToken } = await loginAs('manager');
+      const { accessToken } = await loginAs('super_admin');
       const product = await createProduct();
       const early = await stockInBatch(accessToken, product, 1000, '2030-01-01');
       const late = await stockInBatch(accessToken, product, 1000, '2030-06-01');
@@ -484,7 +506,7 @@ describe('POST /api/inventory/adjustments', () => {
     });
 
     it('rejects taking more than the chosen batch holds and writes nothing', async () => {
-      const { accessToken } = await loginAs('manager');
+      const { accessToken } = await loginAs('super_admin');
       const product = await createProduct();
       const batch = await stockInBatch(accessToken, product, 500, '2030-01-01');
       await adjust(accessToken, {
@@ -509,7 +531,7 @@ describe('POST /api/inventory/adjustments', () => {
     });
 
     it("returns 404 for a batch of another product or location", async () => {
-      const { accessToken } = await loginAs('manager');
+      const { accessToken } = await loginAs('super_admin');
       const product = await createProduct({ stock: { warehouse: 1000 } });
       const batch = await stockInBatch(accessToken, product, 500, '2030-01-01');
 
@@ -529,7 +551,7 @@ describe('POST /api/inventory/adjustments', () => {
 
 describe('GET /api/inventory/movements', () => {
   it('lists the ledger newest first with the product unit type', async () => {
-    const { accessToken } = await loginAs('manager');
+    const { accessToken } = await loginAs('super_admin');
     const daal = await createProduct();
     const soap = await createProduct({ name: 'Soap', unitType: 'piece' });
     await adjust(accessToken, {
@@ -561,7 +583,7 @@ describe('GET /api/inventory/movements', () => {
       reason: 'wastage',
       quantity: -500,
       balanceAfter: 1500,
-      createdBy: { name: 'Test manager' },
+      createdBy: { name: 'Test super_admin' },
     });
     expect(response.body.data.movements[1].product).toMatchObject({ name: 'Soap', unitType: 'piece' });
   });

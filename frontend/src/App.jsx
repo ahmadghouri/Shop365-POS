@@ -46,6 +46,8 @@ import { SupplierPaymentsPage } from '@/pages/SupplierPaymentsPage';
 import { SuppliersPage } from '@/pages/SuppliersPage';
 import { TransfersPage } from '@/pages/TransfersPage';
 import { VoidItemsPage } from '@/pages/VoidItemsPage';
+import { WriteOffDetailPage } from '@/pages/WriteOffDetailPage';
+import { WriteOffsPage } from '@/pages/WriteOffsPage';
 
 export function AppRoutes() {
   return (
@@ -73,6 +75,8 @@ export function AppRoutes() {
             <Route path="/sales/:saleId" element={<SaleDetailPage />} />
             <Route path="/customers" element={<CustomersPage />} />
             <Route path="/customers/:customerId" element={<CustomerDetailPage />} />
+            <Route path="/inventory/write-offs" element={<WriteOffsPage />} />
+            <Route path="/inventory/write-offs/:writeOffId" element={<WriteOffDetailPage />} />
 
             <Route element={<RoleRoute permission="reports" />}>
               <Route path="/reports" element={<ReportsPage />} />

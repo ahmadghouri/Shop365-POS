@@ -9,6 +9,7 @@ import {
   ok,
   onePage,
   signedInAs,
+  superAdmin,
 } from '@/test/pos-fixtures';
 import { renderApp } from '@/test/render';
 
@@ -184,23 +185,30 @@ describe('TransfersPage', () => {
 });
 
 describe('ExpiryPage', () => {
-  it('removes an expired batch from stock', async () => {
+  const expiredBatchRoutes = {
+    'GET /api/inventory/batches?page=1&status=expired': ok({
+      batches: [
+        {
+          id: 'batch-1',
+          product: daalRef,
+          location: 'shop',
+          expiryDate: '2026-11-30T00:00:00.000Z',
+          quantity: 750,
+          receivedAt: '2026-10-01T05:00:00.000Z',
+        },
+      ],
+      pagination: onePage(1),
+    }),
+  };
+  const expiredWriteOff = (status) => ({
+    writeOff: { id: 'wo-1', writeOffNumber: 'WO-000004', status, items: [] },
+  });
+
+  it('sends a manager\'s expired batch for approval as a write-off', async () => {
     const fetchMock = mockApi({
       ...signedInAs(manager),
-      'GET /api/inventory/batches?page=1&status=expired': ok({
-        batches: [
-          {
-            id: 'batch-1',
-            product: daalRef,
-            location: 'shop',
-            expiryDate: '2026-11-30T00:00:00.000Z',
-            quantity: 750,
-            receivedAt: '2026-10-01T05:00:00.000Z',
-          },
-        ],
-        pagination: onePage(1),
-      }),
-      'POST /api/inventory/adjustments': ok({ movement: {}, stock: { quantity: 2250 } }, 201),
+      ...expiredBatchRoutes,
+      'POST /api/write-offs': ok(expiredWriteOff('pending'), 201),
     });
     const { user } = renderApp('/inventory/expiry');
 
@@ -208,18 +216,37 @@ describe('ExpiryPage', () => {
     expect(within(row).getByText('750 g')).toBeInTheDocument();
     expect(within(row).getByText('30-Nov-2026')).toBeInTheDocument();
     await user.click(within(row).getByRole('button', { name: 'Remove Daal Mash batch' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Ask to remove expired stock?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Send for approval' }));
+
+    expect(
+      await screen.findByText(
+        'WO-000004 is sent for approval. The stock goes out once it is approved.',
+      ),
+    ).toBeInTheDocument();
+    expect(lastBody(fetchMock, 'POST', '/api/write-offs')).toEqual({
+      clientRequestId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      items: [
+        { productId: daal.id, location: 'shop', quantity: 750, reason: 'expiry', batchId: 'batch-1' },
+      ],
+    });
+  });
+
+  it('removes an expired batch at once for the owner', async () => {
+    mockApi({
+      ...signedInAs(superAdmin),
+      ...expiredBatchRoutes,
+      'POST /api/write-offs': ok(expiredWriteOff('approved'), 201),
+    });
+    const { user } = renderApp('/inventory/expiry');
+
+    const row = (await screen.findByText('Daal Mash')).closest('tr');
+    await user.click(within(row).getByRole('button', { name: 'Remove Daal Mash batch' }));
     const dialog = await screen.findByRole('alertdialog', { name: 'Remove expired stock?' });
     await user.click(within(dialog).getByRole('button', { name: 'Remove stock' }));
 
-    expect(await screen.findByText('750 g of Daal Mash was removed as expired.')).toBeInTheDocument();
-    expect(lastBody(fetchMock, 'POST', '/api/inventory/adjustments')).toEqual({
-      clientRequestId: expect.stringMatching(/^[0-9a-f-]{36}$/),
-      productId: daal.id,
-      location: 'shop',
-      mode: 'delta',
-      quantity: -750,
-      reason: 'expiry',
-      batchId: 'batch-1',
-    });
+    expect(
+      await screen.findByText('750 g of Daal Mash was removed as expired (WO-000004).'),
+    ).toBeInTheDocument();
   });
 });

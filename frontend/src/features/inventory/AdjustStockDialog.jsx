@@ -13,8 +13,10 @@ import { DatePicker } from '@/components/form/DatePicker';
 import { FormField } from '@/components/form/FormField';
 import { MoneyInput } from '@/components/form/MoneyInput';
 import { QuantityInput } from '@/components/form/QuantityInput';
+import { useAuth } from '@/features/auth/auth-context';
 import { PRICE_UNIT_LABELS } from '@/features/products/product-labels';
 import { useSettings } from '@/features/settings/use-settings';
+import { useCreateWriteOff } from '@/features/write-offs/use-write-offs';
 import { useFormState } from '@/hooks/use-form-state';
 import { formatQuantity } from '@/lib/format';
 import { createRequestId } from '@/lib/request-id';
@@ -40,10 +42,15 @@ function directionFor(reason, otherDirection) {
   return otherDirection;
 }
 
-/** Changes the stock of `product` at one location with a reason. Mounted only while open. */
+/**
+ * Changes the stock of `product` at one location with a reason. Wastage, damage and expiry
+ * become a write-off, which waits for approval unless the owner sends it. Mounted only while open.
+ */
 export function AdjustStockDialog({ product, onClose }) {
+  const { user } = useAuth();
   const { data: settings } = useSettings();
   const adjustStock = useAdjustStock();
+  const createWriteOff = useCreateWriteOff();
   // One id per opening, so a retried request is not applied twice.
   const [clientRequestId] = useState(createRequestId);
   const { values, setValues, errors, setErrors, handleChange } = useFormState({
@@ -57,6 +64,9 @@ export function AdjustStockDialog({ product, onClose }) {
   });
   const direction = directionFor(values.reason, values.otherDirection);
   const isStockIn = STOCK_IN_REASONS.has(values.reason);
+  const isWriteOff = REMOVAL_REASONS.has(values.reason);
+  const needsApproval = isWriteOff && user.role !== 'super_admin';
+  const saving = isWriteOff ? createWriteOff : adjustStock;
   const locations = product.shopOnly ? ['shop'] : Object.keys(LOCATION_LABELS);
   const set = (changes) => setValues((current) => ({ ...current, ...changes }));
 
@@ -72,6 +82,10 @@ export function AdjustStockDialog({ product, onClose }) {
       return;
     }
 
+    if (isWriteOff) {
+      await sendWriteOff();
+      return;
+    }
     try {
       const { stock } = await adjustStock.mutateAsync({
         clientRequestId,
@@ -92,6 +106,31 @@ export function AdjustStockDialog({ product, onClose }) {
     }
   }
 
+  async function sendWriteOff() {
+    try {
+      const { writeOff } = await createWriteOff.mutateAsync({
+        clientRequestId,
+        items: [
+          {
+            productId: product.id,
+            location: values.location,
+            quantity: values.quantity,
+            reason: values.reason,
+          },
+        ],
+        ...(values.note.trim() ? { note: values.note.trim() } : {}),
+      });
+      toast.success(
+        writeOff.status === 'approved'
+          ? `${product.name}: ${formatQuantity(values.quantity, product.unitType)} written off (${writeOff.writeOffNumber}).`
+          : `${writeOff.writeOffNumber} is sent for approval. The stock changes once it is approved.`,
+      );
+      onClose();
+    } catch (error) {
+      setErrors(fieldErrorsFromApi(error));
+    }
+  }
+
   return (
     <FormDialog
       open
@@ -103,10 +142,10 @@ export function AdjustStockDialog({ product, onClose }) {
             `${LOCATION_LABELS[location]} ${formatQuantity(product.stock[location].quantity, product.unitType)}`,
         )
         .join(', ')}`}
-      submitLabel="Save adjustment"
+      submitLabel={needsApproval ? 'Send for approval' : 'Save adjustment'}
       pendingLabel="Saving..."
-      pending={adjustStock.isPending}
-      error={adjustStock.error}
+      pending={saving.isPending}
+      error={saving.error}
       onSubmit={handleSubmit}
     >
       <div className="grid items-start gap-4 sm:grid-cols-2">
@@ -190,6 +229,12 @@ export function AdjustStockDialog({ product, onClose }) {
         <FormField label="Note (optional)" error={errors.note} className="sm:col-span-2">
           <Input name="note" maxLength={500} value={values.note} onChange={handleChange} />
         </FormField>
+        {needsApproval && (
+          <p className="text-sm text-muted-foreground sm:col-span-2">
+            {ADJUSTMENT_REASON_LABELS[values.reason]} goes to a manager or the owner as a
+            write-off. The stock changes only when it is approved.
+          </p>
+        )}
       </div>
     </FormDialog>
   );

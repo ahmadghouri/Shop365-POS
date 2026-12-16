@@ -26,12 +26,14 @@ import {
   useSalesByDay,
   useSalesByMonth,
   useSalesSummary,
+  useStockLoss,
   useStockValue,
   useSupplierPayables,
   useTopProducts,
 } from '@/features/reports/use-reports';
 import { PAYMENT_METHOD_LABELS } from '@/features/sales/payment-methods';
 import { useSettings } from '@/features/settings/use-settings';
+import { WRITE_OFF_REASON_LABELS } from '@/features/write-offs/write-off-labels';
 import { formatDate, formatMoney, formatMonth, formatStockInUnits } from '@/lib/format';
 
 const NUMBER = 'text-right tabular-nums';
@@ -63,6 +65,7 @@ export function ReportsPage() {
   const thisYear = Number(today.slice(0, 4));
   const yearOptions = Array.from({ length: YEARS_BACK }, (_, index) => String(thisYear - index));
   const kaat = useKaat(range);
+  const stockLoss = useStockLoss(range);
   const deadStock = useDeadStock({ days: deadDays.days });
   const stockValue = useStockValue();
   const payables = useSupplierPayables();
@@ -130,6 +133,7 @@ export function ReportsPage() {
     : [];
 
   const noSales = 'No sales in these days.';
+  const noLoss = 'No approved write-offs in these days.';
   const tables = {
     byPaymentMethod: {
       caption: 'Sales by payment method',
@@ -243,6 +247,46 @@ export function ReportsPage() {
       ],
       emptyMessage: 'No kaat in these days.',
     },
+    stockLossByReason: {
+      caption: 'Stock loss by reason',
+      filename: 'stock-loss-by-reason',
+      query: stockLoss,
+      rows: stockLoss.data?.reasons,
+      getRowId: (row) => row.reason,
+      columns: [
+        {
+          id: 'reason',
+          header: 'Reason',
+          cell: (row) => WRITE_OFF_REASON_LABELS[row.reason] ?? row.reason,
+        },
+        moneyColumn('value', 'Loss at cost', 'value'),
+      ],
+      emptyMessage: noLoss,
+    },
+    stockLossByProduct: {
+      caption: 'Stock loss by product',
+      filename: 'stock-loss-by-product',
+      query: stockLoss,
+      rows: stockLoss.data?.products,
+      columns: [
+        productColumn,
+        quantityColumn('Written off'),
+        moneyColumn('value', 'Loss at cost', 'value'),
+      ],
+      emptyMessage: noLoss,
+    },
+    stockLossByPerson: {
+      caption: 'Stock loss by person who asked',
+      filename: 'stock-loss-by-person',
+      query: stockLoss,
+      rows: stockLoss.data?.people,
+      columns: [
+        { id: 'name', header: 'Asked by', cell: (row) => row.name },
+        { id: 'count', header: 'Write-offs', className: NUMBER, cell: (row) => row.count },
+        moneyColumn('value', 'Loss at cost', 'value'),
+      ],
+      emptyMessage: noLoss,
+    },
     deadStock: {
       caption: 'Dead stock',
       filename: 'dead-stock',
@@ -296,6 +340,7 @@ export function ReportsPage() {
   };
 
   const totals = profit.data?.totals;
+  const loss = stockLoss.data?.total;
 
   return (
     <div className="grid gap-6">
@@ -431,6 +476,12 @@ export function ReportsPage() {
         }
       >
         <div className="grid gap-6">
+          {totals && loss !== undefined && (
+            <p className="rounded-md border bg-muted/40 px-3 py-2 text-sm">
+              Gross profit {money(totals.grossProfit)} − stock loss {money(loss)} ={' '}
+              <span className="font-semibold">profit after losses {money(totals.grossProfit - loss)}</span>
+            </p>
+          )}
           <ReportTable title="By category" table={tables.profitByCategory} />
           <ReportTable title="By product" table={tables.profitByProduct} />
         </div>
@@ -447,6 +498,30 @@ export function ReportsPage() {
         <div className="grid gap-6 lg:grid-cols-2">
           <ReportTable table={tables.kaatByProduct} />
           <ReportTable table={tables.kaatBySupplier} />
+        </div>
+      </ReportSection>
+
+      <ReportSection
+        title="Stock loss"
+        description={
+          stockLoss.data && (
+            <>
+              Dead, damaged and expired stock taken out on{' '}
+              <Link to="/inventory/write-offs" className="underline underline-offset-4">
+                write-offs
+              </Link>{' '}
+              approved in these days, at average cost. Total: {money(stockLoss.data.total)} on{' '}
+              {stockLoss.data.count} write-off{stockLoss.data.count === 1 ? '' : 's'}.
+            </>
+          )
+        }
+      >
+        <div className="grid gap-6">
+          <div className="grid gap-6 lg:grid-cols-2">
+            <ReportTable table={tables.stockLossByReason} />
+            <ReportTable table={tables.stockLossByPerson} />
+          </div>
+          <ReportTable table={tables.stockLossByProduct} />
         </div>
       </ReportSection>
 

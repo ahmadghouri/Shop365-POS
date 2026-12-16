@@ -112,6 +112,19 @@ const routes = {
     suppliers: [{ id: 'supplier-1', name: 'Karachi Traders', value: 12000 }],
   }),
   [`GET /api/reports/profit?${RANGE}`]: ok(profitReport),
+  [`GET /api/reports/stock-loss?${RANGE}`]: ok({
+    total: 15000,
+    count: 2,
+    reasons: [
+      { reason: 'expiry', value: 10000 },
+      { reason: 'damage', value: 5000 },
+    ],
+    products: [
+      { id: daal.id, name: daal.name, unitType: 'weight', quantity: 2000, value: 10000 },
+      { id: biscuits.id, name: biscuits.name, unitType: 'piece', quantity: 5, value: 5000 },
+    ],
+    people: [{ id: 'user-1', name: 'Ali', count: 2, value: 15000 }],
+  }),
   'GET /api/reports/dead-stock?days=30': ok({
     days: 30,
     total: 7000,
@@ -355,6 +368,30 @@ describe('ReportsPage profit, dead stock, CSV and print', () => {
     ).toBeInTheDocument();
     // Every cost is final, so there is no warning.
     expect(screen.queryByText(/Cost pending/)).not.toBeInTheDocument();
+  });
+
+  it('takes the stock loss off gross profit and breaks it down by reason, product and person', async () => {
+    mockApi(routes);
+    renderApp(`/reports?${RANGE}`);
+
+    expect(
+      (await screen.findByText(/profit after losses Rs 350/)).closest('p'),
+    ).toHaveTextContent('Gross profit Rs 500 − stock loss Rs 150 = profit after losses Rs 350');
+    expect(screen.getByText(/approved in these days, at average cost/)).toHaveTextContent(
+      'Total: Rs 150 on 2 write-offs.',
+    );
+    expect(screen.getByRole('link', { name: 'write-offs' })).toHaveAttribute(
+      'href',
+      '/inventory/write-offs',
+    );
+    const byReason = screen.getByRole('table', { name: 'Stock loss by reason' });
+    expect(rowFor(byReason, 'Expired').getByText('Rs 100')).toBeInTheDocument();
+    expect(rowFor(byReason, 'Damage').getByText('Rs 50')).toBeInTheDocument();
+    const byProduct = screen.getByRole('table', { name: 'Stock loss by product' });
+    expect(rowFor(byProduct, 'Daal Mash').getByText('2 kg')).toBeInTheDocument();
+    expect(rowFor(byProduct, 'Daal Mash').getByText('Rs 100')).toBeInTheDocument();
+    const byPerson = screen.getByRole('table', { name: 'Stock loss by person who asked' });
+    expect(rowFor(byPerson, 'Ali').getByText('Rs 150')).toBeInTheDocument();
   });
 
   it('marks profit that leaves out items sold before their stock arrived', async () => {

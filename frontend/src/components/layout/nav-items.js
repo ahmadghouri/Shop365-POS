@@ -13,6 +13,7 @@ import {
   ListChecks,
   ListX,
   Package,
+  PackageX,
   PackagePlus,
   ReceiptText,
   Scale,
@@ -31,6 +32,7 @@ import {
 } from 'lucide-react';
 import { PAGE_ACCESS, ROLES } from '@/features/auth/roles';
 import { useAutoOrderCount } from '@/features/purchase-orders/use-purchase-orders';
+import { usePendingWriteOffCount } from '@/features/write-offs/use-write-offs';
 
 /**
  * Sidebar links, one line per page: `{ to, label, icon, roles?, permission?, access?, group?,
@@ -105,6 +107,15 @@ export const NAV_ITEMS = [
     icon: History,
     access: PAGE_ACCESS.stock,
     group: 'Inventory',
+  },
+  {
+    // Anyone reports dead, damaged or expired stock; the badge counts what waits for approval.
+    to: '/inventory/write-offs',
+    label: 'Write-offs',
+    icon: PackageX,
+    roles: ROLES,
+    group: 'Inventory',
+    badge: usePendingWriteOffCount,
   },
   {
     to: '/inventory/expiry',

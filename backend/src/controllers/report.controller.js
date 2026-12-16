@@ -35,6 +35,11 @@ async function kaat(req, res) {
   res.json({ data: report });
 }
 
+async function stockLoss(req, res) {
+  const report = await reportService.stockLoss(req.validated.query);
+  res.json({ data: report });
+}
+
 async function profit(req, res) {
   const report = await reportService.profit(req.validated.query);
   res.json({ data: report });
@@ -92,6 +97,7 @@ module.exports = {
   stockValue,
   supplierPayables,
   kaat,
+  stockLoss,
   profit,
   deadStock,
   reorder,

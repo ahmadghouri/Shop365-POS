@@ -25,6 +25,7 @@ const report = {
     retailValue: 1_000_000,
     expectedProfit: 200_000,
     margin: 20,
+    noCost: false,
   },
   period: {
     quantity: 1_500,
@@ -160,6 +161,28 @@ const rowOf = (table, text) => within(within(table).getByText(text).closest('tr'
 const findRow = async (table, text) => within((await within(table).findByText(text)).closest('tr'));
 
 describe('ProductReportPage', () => {
+  it('shows no expected profit for a product without a cost yet', async () => {
+    mockApi({
+      ...routes,
+      [`GET ${BASE}?${RANGE}`]: ok({
+        ...report,
+        product: {
+          ...report.product,
+          avgCost: 0,
+          stockValue: 0,
+          expectedProfit: null,
+          margin: null,
+          noCost: true,
+        },
+      }),
+    });
+    renderApp(`/inventory/stock/product-daal?${RANGE}`);
+
+    await screen.findByRole('heading', { level: 1, name: /Daal Mash/ });
+    expect(card('Expected profit').getByText('-')).toBeInTheDocument();
+    expect(card('Expected profit').getByText('No cost yet')).toBeInTheDocument();
+  });
+
   it('shows the product, its stock and values, the range and the last months', async () => {
     mockApi(routes);
     renderApp(`/inventory/stock/product-daal?${RANGE}`);
