@@ -542,8 +542,9 @@ category stay in the system, but the till hides them until you press
 ### Products
 
 Open **Products**. The list shows each product's category, price and stock in
-the **Warehouse** and the **Shop**. Stock is shown in the largest pack too, for
-example "10 × Box of 8 + 3 pcs (83 pcs)". A **Low stock** badge means the stock is at
+the **Warehouse** and the **Shop**. Stock is shown as a plain total, in kg for
+loose items and in pcs for counted ones, for example "180 kg" or "83 pcs". A
+**Low stock** badge means the stock is at
 or below its alert level. Use the filters to see a category, inactive products,
 or **Low in warehouse** / **Low in shop**.
 

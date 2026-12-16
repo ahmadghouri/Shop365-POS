@@ -32,11 +32,11 @@ describe('ProductsPage', () => {
 
     const row = (await screen.findByText('Daal Mash')).closest('tr');
     expect(within(row).getByText('Rs 500/kg')).toBeInTheDocument();
-    expect(within(row).getByText('40 × 500 g (20 kg)')).toBeInTheDocument();
+    expect(within(row).getByText('20 kg')).toBeInTheDocument();
     // 3 kg in the shop is at or below the 5 kg alert.
-    expect(within(row).getByText('6 × 500 g (3 kg)')).toBeInTheDocument();
+    expect(within(row).getByText('3 kg')).toBeInTheDocument();
     const biscuitRow = screen.getByText('Biscuits').closest('tr');
-    expect(within(biscuitRow).getByText('10 × Box of 8 (80 pcs)')).toBeInTheDocument();
+    expect(within(biscuitRow).getByText('80 pcs')).toBeInTheDocument();
     expect(within(row).getByText('Low stock')).toBeInTheDocument();
     expect(screen.getByText('Box of 8')).toBeInTheDocument();
   });
