@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { ArrowRightLeft, Ban, BanknoteArrowDown, Pencil } from 'lucide-react';
+import { BackLink } from '@/components/BackLink';
 import { Button } from '@/components/ui/button';
 import { DataTable } from '@/components/data-table/DataTable';
 import { DetailList } from '@/components/DetailList';
@@ -152,87 +153,96 @@ export function MoneyAccountPage() {
   }
 
   return (
-    <QueryState query={ledgerQuery}>
-      {({ account, openingBalance, entries, closingBalance, pagination }) => (
-        <div className="grid gap-6">
-          <PageHeader
-            title={
-              <span className="inline-flex flex-wrap items-center gap-3">
-                {account.name}
-                <StatusBadge status={account.isActive ? 'active' : 'inactive'} />
-              </span>
-            }
-            actions={
-              canEdit && (
-                <>
-                  {account.isActive && (
-                    <>
-                      <Button onClick={() => setDialog({ kind: 'moneyIn' })}>
-                        <BanknoteArrowDown aria-hidden="true" />
-                        Money in
-                      </Button>
-                      <Button variant="outline" onClick={() => setDialog({ kind: 'move' })}>
-                        <ArrowRightLeft aria-hidden="true" />
-                        Move money
-                      </Button>
-                    </>
-                  )}
-                  <Button variant="outline" onClick={() => setDialog({ kind: 'edit' })}>
-                    <Pencil aria-hidden="true" />
-                    Edit
-                  </Button>
-                </>
-              )
-            }
-          />
-
-          <DetailList
-            items={[
-              ['Balance', money(account.balance)],
-              ['Type', ACCOUNT_TYPE_LABELS[account.type]],
-              ['Bank or wallet', account.bankName],
-              ['Account title', account.accountTitle],
-              ['Account number', account.accountNumber],
-            ]}
-          />
-
-          <div className="grid gap-4">
-            <DateRangeFilter
-              dateFrom={filters.dateFrom}
-              dateTo={filters.dateTo}
-              onChange={setFilters}
+    <div className="grid gap-6">
+      <BackLink to="/finance/accounts">All accounts</BackLink>
+      <QueryState query={ledgerQuery}>
+        {({ account, openingBalance, entries, closingBalance, pagination }) => (
+          <div className="grid gap-6">
+            <PageHeader
+              title={
+                <span className="inline-flex flex-wrap items-center gap-3">
+                  {account.name}
+                  <StatusBadge status={account.isActive ? 'active' : 'inactive'} />
+                </span>
+              }
+              actions={
+                canEdit && (
+                  <>
+                    {account.isActive && (
+                      <>
+                        <Button onClick={() => setDialog({ kind: 'moneyIn' })}>
+                          <BanknoteArrowDown aria-hidden="true" />
+                          Money in
+                        </Button>
+                        <Button variant="outline" onClick={() => setDialog({ kind: 'move' })}>
+                          <ArrowRightLeft aria-hidden="true" />
+                          Move money
+                        </Button>
+                      </>
+                    )}
+                    <Button variant="outline" onClick={() => setDialog({ kind: 'edit' })}>
+                      <Pencil aria-hidden="true" />
+                      Edit
+                    </Button>
+                  </>
+                )
+              }
             />
-            <p className="text-sm text-muted-foreground">
-              Balance before these dates:{' '}
-              <span className="font-medium text-foreground tabular-nums">
-                {money(openingBalance)}
-              </span>
-            </p>
-            <DataTable
-              caption="Ledger"
-              columns={columns}
-              rows={entries}
-              query={ledgerQuery}
-              pagination={pagination}
-              onPageChange={setPage}
-              emptyMessage="No money in or out in these dates."
+
+            <DetailList
+              items={[
+                ['Balance', money(account.balance)],
+                ['Type', ACCOUNT_TYPE_LABELS[account.type]],
+                ['Bank or wallet', account.bankName],
+                ['Account title', account.accountTitle],
+                ['Account number', account.accountNumber],
+              ]}
             />
-            <p className="text-sm text-muted-foreground">
-              Balance at the end:{' '}
-              <span className="font-medium text-foreground tabular-nums">
-                {money(closingBalance)}
-              </span>
-            </p>
+
+            <div className="grid gap-4">
+              <DateRangeFilter
+                dateFrom={filters.dateFrom}
+                dateTo={filters.dateTo}
+                onChange={setFilters}
+              />
+              <p className="text-sm text-muted-foreground">
+                Balance before these dates:{' '}
+                <span className="font-medium text-foreground tabular-nums">
+                  {money(openingBalance)}
+                </span>
+              </p>
+              <DataTable
+                caption="Ledger"
+                columns={columns}
+                rows={entries}
+                query={ledgerQuery}
+                pagination={pagination}
+                onPageChange={setPage}
+                emptyMessage="No money in or out in these dates."
+              />
+              <p className="text-sm text-muted-foreground">
+                Balance at the end:{' '}
+                <span className="font-medium text-foreground tabular-nums">
+                  {money(closingBalance)}
+                </span>
+              </p>
+            </div>
+
+            {dialog?.kind === 'edit' && (
+              <AccountFormDialog account={account} onClose={closeDialog} />
+            )}
+            {dialog?.kind === 'moneyIn' && (
+              <MoneyInDialog account={account} onClose={closeDialog} />
+            )}
+            {dialog?.kind === 'move' && (
+              <MoveMoneyDialog fromAccountId={account.id} onClose={closeDialog} />
+            )}
+            {dialog?.kind === 'void' && (
+              <VoidEntryDialog entry={dialog.entry} onClose={closeDialog} />
+            )}
           </div>
-
-          {dialog?.kind === 'edit' && <AccountFormDialog account={account} onClose={closeDialog} />}
-          {dialog?.kind === 'moneyIn' && <MoneyInDialog account={account} onClose={closeDialog} />}
-          {dialog?.kind === 'move' && (
-            <MoveMoneyDialog fromAccountId={account.id} onClose={closeDialog} />
-          )}
-          {dialog?.kind === 'void' && <VoidEntryDialog entry={dialog.entry} onClose={closeDialog} />}
-        </div>
-      )}
-    </QueryState>
+        )}
+      </QueryState>
+    </div>
   );
 }

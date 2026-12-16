@@ -156,6 +156,7 @@ describe('ReportsPage', () => {
     expect(await within(netSales).findByText('Rs 1,500')).toBeInTheDocument();
     expect(statCard('Sales').getByText('3')).toBeInTheDocument();
     expect(statCard('Average basket').getByText('Rs 500')).toBeInTheDocument();
+    expect(statCard('Discounts').getByText('Rs 100')).toBeInTheDocument();
     expect(statCard('Refunds').getByText('Rs 50')).toBeInTheDocument();
     expect(statCard('Gross profit').getByText('Rs 300')).toBeInTheDocument();
     expect(screen.getByLabelText('From')).toHaveTextContent('01-Dec-2026');

@@ -1,4 +1,10 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { reportKeys } from '@/features/reports/use-reports';
 import { productService } from '@/services/product.service';
 
@@ -6,6 +12,7 @@ import { productService } from '@/services/product.service';
 export const productKeys = {
   all: ['products'],
   list: (params) => ['products', 'list', params],
+  detail: (productId) => ['products', 'detail', productId],
   packs: (productId, range) => ['products', 'packs', productId, range],
 };
 
@@ -15,6 +22,26 @@ export function useProducts(params) {
     queryKey: productKeys.list(params),
     queryFn: ({ signal }) => productService.list(params, { signal }),
     placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * Each product's average cost per price unit by id, for users who may see costs (`enabled`).
+ * A product still loading, or with its cost hidden, is not in the map.
+ */
+export function useProductCosts(productIds, { enabled = true } = {}) {
+  return useQueries({
+    queries: productIds.map((productId) => ({
+      queryKey: productKeys.detail(productId),
+      queryFn: ({ signal }) => productService.get(productId, { signal }),
+      enabled,
+    })),
+    combine: (results) =>
+      new Map(
+        results.flatMap(({ data }) =>
+          Number.isInteger(data?.product.avgCost) ? [[data.product.id, data.product.avgCost]] : [],
+        ),
+      ),
   });
 }
 

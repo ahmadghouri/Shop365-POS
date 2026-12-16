@@ -17,6 +17,19 @@ const CREATED_AT = '2026-12-01T05:00:00.000Z';
 const managerRef = { id: manager.id, name: manager.name };
 const chana = { ...daal, id: 'product-chana', name: 'Chana Daal', units: [] };
 const besan = { ...daal, id: 'product-besan', name: 'Besan', salePrice: 30_000, units: [] };
+const dalchini = { ...daal, id: 'product-dalchini', name: 'Dalchini', units: [] };
+const elaichi = { ...daal, id: 'product-elaichi', name: 'Elaichi', units: [] };
+// Per kg of garam masala: 300 g dalchini and 200 g elaichi.
+const masala = {
+  ...daal,
+  id: 'product-masala',
+  name: 'Garam Masala',
+  units: [],
+  processingRecipe: [
+    { productId: dalchini.id, quantity: 300 },
+    { productId: elaichi.id, quantity: 200 },
+  ],
+};
 const cash = { id: 'account-cash', name: 'Cash in shop', type: 'cash', balance: 1_250_000 };
 
 const atMill = {
@@ -65,11 +78,19 @@ const receivedOrder = {
 function openPage(user, orders = [atMill, receivedOrder], extraRoutes = {}) {
   return mockApi({
     ...signedInAs(user),
-    ...catalogRoute([chana, besan]),
+    ...catalogRoute([chana, besan, dalchini, elaichi, masala]),
     [LIST]: ok({ processingOrders: orders, pagination: onePage(orders.length) }),
     'GET /api/money-accounts?status=active': ok({ accounts: [cash] }),
     ...extraRoutes,
   });
+}
+
+async function newProcessingFor(user, name) {
+  await user.click(await screen.findByRole('button', { name: 'New processing' }));
+  const dialog = await screen.findByRole('dialog', { name: 'New processing' });
+  await user.type(within(dialog).getByPlaceholderText('Search the product to make'), name);
+  await user.click(await within(dialog).findByRole('option', { name: new RegExp(name) }));
+  return dialog;
 }
 
 async function openReceive(user) {
@@ -113,6 +134,10 @@ describe('ProcessingPage', () => {
     const dialog = await screen.findByRole('dialog', { name: 'New processing' });
     await user.type(within(dialog).getByPlaceholderText('Search the product to make'), 'Besan');
     await user.click(await within(dialog).findByRole('option', { name: /Besan/ }));
+    expect(within(dialog).getByRole('tab', { name: 'One item' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
     await user.type(
       within(dialog).getByPlaceholderText('Scan a barcode or search products to add'),
       'Chana',
@@ -121,6 +146,9 @@ describe('ProcessingPage', () => {
     await user.type(within(dialog).getByLabelText('Quantity of Chana Daal'), '10');
     expect(within(dialog).getByText('Total 10 kg')).toBeInTheDocument();
     await user.type(within(dialog).getByLabelText('Mill or processed by (optional)'), 'Rehman Mill');
+    // One item asks only what goes; what came back is typed on Receive.
+    expect(within(dialog).queryByLabelText('Quantity to make')).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Send for processing' }));
 
     expect(await screen.findByText('PRC-000001 was sent for processing.')).toBeInTheDocument();
@@ -129,8 +157,190 @@ describe('ProcessingPage', () => {
       fromLocation: 'warehouse',
       inputs: [{ productId: chana.id, quantity: 10_000 }],
       outputProductId: besan.id,
+      kind: 'single',
       processor: 'Rehman Mill',
     });
+  });
+
+  it('sends one product as one item, and asks for Mix to send more', async () => {
+    openPage(manager, []);
+    const { user } = renderApp(PAGE);
+
+    const dialog = await newProcessingFor(user, 'Besan');
+    const search = within(dialog).getByPlaceholderText('Scan a barcode or search products to add');
+    await user.type(search, 'Chana');
+    await user.click(await within(dialog).findByRole('option', { name: /Chana Daal/ }));
+    await user.type(search, 'Dalchini');
+    await user.click(await within(dialog).findByRole('option', { name: /Dalchini/ }));
+
+    expect(
+      await screen.findByText('One item sends one product. Choose Mix of items to send more.'),
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText('Quantity of Dalchini')).not.toBeInTheDocument();
+  });
+
+  it('does not limit a mix counted in pieces, and keeps listed items when switching to a mix', async () => {
+    const soap = { ...daal, id: 'product-soap', name: 'Soap', unitType: 'piece', units: [] };
+    const giftPack = {
+      ...daal,
+      id: 'product-gift',
+      name: 'Gift Pack',
+      unitType: 'piece',
+      units: [],
+      processingRecipe: [{ productId: soap.id, quantity: 3 }],
+    };
+    const fetchMock = openPage(manager, [], {
+      ...catalogRoute([chana, soap, giftPack]),
+      'POST /api/inventory/processing': ok({ processingOrder: atMill }, 201),
+    });
+    const { user } = renderApp(PAGE);
+
+    // A recipe of one item stays on One item and fills nothing.
+    const dialog = await newProcessingFor(user, 'Gift Pack');
+    const search = within(dialog).getByPlaceholderText('Scan a barcode or search products to add');
+    await user.type(search, 'Chana');
+    await user.click(await within(dialog).findByRole('option', { name: /Chana Daal/ }));
+    await user.type(within(dialog).getByLabelText('Quantity of Chana Daal'), '1');
+
+    await user.click(within(dialog).getByRole('tab', { name: 'Mix of items' }));
+    expect(within(dialog).getByLabelText('Quantity of Chana Daal')).toHaveValue('1');
+    expect(within(dialog).queryByLabelText('Quantity of Soap')).not.toBeInTheDocument();
+
+    await user.type(search, 'Soap');
+    await user.click(await within(dialog).findByRole('option', { name: /Soap/ }));
+    await user.type(within(dialog).getByLabelText('Quantity of Soap'), '3');
+    await user.type(within(dialog).getByLabelText('Quantity to make'), '1');
+    // The recipe sets its own item; the daal added by hand stays.
+    expect(within(dialog).getByLabelText('Quantity of Chana Daal')).toHaveValue('1');
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Send for processing' }));
+
+    expect(await screen.findByText('PRC-000001 was sent for processing.')).toBeInTheDocument();
+    expect(lastBody(fetchMock, 'POST', '/api/inventory/processing')).toMatchObject({
+      kind: 'mix',
+      plannedQuantity: 1,
+    });
+  });
+
+  it('keeps the items of a mix within the quantity to make', async () => {
+    const fetchMock = openPage(manager, [], {
+      'POST /api/inventory/processing': ok({ processingOrder: atMill }, 201),
+    });
+    const { user } = renderApp(PAGE);
+
+    // A recipe of several items opens as a mix.
+    const dialog = await newProcessingFor(user, 'Garam Masala');
+    expect(within(dialog).getByRole('tab', { name: 'Mix of items' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    const toMake = within(dialog).getByLabelText('Quantity to make');
+    await user.clear(toMake);
+    await user.type(toMake, '2.5');
+    expect(within(dialog).getByText('Items 1.25 kg of the 2.5 kg to make.')).toBeInTheDocument();
+
+    const dalchiniQuantity = within(dialog).getByLabelText('Quantity of Dalchini');
+    await user.clear(dalchiniQuantity);
+    await user.type(dalchiniQuantity, '2100');
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(
+      'The items come to 2.6 kg, more than the 2.5 kg to make. Lower them.',
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Send for processing' }));
+    expect(
+      await within(dialog).findByText(
+        'The items add up to more than the quantity to make. Lower them.',
+      ),
+    ).toBeInTheDocument();
+    expect(lastBody(fetchMock, 'POST', '/api/inventory/processing')).toBeUndefined();
+
+    await user.clear(dalchiniQuantity);
+    await user.type(dalchiniQuantity, '2000');
+    await user.click(within(dialog).getByRole('button', { name: 'Send for processing' }));
+    expect(await screen.findByText('PRC-000001 was sent for processing.')).toBeInTheDocument();
+    expect(lastBody(fetchMock, 'POST', '/api/inventory/processing')).toMatchObject({
+      kind: 'mix',
+      plannedQuantity: 2500,
+      inputs: [
+        { productId: dalchini.id, quantity: 2000 },
+        { productId: elaichi.id, quantity: 500 },
+      ],
+    });
+  });
+
+  it('fills the items from the saved recipe for the quantity to make, and keeps them editable', async () => {
+    const fetchMock = openPage(manager, [], {
+      'POST /api/inventory/processing': ok({ processingOrder: atMill }, 201),
+    });
+    const { user } = renderApp(PAGE);
+
+    const dialog = await newProcessingFor(user, 'Garam Masala');
+    const toMake = within(dialog).getByLabelText('Quantity to make');
+    expect(toMake).toHaveValue('1');
+    expect(within(dialog).getByLabelText('Quantity of Dalchini')).toHaveValue('300');
+    expect(within(dialog).getByText('Total 500 g')).toBeInTheDocument();
+
+    await user.clear(toMake);
+    await user.type(toMake, '2.5');
+    expect(within(dialog).getByLabelText('Quantity of Dalchini')).toHaveValue('750');
+    expect(within(dialog).getByLabelText('Quantity of Elaichi')).toHaveValue('500');
+    await user.clear(within(dialog).getByLabelText('Quantity of Elaichi'));
+    await user.type(within(dialog).getByLabelText('Quantity of Elaichi'), '600');
+    expect(within(dialog).getByText('Total 1.35 kg')).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole('checkbox', { name: 'Update the recipe of Garam Masala with these items' }),
+    ).not.toBeChecked();
+    await user.click(within(dialog).getByRole('button', { name: 'Send for processing' }));
+
+    expect(await screen.findByText('PRC-000001 was sent for processing.')).toBeInTheDocument();
+    expect(lastBody(fetchMock, 'POST', '/api/inventory/processing').inputs).toEqual([
+      { productId: dalchini.id, quantity: 750 },
+      { productId: elaichi.id, quantity: 600 },
+    ]);
+    expect(lastBody(fetchMock, 'PATCH', `/api/products/${masala.id}`)).toBeUndefined();
+  });
+
+  it('saves the items of a mix as the recipe per kg of the product made', async () => {
+    const fetchMock = openPage(manager, [], {
+      'POST /api/inventory/processing': ok({ processingOrder: atMill }, 201),
+      [`PATCH /api/products/${besan.id}`]: ok({ product: besan }),
+    });
+    const { user } = renderApp(PAGE);
+
+    const dialog = await newProcessingFor(user, 'Besan');
+    await user.click(within(dialog).getByRole('tab', { name: 'Mix of items' }));
+    const search = within(dialog).getByPlaceholderText('Scan a barcode or search products to add');
+    await user.type(search, 'Chana');
+    await user.click(await within(dialog).findByRole('option', { name: /Chana Daal/ }));
+    await user.type(within(dialog).getByLabelText('Quantity of Chana Daal'), '9');
+    await user.type(search, 'Dalchini');
+    await user.click(await within(dialog).findByRole('option', { name: /Dalchini/ }));
+    await user.type(within(dialog).getByLabelText('Quantity of Dalchini'), '0.5');
+    await user.click(
+      within(dialog).getByRole('checkbox', { name: 'Save these items as the recipe for Besan' }),
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Send for processing' }));
+    expect(await within(dialog).findByText('Enter the quantity to make.')).toBeInTheDocument();
+
+    await user.type(within(dialog).getByLabelText('Quantity to make'), '9.5');
+    await user.click(within(dialog).getByRole('button', { name: 'Send for processing' }));
+
+    expect(await screen.findByText('The recipe of Besan is saved.')).toBeInTheDocument();
+    // Per kg of besan: 9 kg / 9.5 kg and 500 g / 9.5 kg.
+    expect(lastBody(fetchMock, 'PATCH', `/api/products/${besan.id}`)).toEqual({
+      processingRecipe: [
+        { productId: chana.id, quantity: 947 },
+        { productId: dalchini.id, quantity: 53 },
+      ],
+    });
+  });
+
+  it('offers to save a recipe only with the catalog permission', async () => {
+    openPage({ ...manager, permissions: { ...manager.permissions, catalog: false } }, []);
+    const { user } = renderApp(PAGE);
+
+    const dialog = await newProcessingFor(user, 'Garam Masala');
+    expect(within(dialog).getByLabelText('Quantity of Dalchini')).toHaveValue('300');
+    expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument();
   });
 
   it('receives with the kaat, the cost per kg, the charge paid from an account and a new price', async () => {
@@ -284,13 +494,17 @@ describe('ProcessingDetailPage', () => {
     expect(screen.queryByRole('button', { name: 'Receive' })).not.toBeInTheDocument();
   });
 
-  it('receives an order still at the mill from its page', async () => {
-    openPage(manager, [atMill], {
-      'GET /api/inventory/processing/processing-1': ok({ processingOrder: atMill }),
+  it('receives an order still at the mill from its page, showing the quantity to make', async () => {
+    const planned = { ...atMill, kind: 'mix', plannedQuantity: 9500 };
+    openPage(manager, [planned], {
+      'GET /api/inventory/processing/processing-1': ok({ processingOrder: planned }),
     });
     const { user } = renderApp(`${PAGE}/processing-1`);
 
+    expect(await screen.findByText('Besan 9.5 kg')).toBeInTheDocument();
+    expect(screen.getByText('Mix of items')).toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: 'Receive' }));
-    expect(await screen.findByRole('dialog', { name: 'Receive PRC-000001' })).toBeInTheDocument();
+    const dialog = await screen.findByRole('dialog', { name: 'Receive PRC-000001' });
+    expect(within(dialog).getByText('To make: 9.5 kg')).toBeInTheDocument();
   });
 });

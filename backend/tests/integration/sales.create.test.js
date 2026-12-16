@@ -317,7 +317,9 @@ describe('POST /api/sales discount', () => {
 
   it.each(['manager', 'super_admin'])('lets the %s discount up to the subtotal', async (role) => {
     const { accessToken } = await loginAs(role);
+    // No cost yet, so only the subtotal limits the discount.
     const surf = await createSurf();
+    await Product.updateOne({ _id: surf._id }, { avgCost: 0 });
 
     const full = await sell(accessToken, {
       items: [{ productId: String(surf._id), quantity: 1 }],
@@ -332,6 +334,218 @@ describe('POST /api/sales discount', () => {
       expectedTotal: 0,
     }).expect(400);
     expect(over.body.error.code).toBe('DISCOUNT_NOT_ALLOWED');
+  });
+});
+
+describe('POST /api/sales item discount', () => {
+  const setCashierCap = (percent) =>
+    Settings.create({ key: 'app', maxCashierDiscountPercent: percent });
+
+  it('takes the Rs off the line, so the subtotal is after it', async () => {
+    await setCashierCap(5);
+    const { accessToken } = await loginAs('cashier');
+    const surf = await createSurf();
+
+    const response = await sell(accessToken, {
+      items: [{ productId: String(surf._id), quantity: 2, discount: 3000 }],
+      expectedTotal: 57_000,
+    }).expect(201);
+
+    const { sale } = response.body.data;
+    expect(sale).toMatchObject({ subtotal: 57_000, discount: 0, total: 57_000 });
+    expect(sale.items[0]).toMatchObject({ unitPrice: 30_000, discount: 3000, lineTotal: 57_000 });
+  });
+
+  it('limits a cashier on each item, not on the bill', async () => {
+    await setCashierCap(5);
+    const { accessToken } = await loginAs('cashier');
+    const surf = await createSurf();
+    const biscuits = await createBiscuits();
+
+    // 5% of Rs 600 is Rs 30 and 5% of Rs 100 is Rs 5: each line is within its own limit.
+    await sell(accessToken, {
+      items: [
+        { productId: String(surf._id), quantity: 2, discount: 3000 },
+        { productId: String(biscuits._id), quantity: 2, discount: 500 },
+      ],
+      expectedTotal: 66_500,
+    }).expect(201);
+
+    // Rs 5.01 off Rs 100 of biscuits is over 5%, even though the whole bill is not.
+    const over = await sell(accessToken, {
+      items: [
+        { productId: String(surf._id), quantity: 2 },
+        { productId: String(biscuits._id), quantity: 2, discount: 501 },
+      ],
+      expectedTotal: 69_499,
+    }).expect(400);
+
+    expect(over.body.error).toMatchObject({
+      code: 'DISCOUNT_NOT_ALLOWED',
+      message: 'Cashiers can give at most 5% off an item (Biscuits)',
+    });
+    expect(await Sale.countDocuments()).toBe(1);
+  });
+
+  it('refuses any item discount from a cashier with the default limit of 0', async () => {
+    const { accessToken } = await loginAs('cashier');
+    const surf = await createSurf();
+
+    const response = await sell(accessToken, {
+      items: [{ productId: String(surf._id), quantity: 1, discount: 100 }],
+      expectedTotal: 29_900,
+    }).expect(400);
+
+    expect(response.body.error.code).toBe('DISCOUNT_NOT_ALLOWED');
+  });
+
+  it.each(['manager', 'super_admin'])('lets the %s take an item down to 0, not below', async (role) => {
+    const { accessToken } = await loginAs(role);
+    // No cost yet, so only the price limits the discount.
+    const surf = await createSurf();
+    await Product.updateOne({ _id: surf._id }, { avgCost: 0 });
+
+    const free = await sell(accessToken, {
+      items: [{ productId: String(surf._id), quantity: 1, discount: 30_000 }],
+      expectedTotal: 0,
+    }).expect(201);
+    expect(free.body.data.sale.items[0].lineTotal).toBe(0);
+
+    const over = await sell(accessToken, {
+      items: [{ productId: String(surf._id), quantity: 1, discount: 30_001 }],
+      expectedTotal: 0,
+    }).expect(400);
+    expect(over.body.error).toMatchObject({
+      code: 'DISCOUNT_NOT_ALLOWED',
+      message: 'The discount on Excel Surf is more than its price',
+    });
+  });
+
+  it('works on an offer unit and with a bill discount on top', async () => {
+    await setCashierCap(5);
+    const { accessToken } = await loginAs('cashier');
+    const surf = await createSurf();
+
+    // Promo Rs 275 x2 = 550, Rs 20 off it = 530; then Rs 26 off the bill (under 5% of 530).
+    const response = await sell(accessToken, {
+      items: [
+        { productId: String(surf._id), unitId: String(unitOf(surf, 'Promo')._id), count: 2, discount: 2000 },
+      ],
+      discount: 2600,
+      expectedTotal: 50_400,
+    }).expect(201);
+
+    const { sale } = response.body.data;
+    expect(sale).toMatchObject({ subtotal: 53_000, discount: 2600, total: 50_400 });
+    expect(sale.items[0]).toMatchObject({ regularPrice: 30_000, discount: 2000, lineTotal: 53_000 });
+  });
+
+  it('refunds a return from what the discounted line was paid', async () => {
+    const manager = await loginAs('manager');
+    const surf = await createSurf();
+    const sold = await sell(manager.accessToken, {
+      items: [{ productId: String(surf._id), quantity: 2, discount: 6000 }],
+      expectedTotal: 54_000,
+    }).expect(201);
+    const [line] = sold.body.data.sale.items;
+
+    const response = await authed('post', `/api/sales/${sold.body.data.sale.id}/returns`, manager.accessToken)
+      .send({ items: [{ lineId: line.id, quantity: 1, restock: true }], reason: 'Damaged pack' })
+      .expect(201);
+
+    expect(response.body.data.return.refundTotal).toBe(27_000);
+  });
+
+  it('counts item discounts in the sales summary, with gross before them', async () => {
+    const manager = await loginAs('manager');
+    const surf = await createSurf();
+    await sell(manager.accessToken, {
+      items: [{ productId: String(surf._id), quantity: 2, discount: 6000 }],
+      discount: 4000,
+      expectedTotal: 50_000,
+    }).expect(201);
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi' }).format(new Date());
+
+    const response = await authed(
+      'get',
+      `/api/reports/sales-summary?dateFrom=${today}&dateTo=${today}`,
+      manager.accessToken,
+    ).expect(200);
+
+    expect(response.body.data.summary).toMatchObject({
+      grossSales: 60_000,
+      discounts: 10_000,
+      netSales: 50_000,
+    });
+  });
+});
+
+describe('POST /api/sales discount below cost', () => {
+  // Surf: Rs 300 a pack, average cost Rs 250.
+  it.each(['cashier', 'manager', 'super_admin'])(
+    'stops the %s from taking an item below its cost, without showing the cost',
+    async (role) => {
+      await Settings.create({ key: 'app', maxCashierDiscountPercent: 100 });
+      const { accessToken } = await loginAs(role);
+      const surf = await createSurf();
+
+      await sell(accessToken, {
+        items: [{ productId: String(surf._id), quantity: 2, discount: 10_000 }],
+        expectedTotal: 50_000,
+      }).expect(201);
+      const below = await sell(accessToken, {
+        items: [{ productId: String(surf._id), quantity: 2, discount: 10_001 }],
+        expectedTotal: 49_999,
+      }).expect(400);
+
+      expect(below.body.error).toEqual({
+        code: 'DISCOUNT_BELOW_COST',
+        message: 'The discount on Excel Surf takes it below its cost. Give less.',
+        details: [{ productId: String(surf._id) }],
+      });
+    },
+  );
+
+  it.each(['cashier', 'manager', 'super_admin'])(
+    'stops the %s from taking the bill below its cost',
+    async (role) => {
+      await Settings.create({ key: 'app', maxCashierDiscountPercent: 100 });
+      const { accessToken } = await loginAs(role);
+      const surf = await createSurf();
+      const biscuits = await createBiscuits();
+      // Rs 600 + Rs 100 = Rs 700; cost Rs 500 + Rs 80 = Rs 580.
+      const items = [
+        { productId: String(surf._id), quantity: 2 },
+        { productId: String(biscuits._id), quantity: 2 },
+      ];
+
+      await sell(accessToken, { items, discount: 12_000, expectedTotal: 58_000 }).expect(201);
+      const below = await sell(accessToken, { items, discount: 12_100, expectedTotal: 57_900 }).expect(
+        400,
+      );
+
+      expect(below.body.error).toMatchObject({
+        code: 'DISCOUNT_BELOW_COST',
+        message: 'The bill discount takes the bill below its cost. Give less.',
+      });
+    },
+  );
+
+  it('still sells an item priced below its cost when it has no discount', async () => {
+    const { accessToken } = await loginAs('manager');
+    const surf = await createSurf();
+    await Product.updateOne({ _id: surf._id }, { avgCost: 35_000 });
+
+    await sell(accessToken, {
+      items: [{ productId: String(surf._id), quantity: 1 }],
+      expectedTotal: 30_000,
+    }).expect(201);
+    const discounted = await sell(accessToken, {
+      items: [{ productId: String(surf._id), quantity: 1, discount: 100 }],
+      expectedTotal: 29_900,
+    }).expect(400);
+
+    expect(discounted.body.error.code).toBe('DISCOUNT_BELOW_COST');
   });
 });
 

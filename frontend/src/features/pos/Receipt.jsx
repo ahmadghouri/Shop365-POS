@@ -62,6 +62,9 @@ export function Receipt({ sale, settings, className }) {
                 <span>{money(item.lineTotal)}</span>
               </p>
               {saving > 0 && <p className="tabular-nums">{`Offer: ${money(saving)} off`}</p>}
+              {item.discount > 0 && (
+                <p className="tabular-nums">{`Discount: ${money(item.discount)} off`}</p>
+              )}
             </li>
           );
         })}

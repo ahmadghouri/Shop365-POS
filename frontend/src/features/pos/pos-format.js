@@ -19,7 +19,10 @@ export function lineSaving(item, count = item.count) {
   return item.regularPrice ? (item.regularPrice - item.unitPrice) * count : 0;
 }
 
-/** What the customer saved on a bill: its offer lines and the discount. */
+/** What the customer saved on a bill: its offer lines, item discounts and the bill discount. */
 export function billSaving(sale) {
-  return sale.items.reduce((sum, item) => sum + lineSaving(item), sale.discount);
+  return sale.items.reduce(
+    (sum, item) => sum + lineSaving(item) + (item.discount ?? 0),
+    sale.discount,
+  );
 }

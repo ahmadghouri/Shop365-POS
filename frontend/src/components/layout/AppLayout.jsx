@@ -1,4 +1,6 @@
 import { Link, matchPath, Outlet, useLocation, useNavigate } from 'react-router';
+import { ArrowLeft } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import {
   Sidebar,
   SidebarContent,
@@ -104,6 +106,27 @@ function AppSidebar({ items }) {
   );
 }
 
+/**
+ * Goes back to the previous page, like the browser's back button. The first page of a tab (opened
+ * from a link or a bookmark) has none, so it goes to the dashboard instead.
+ */
+function BackButton() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  if (location.pathname === '/') {
+    return null;
+  }
+  // React Router gives the first page of the tab the key "default".
+  const hasPrevious = location.key !== 'default';
+
+  return (
+    <Button variant="ghost" onClick={() => (hasPrevious ? navigate(-1) : navigate('/'))}>
+      <ArrowLeft aria-hidden="true" />
+      Back
+    </Button>
+  );
+}
+
 /** Layout for signed-in pages: sidebar navigation for the user's role, header with user and sign out. */
 export function AppLayout() {
   const { user } = useAuth();
@@ -117,8 +140,11 @@ export function AppLayout() {
       <AppSidebar items={navItems} />
       <SidebarInset className="min-w-0">
         <header className="sticky top-0 z-10 flex h-14 items-center justify-between gap-2 border-b bg-background px-4">
-          {/* Same size as the other header icon buttons. */}
-          <SidebarTrigger className="size-9" />
+          <div className="flex items-center gap-2">
+            {/* Same size as the other header icon buttons. */}
+            <SidebarTrigger className="size-9" />
+            <BackButton />
+          </div>
           <div className="flex items-center gap-2">
             <ShortcutsHelp />
             <ThemeToggle />

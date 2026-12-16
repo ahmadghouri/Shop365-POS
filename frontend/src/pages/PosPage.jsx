@@ -27,13 +27,21 @@ import { PrintReceiptButton, Receipt } from '@/features/pos/Receipt';
 import { saleErrorMessage, saleLineIssues } from '@/features/pos/sale-errors';
 import { ShortStockDialog } from '@/features/pos/ShortStockDialog';
 import { TillReturnDialog } from '@/features/pos/TillReturnDialog';
-import { MAX_CART_LINES, priceCart, toSaleItems, useCart } from '@/features/pos/use-cart';
+import {
+  MAX_CART_LINES,
+  cartCost,
+  itemDiscountError,
+  priceCart,
+  toSaleItems,
+  useCart,
+} from '@/features/pos/use-cart';
 import { createHeldBill, MAX_HELD_BILLS, useHeldBills } from '@/features/pos/use-held-bills';
 import { useCompleteSale, usePosCatalog } from '@/features/pos/use-pos';
 import { isReceiptCode } from '@/features/sales/invoice-number';
 import { ReturnSaleDialog } from '@/features/sales/ReturnSaleDialog';
 import { useSettings } from '@/features/settings/use-settings';
 import { useShortcuts } from '@/features/shortcuts/shortcuts';
+import { useVoidLog } from '@/features/void-items/void-log';
 import { useOnline } from '@/hooks/use-online';
 import { isNetworkError } from '@/lib/api-client';
 
@@ -48,6 +56,7 @@ export function PosPage() {
   const { data: settings } = useSettings();
   const catalog = usePosCatalog();
   const cart = useCart();
+  const voidLog = useVoidLog();
   const completeSale = useCompleteSale();
   const offlineBills = useOfflineBills();
   const online = useOnline();
@@ -71,6 +80,11 @@ export function PosPage() {
   const products = catalog.data ?? NO_PRODUCTS;
   const productsById = new Map(products.map((product) => [product.id, product]));
   const { lines, subtotal } = priceCart(cart.lines, productsById);
+  // Item and bill discounts: cashiers up to the shop's limit, managers and the owner without one.
+  const discountRules = {
+    isCashier: user.role === 'cashier',
+    maxPercent: settings?.maxCashierDiscountPercent ?? 0,
+  };
   const issues = saleLineIssues(completeSale.error, productsById);
 
   // The checkout panel and the till bar handle their own keys; see features/shortcuts.
@@ -122,6 +136,39 @@ export function PosPage() {
     cart.clear();
     completeSale.reset();
     searchInputRef.current?.focus();
+  }
+
+  // Items taken off a bill before payment are logged (Void items report); a sale or a hold is not.
+  function removeLine(lineId) {
+    voidLog.record(
+      'removed',
+      lines.filter((line) => line.id === lineId),
+      cart.requestId,
+    );
+    cart.remove(lineId);
+  }
+
+  function setLineCount(lineId, count) {
+    voidLog.record(
+      'reduced',
+      lines.filter((line) => line.id === lineId),
+      cart.requestId,
+      count,
+    );
+    cart.setCount(lineId, count);
+  }
+
+  function clearBill() {
+    voidLog.record('cleared', lines, cart.requestId);
+    clearCart();
+  }
+
+  function deleteHeldBill(id) {
+    const bill = heldBills.bills.find((held) => held.id === id);
+    if (bill) {
+      voidLog.record('heldDeleted', priceCart(bill.lines, productsById).lines, bill.requestId);
+    }
+    heldBills.remove(id);
   }
 
   // Offline, or when the server cannot be reached, a cash sale is saved here and synced later.
@@ -285,7 +332,7 @@ export function PosPage() {
                 description="Every item in this sale is removed."
                 confirmLabel="Clear cart"
                 destructive
-                onConfirm={clearCart}
+                onConfirm={clearBill}
               >
                 <Button
                   ref={clearButtonRef}
@@ -303,8 +350,10 @@ export function PosPage() {
             lines={lines}
             currencyLabel={currencyLabel}
             issues={issues}
-            onSetCount={cart.setCount}
-            onRemove={cart.remove}
+            onSetCount={setLineCount}
+            onRemove={removeLine}
+            onSetDiscount={cart.setDiscount}
+            discountRules={discountRules}
           />
         </div>
       </section>
@@ -313,9 +362,16 @@ export function PosPage() {
         <CheckoutPanel
           key={cart.requestId}
           subtotal={subtotal}
-          canCheckout={lines.length > 0 && lines.every((line) => line.available)}
-          isCashier={user.role === 'cashier'}
-          maxCashierDiscountPercent={settings?.maxCashierDiscountPercent ?? 0}
+          cost={cartCost(lines)}
+          canCheckout={
+            lines.length > 0 &&
+            lines.every(
+              (line) =>
+                line.available && !itemDiscountError({ ...line, ...discountRules, currencyLabel }),
+            )
+          }
+          isCashier={discountRules.isCashier}
+          maxCashierDiscountPercent={discountRules.maxPercent}
           currencyLabel={currencyLabel}
           offline={!online}
           pending={completeSale.isPending || savingOffline}
@@ -365,7 +421,7 @@ export function PosPage() {
         currencyLabel={currencyLabel}
         timeZone={settings?.timezone}
         onResume={resumeBill}
-        onRemove={heldBills.remove}
+        onRemove={deleteHeldBill}
         onCloseAutoFocus={focusSearch}
       />
 

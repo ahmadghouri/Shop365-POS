@@ -21,11 +21,16 @@ const ALL_PERMISSIONS = Object.freeze({
   receivePurchaseOrders: true,
   voidsAndReturns: true,
   sell: true,
+  tillCost: true,
   customers: true,
   reports: true,
   accounts: true,
 });
-const MANAGER_PERMISSIONS = Object.freeze({ ...ALL_PERMISSIONS, voidSupplierPayments: false });
+const MANAGER_PERMISSIONS = Object.freeze({
+  ...ALL_PERMISSIONS,
+  voidSupplierPayments: false,
+  tillCost: false,
+});
 const CASHIER_PERMISSIONS = Object.freeze({
   catalog: false,
   stock: false,
@@ -37,6 +42,7 @@ const CASHIER_PERMISSIONS = Object.freeze({
   receivePurchaseOrders: false,
   voidsAndReturns: false,
   sell: true,
+  tillCost: false,
   customers: false,
   reports: false,
   accounts: false,

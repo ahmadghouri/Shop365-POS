@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { QuantityDialog } from './QuantityDialog';
 
 /** Atta at Rs 120/kg with 15 kg in the shop, sold loose or as a 5 kg or a 10 kg bag. */
@@ -41,5 +42,38 @@ describe('QuantityDialog', () => {
     renderDialog({ ...atta, shopQuantity: -2000 });
 
     expect(screen.getByRole('button', { name: /^5 kg/ })).toHaveTextContent('Not enough in shop');
+  });
+
+  it('moves between the packs with Left and Right, adds with Enter, and reaches Custom quantity', async () => {
+    const user = userEvent.setup();
+    const onAddUnit = jest.fn();
+    render(
+      <QuantityDialog
+        product={atta}
+        currencyLabel="Rs"
+        onClose={() => {}}
+        onAddUnit={onAddUnit}
+        onAddQuantity={() => {}}
+      />,
+    );
+    const [five, ten, twenty] = screen.getAllByRole('button', { name: /kg/ });
+    five.focus();
+
+    await user.keyboard('{ArrowRight}');
+    expect(ten).toHaveFocus();
+    await user.keyboard('{ArrowLeft}{ArrowLeft}');
+    expect(twenty).toHaveFocus();
+    await user.keyboard('{ArrowRight}');
+    expect(five).toHaveFocus();
+
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getByLabelText('Custom quantity')).toHaveFocus();
+    await user.keyboard('{ArrowUp}');
+    expect(five).toHaveFocus();
+    await user.keyboard('{Alt>}q{/Alt}');
+    expect(screen.getByLabelText('Custom quantity')).toHaveFocus();
+
+    await user.keyboard('{ArrowUp}{ArrowRight}{Enter}');
+    expect(onAddUnit).toHaveBeenCalledWith(atta.units[1]);
   });
 });

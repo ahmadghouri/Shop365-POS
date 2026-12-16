@@ -48,6 +48,7 @@ const PERMISSION_KEYS = [
   'receivePurchaseOrders',
   'voidsAndReturns',
   'sell',
+  'tillCost',
   'customers',
   'reports',
   'accounts',

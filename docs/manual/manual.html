@@ -227,7 +227,7 @@ The manager orders 50 kg of Basmati Chawal from Al-Rehman Traders at Rs 330 per 
 <h3>The Dashboard</h3>
 <p>The Dashboard is the first page after you sign in.</p>
 <ul>
-  <li>The top shows today's sales. A cashier sees only their own sales, and only today's (unless the owner switched on <span class="ui">Reports</span> for them).</li>
+  <li>The top shows today's sales. A cashier sees only their own sales, and only today's (unless the owner switched on <span class="ui">Reports</span> for them). The <span class="ui">Discounts</span> card is the total bill discount given today.</li>
   <li>The owner, and anyone with reports switched on, can check other days: pick them with the <span class="ui">From</span> and <span class="ui">To</span> dates above the cards. The cards and the payments then cover those days, the line under the welcome says which days (for example "Sales at the shop from 01-Dec-2026 to 05-Dec-2026."), and the payments card is called <span class="ui">Payments</span>.</li>
   <li><span class="ui">Payments today</span> shows what came in by each payment method (Cash, JazzCash, Easypaisa, Bank transfer, Card), less refunds given back that way. Khata is left out. <span class="ui">Cash in drawer today</span> is the cash that should be in the drawer from today's sales, after cash refunds.</li>
   <li><span class="ui">Open the till</span> takes you to the <span class="ui">Point of sale</span> page.</li>
@@ -389,6 +389,7 @@ The manager orders 50 kg of Basmati Chawal from Al-Rehman Traders at Rs 330 per 
   <li>The <span class="ui">Total</span> updates.</li>
 </ol>
 <p>A cashier can give only up to the limit the owner sets (a percent of the bill). If you go over it, the screen tells you the most you can give and says "Ask a manager for more". If the limit is 0, cashiers cannot give any discount. A manager or the owner can give any discount up to the subtotal.</p>
+<p><strong>Cost at the till.</strong> The owner always, and a manager or cashier whose <span class="ui">Cost at the till</span> switch is on, sees the cost of each item under it in the cart (<span class="ui">Cost not known</span> before its first cost), and under the <span class="ui">Total</span> the bill's <span class="ui">Cost</span> and <span class="ui">Margin</span> (what is left after the discount, with its percent). The margin changes as you type the discount, so you can see how far you can go.</p>
 <div class="rules">
   <div class="do"><h5>Do</h5><ul><li>Give a discount only when the shop's policy allows it.</li><li>Call the manager for a bigger discount. The manager can sign in at the till and complete the sale.</li></ul></div>
   <div class="dont"><h5>Don't</h5><ul><li>Don't lower a price by changing the quantity or choosing a cheaper unit. That breaks the stock and the reports.</li><li>Don't use someone else's login to give a bigger discount.</li></ul></div>
@@ -1060,10 +1061,18 @@ Both barcodes sell from one stock. Scanning the Offer barcode charges Rs 470, an
 <ol class="steps">
   <li>Open <span class="ui">Processing</span> and press <span class="ui">New processing</span>.</li>
   <li>Choose <span class="ui">From</span> (<span class="ui">Warehouse</span> by default) and, if you like, type the mill's name in <span class="ui">Mill or processed by (optional)</span>.</li>
-  <li>In <span class="ui">Make into</span>, search the product the items become.</li>
+  <li>In <span class="ui">Make into</span>, search the product the items become. If it has a saved recipe, the items fill in by themselves (see Recipes below).</li>
   <li>In <span class="ui">Items to send</span>, scan or search each item and type its quantity.</li>
   <li>Press <span class="ui">Send for processing</span>. The items leave stock now, and the order shows <span class="ui">At processing</span>.</li>
 </ol>
+<h4>Recipes (for example garam masala)</h4>
+<p>Save once what goes into 1 kg of a product, and next time the items fill in by themselves.</p>
+<ol class="steps">
+  <li>In <span class="ui">New processing</span>, choose the product in <span class="ui">Make into</span> and type the <span class="ui">Quantity to make</span> (for example 2 kg).</li>
+  <li>Add the items and their quantities as usual (for example 600 g dalchini and 400 g elaichi).</li>
+  <li>With the <span class="ui">Catalog</span> permission, tick <span class="ui">Save these items as the recipe for ...</span> and press <span class="ui">Send for processing</span>. The recipe is kept per 1 kg (here 300 g dalchini and 200 g elaichi).</li>
+</ol>
+<p>Next time you choose that product, <span class="ui">Quantity to make</span> shows 1 kg and the items fill in. Type 2 kg or 2.5 kg and every item changes to match (2.5 kg needs 750 g dalchini and 500 g elaichi). You can still change any item before sending. To keep the change for next time, tick <span class="ui">Update the recipe of ...</span>.</p>
 <h4>Receive what came back</h4>
 <ol class="steps">
   <li>On the order press <span class="ui">Receive</span>.</li>
@@ -1175,7 +1184,7 @@ Both barcodes sell from one stock. Scanning the Offer barcode charges Rs 470, an
 <h3>Sales charts on the Reports page</h3>
 <p>The Reports page covers any range of days you choose:</p>
 <ul>
-  <li><strong>Summary cards</strong>: <span class="ui">Net sales</span>, number of <span class="ui">Sales</span>, <span class="ui">Average basket</span> (the average bill), <span class="ui">Refunds</span> and <span class="ui">Gross profit</span>.</li>
+  <li><strong>Summary cards</strong>: <span class="ui">Net sales</span>, number of <span class="ui">Sales</span>, <span class="ui">Average basket</span> (the average bill), <span class="ui">Discounts</span> (bill discounts given), <span class="ui">Refunds</span> and <span class="ui">Gross profit</span>.</li>
   <li><span class="ui">Sales by day</span>: revenue for every day of the range, as a chart and a table. Refunds count on the day they were given.</li>
   <li><span class="ui">Sales by month</span>: revenue and gross profit per month. Choose how many months to show.</li>
   <li><span class="ui">Sales by hour</span>: the busiest hours of the day. Use it to plan staff at the till.</li>
@@ -1387,7 +1396,7 @@ Both barcodes sell from one stock. Scanning the Offer barcode charges Rs 470, an
 <h3>Staff permissions</h3>
 <ol class="steps">
   <li>On <span class="ui">Staff</span>, open the manager's or cashier's menu and press <span class="ui">Permissions</span>.</li>
-  <li>For a manager, turn off what they should not do. <span class="ui">Void supplier payments</span> is the exception: it stays off until you turn it on. For a cashier, turn on what they may do besides selling.</li>
+  <li>For a manager, turn off what they should not do. <span class="ui">Void supplier payments</span> and <span class="ui">Cost at the till</span> are the exception: they stay off until you turn them on. For a cashier, turn on what they may do besides selling.</li>
   <li>Press <span class="ui">Save</span>.</li>
 </ol>
 <figure data-shot="staff-permissions" class="medium">Permissions for a manager: supplier payments and reports are switched off, and Void supplier payments is still off, as for every manager until the owner turns it on.</figure>
@@ -1404,11 +1413,12 @@ Both barcodes sell from one stock. Scanning the Offer barcode charges Rs 470, an
   <tr><td><span class="ui">Receive stock</span></td><td>Receive purchase orders into stock.</td></tr>
   <tr><td><span class="ui">Voids and returns</span></td><td>Void sales and take returns, including the cash refund on the till when the internet is down.</td></tr>
   <tr><td><span class="ui">Sell</span></td><td>Use the till.</td></tr>
+  <tr><td><span class="ui">Cost at the till</span></td><td>See the cost of each item and the bill's cost and margin while selling. Off until the owner turns it on, also when <span class="ui">Reports</span> is on.</td></tr>
   <tr><td><span class="ui">Customers and khata</span></td><td>Edit customers and credit limits, void khata payments.</td></tr>
   <tr><td><span class="ui">Reports</span></td><td>See shop-wide sales, profit, stock value, supplier balances, reorder, <span class="ui">Stock overview</span> and <span class="ui">Product report</span>, and the shop's cost prices (average and last cost, margins, profit, stock value, stock movement cost, count and conversion values, sale line cost, the cost of products used in expenses). Without it these values are hidden. Supplier bill prices on purchase orders, receiving, supplier statements and debit notes stay visible.</td></tr>
   <tr><td><span class="ui">Accounts and expenses</span></td><td>Add and edit money accounts, add money in, move money between accounts, and add expenses (chapter 15).</td></tr>
 </table>
-<p>There are 13 switches. Every switch except <span class="ui">Void supplier payments</span> is on for a new manager; that one is off for every manager, also the ones who were already there, until you turn it on. A new cashier has only <span class="ui">Sell</span> on. A change works on the person's next click, without signing in again. Changing someone's role sets the switches back to that role's start. The owner always has everything and has no <span class="ui">Permissions</span> item.</p>
+<p>There are 14 switches. Every switch except <span class="ui">Void supplier payments</span> and <span class="ui">Cost at the till</span> is on for a new manager; those two are off for every manager, also the ones who were already there, until you turn them on. A new cashier has only <span class="ui">Sell</span> on. A change works on the person's next click, without signing in again. Changing someone's role sets the switches back to that role's start. The owner always has everything and has no <span class="ui">Permissions</span> item.</p>
 
 <h4>What a switch opens for a cashier</h4>
 <p>For a cashier, a switch turned on also opens the pages it needs in the menu.</p>

@@ -1,4 +1,5 @@
 import { useParams } from 'react-router';
+import { BackLink } from '@/components/BackLink';
 import { DetailList } from '@/components/DetailList';
 import { PageHeader } from '@/components/PageHeader';
 import { QueryState } from '@/components/QueryState';
@@ -51,6 +52,9 @@ export function StockCountPage() {
   const countQuery = useStockCount(countId);
 
   return (
-    <QueryState query={countQuery}>{(count) => <StockCountDetail count={count} />}</QueryState>
+    <div className="grid gap-6">
+      <BackLink to="/inventory/counts">All stock counts</BackLink>
+      <QueryState query={countQuery}>{(count) => <StockCountDetail count={count} />}</QueryState>
+    </div>
   );
 }

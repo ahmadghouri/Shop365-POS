@@ -7,6 +7,7 @@ import { useChangeShopStock } from '@/features/pos/use-pos';
 import { productKeys } from '@/features/products/use-products';
 import { reportKeys } from '@/features/reports/use-reports';
 import { saleKeys } from '@/features/sales/use-sales';
+import { sendVoids } from '@/features/void-items/void-log';
 import { useOnline } from '@/hooks/use-online';
 import { isNetworkError } from '@/lib/api-client';
 import { saleService } from '@/services/sale.service';
@@ -131,8 +132,10 @@ export function useSyncEngine() {
   useEffect(() => {
     if (online) {
       syncNow().catch(ignore);
+      // Items the till took off bills while offline.
+      sendVoids(user.id).catch(ignore);
     }
-  }, [online, syncNow]);
+  }, [online, syncNow, user.id]);
 
   useEffect(() => {
     if (!waiting) {

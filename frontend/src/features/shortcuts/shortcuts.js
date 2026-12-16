@@ -36,6 +36,13 @@ export const SHORTCUTS = [
   { id: 'search', keys: 'F2', label: 'Go to the search box', group: 'till' },
   { id: 'cash', keys: 'F4', label: 'Go to Cash received', group: 'till' },
   { id: 'priceCheck', keys: 'F6', label: 'Price check', group: 'till' },
+  {
+    id: 'showCost',
+    keys: 'F7',
+    label: 'Hold to see the cost (in Price check)',
+    group: 'till',
+    permission: 'tillCost',
+  },
   { id: 'completePrint', keys: 'F8', label: 'Complete & print', group: 'till' },
   { id: 'complete', keys: 'F9', label: 'Complete sale', group: 'till' },
   { id: 'clear', keys: 'Escape', label: 'Clear the cart (asks first)', group: 'till' },

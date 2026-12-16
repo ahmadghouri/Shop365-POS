@@ -49,6 +49,12 @@ You arrive at the **Dashboard**. Accounts are created by the owner. There is no
 The menu is on the left side of the screen. On a small screen, press the menu
 button at the top left to open it.
 
+Next to it, **Back** returns to the page you were on before, like the
+browser's back button. On a page you opened directly in a new tab (from a link
+or a bookmark) it goes to the Dashboard. The Dashboard itself has no **Back**. A detail page, such as one sale or one
+supplier, also has a link at the top back to its list, for example
+**All sales**.
+
 | Menu item | Who sees it |
 |---|---|
 | **Dashboard** | Everyone |
@@ -57,6 +63,7 @@ button at the top left to open it.
 | **Customers** | Everyone who is allowed to sell |
 | **Reports** | Manager and owner (if reports are switched on) |
 | **Cash counts** | Manager and owner (a cashier only if the owner switched on **Reports**) |
+| **Void items** | Manager and owner (a cashier only if the owner switched on **Reports**) |
 | **Catalog:** **Products**, **Price change**, **Categories** | Manager and owner (**Price change** needs the Catalog switch) |
 | **Inventory:** **Stock overview**, **Transfers**, **Stock movements**, **Expiry**, **Stock counts**, **Conversions**, **Processing** | Manager and owner (**Stock overview** needs reports switched on) |
 | **Purchasing:** **Purchase orders**, **Auto orders**, **Suppliers**, **Reorder** | Manager and owner (**Reorder** needs reports switched on) |
@@ -71,7 +78,9 @@ for example **Products** and **Categories** with **Catalog** (see
 ### The Dashboard
 
 - The top shows today's sales. A cashier sees only their own sales, and only
-  today's (unless the owner switched on **Reports** for them).
+  today's (unless the owner switched on **Reports** for them). The
+  **Discounts** card is the total discount given today: bill discounts and
+  item discounts together. **Gross sales** is before both.
 - The owner, and anyone with reports switched on, can check other days with
   the **From** and **To** dates above the cards. The cards and the payments
   card (then called **Payments**) cover those days.
@@ -140,6 +149,7 @@ in a box) to see every shortcut you can use.
 | **F2** | Go to the search box |
 | **F4** | Pay by cash and go to the **Cash received** box |
 | **F6** | Open **Price check** |
+| **F7** (hold) | In **Price check**: see the cost while held |
 | **F8** | **Complete & print** |
 | **F9** | **Complete sale** |
 | **Esc** | Clear the cart (asks first) |
@@ -202,6 +212,9 @@ opens:
   **Not enough in shop** means the shop has less than one.
 - Or type an amount in **Custom quantity** (for example 1.5 kg). **Price** shows
   what it costs. Press **Add to cart**.
+- With the keyboard: **←** and **→** move between the units and **Enter**
+  adds the chosen one. **↓** or **Alt+Q** goes to **Custom quantity**, and
+  **↑** goes back to the units.
 
 A product sold by the piece without units goes straight into the cart.
 
@@ -255,7 +268,11 @@ Use it when a customer asks "how much is this?". Nothing is added to the cart.
    **in shop**.
 4. To price a loose amount, type it in **Custom quantity**. A scale label fills
    in the weight for you.
-5. Press Esc or click outside the window to close it.
+5. *Cost (owner, and staff with **Cost at the till**).* Hold down **F7** to
+   see a small **Cost** line (per kg, L or piece). Let go and it hides again,
+   so the customer does not see it. **not known yet** means the item has no
+   cost yet.
+6. Press Esc or click outside the window to close it.
 
 ### Discount
 
@@ -266,6 +283,44 @@ A cashier can give only up to the limit the owner sets. If you go over it, the
 screen tells you the most you can give ("Ask a manager for more"). If the limit
 is 0, cashiers cannot give a discount. A manager or the owner can give any
 discount up to the subtotal.
+
+### Discount on one item
+
+1. In the cart, click **Discount** on the item's line. Once given, the button shows the amount, such as **-Rs 20**.
+2. Type the rupees to take off this line (not a percent) and click **Apply**.
+3. The line shows **Discount Rs ..., was Rs ...** and its new amount. The
+   receipt shows **Discount: Rs ... off** under the item.
+
+To take it off, open it again and enter 0. The bill **Discount** below stays
+separate and can be given as well.
+
+The same **Cashier discount limit** from **Settings** applies to each item: a
+cashier can take at most that percent off each line (for example 5% of a
+Rs 600 line is Rs 30). Managers and the owner have no limit, but never below
+0. If you lower the count after the discount and the discount becomes too big,
+the line turns red and **Complete sale** stays off until you change it.
+A return refunds what the customer actually paid for the item, after its
+discount.
+
+### No discount below the cost
+
+Nobody (cashier, manager or owner) can give a discount that sells below the
+average cost:
+
+- An item discount cannot take the item below its cost. The till says
+  "This takes the item below its cost. Give less."
+- The bill discount cannot take the whole bill below its cost. The till says
+  "This takes the bill below its cost. Give less."
+
+The cost itself is never shown in these messages. Staff who cannot see the
+cost get the message when they complete the sale, and the item is
+highlighted. An item with no cost yet is not limited, and an item already
+priced below its cost can still be sold, just without a discount. Bills made
+offline are not stopped when they sync, because they are already paid.
+
+*Cost at the till.* The cart and the checkout never show the cost. To check an
+item's cost before giving a discount, open **Price check (F6)** and hold down
+**F7** (see Price check above).
 
 The total is rounded to the nearest rupee. The difference shows as **Round off**.
 
@@ -494,8 +549,9 @@ category stay in the system, but the till hides them until you press
 ### Products
 
 Open **Products**. The list shows each product's category, price and stock in
-the **Warehouse** and the **Shop**. Stock is shown in the largest pack too, for
-example "10 × Box of 8 + 3 pcs (83 pcs)". A **Low stock** badge means the stock is at
+the **Warehouse** and the **Shop**. Stock is shown as a plain total, in kg for
+loose items and in pcs for counted ones, for example "180 kg" or "83 pcs". A
+**Low stock** badge means the stock is at
 or below its alert level. Use the filters to see a category, inactive products,
 or **Low in warehouse** / **Low in shop**.
 
@@ -609,13 +665,23 @@ time.
    difference in rupees and percent. For a loose item, the row also shows the
    sizes that follow the new rate, for example "Also changes: 500 g Rs 240 →
    Rs 250".
-4. Press **Update N prices** and confirm. All prices change at once, and the till
-   uses them straight away.
+   If you may see costs (the Reports switch), a new price below the item's
+   average cost shows a red line, for example "Below cost Rs 400, a loss of
+   Rs 50". This is only a warning: you can still update the price.
+4. Press **Update N prices** and confirm. The confirm window also says how many
+   prices are below cost. All prices change at once, and the till uses them
+   straight away.
 
 The list stays on the page (even after a refresh) until you update it or press
-**Clear list**. If someone else changed one of the prices meanwhile, nothing is
-saved: that row turns red with its new current price. Check it and press
-**Update** again.
+**Clear list**. When you open the page again, each row shows the price the
+product has now, even if it changed since you made the list. A product that was
+deleted or made inactive shows "No longer for sale": remove it from the list.
+If someone else changed one of the prices meanwhile, nothing is saved: that row
+turns red with its new current price. Check it and press **Update** again.
+
+If the connection drops while updating, press **Update** again. The same
+prices are never applied twice, and prices you changed after the error are
+sent as a new update.
 
 ### Stock
 
@@ -712,11 +778,51 @@ masala. Add the product it becomes (for example **Besan**) on Products first.
 *Send the items*
 
 1. Open **Processing** and press **New processing**.
-2. Choose **From** (Warehouse by default) and, if you like, the mill's name.
-3. In **Make into**, search the product the items become.
-4. In **Items to send**, scan or search each item and type its quantity.
-5. Press **Send for processing**. The items leave stock now, and the order shows
+2. At the top choose what you make:
+   - **One item**: one product made into another, for example chana daal into
+     besan. Only one item can be sent, and you type only what goes; what comes
+     back is typed when you receive it.
+   - **Mix of items**: two or more products mixed into one, for example garam
+     masala.
+3. Choose **From** (Warehouse by default) and, if you like, the mill's name.
+4. In **Make into**, search the product the items become. A product with a
+   saved recipe of several items switches to **Mix of items** and fills its
+   items by themselves (see *Recipes* below).
+5. For a **Mix of items**, type the **Quantity to make** (for example 2.5 kg of
+   masala). It is kept with the order: the order's page shows it as **To
+   make**, and **Receive** shows it under the received quantity.
+6. In **Items to send**, scan or search each item and type its quantity.
+7. Press **Send for processing**. The items leave stock now, and the order shows
    **At processing**.
+
+In a **Mix of items**, the items cannot come to more than the quantity to make.
+Under the items the window shows, for example, "Items 1.25 kg of the 2.5 kg to
+make". This is for products by weight or volume; a product counted in pieces
+has no such limit (3 soaps can make 1 gift pack). If they come to more, it
+turns red ("The items come to 2.6 kg, more
+than the 2.5 kg to make. Lower them.") and the order cannot be sent until you
+lower an item. Only items measured like the product made count: for a masala
+by the kg, oil by the litre is not added in.
+
+*Recipes (for example garam masala)*
+
+Save once what goes into 1 kg of a product, and next time the items fill in by
+themselves.
+
+1. In **New processing**, choose **Mix of items**, the product in **Make into**
+   and the **Quantity to make** (for example 2 kg).
+2. Add the items and their quantities as usual (for example 600 g dalchini and
+   400 g elaichi).
+3. With the **Catalog** permission, tick **Save these items as the recipe for
+   ...** and press **Send for processing**. The recipe is kept per 1 kg (here
+   300 g dalchini and 200 g elaichi).
+
+Next time you choose that product, **Quantity to make** shows 1 kg and the items
+fill in. Type 2 kg or 2.5 kg and every item changes to match (2.5 kg needs 750 g
+dalchini and 500 g elaichi). Items you added yourself stay as you typed them.
+You can still change any item before sending, as long as the items stay within
+the quantity to make. To
+keep the change for next time, tick **Update the recipe of ...**.
 
 *Receive what came back*
 
@@ -1047,7 +1153,7 @@ now.
 
 | Report | What it tells you |
 |---|---|
-| Top cards | **Net sales**, number of **Sales**, **Average basket** (average bill), **Refunds** and **Gross profit**. |
+| Top cards | **Net sales**, number of **Sales**, **Average basket** (average bill), **Discounts** (bill discounts given), **Refunds** and **Gross profit**. |
 | **Sales by day** | A chart and a table with every day of the chosen days (up to 366), also days without sales: bills, net sales, refunds, revenue (net sales less refunds) and gross profit. |
 | **Sales by month** | The same for each month of the last 12 months, or of a year you choose. |
 | **Sales by hour** | The busiest hours of the day in the chosen days. |
@@ -1138,6 +1244,41 @@ approved until one is chosen in Settings under Sales money.", and its
 manager sees "Ask the owner to choose one." While Cash has no account, the
 same warning shows under the page title. Once the owner chooses the account,
 approve the count as usual.
+
+### Void items
+
+The till keeps a record of every item taken off a bill before payment. Open
+**Void items** (under **Cash counts** in the menu) to see them. It shows today
+first; choose other days or one cashier with the filters.
+
+An item counts as a void when the cashier:
+
+- presses the bin next to it in the cart (**Item removed**),
+- lowers its count with **-** or by typing a smaller number (**Quantity
+  lowered**, only the part taken off),
+- clears the whole cart (**Bill cleared**), or
+- deletes a held bill (**Held bill deleted**).
+
+Holding a bill, completing a sale and returns are not voids.
+
+Each row shows the time, the cashier, the item, how much, what it was worth at
+the till price, and how it was voided. The **Bill** column says whether that
+bill was still sold: **Still sold as INV-000042** (red, with a link to the
+sale) or **Not sold**. The boxes above the list show each cashier's total on
+the chosen days.
+
+What to look for:
+
+- **Still sold** voids. A cashier who scans an item, takes the money for it,
+  then removes it before completing the sale leaves exactly this.
+- A cashier with many more voids, or a much bigger value, than the others.
+- The same item voided again and again.
+
+A void is not wrong by itself: customers change their mind and items get
+scanned twice. Ask about a pattern, not a single void.
+
+A till that is offline keeps its voids and sends them once the internet is
+back, so they can show up late.
 
 ### Stock overview and product report
 
@@ -1363,7 +1504,7 @@ out. You cannot change your own role or deactivate yourself.
 
 1. On **Staff**, open the manager's or cashier's menu and press **Permissions**.
 2. For a manager, turn off what they should not do. **Void supplier payments**
-   is the exception: it stays off until you turn it on. For a cashier, turn on
+   and **Cost at the till** are the exception: they stay off until you turn them on. For a cashier, turn on
    what they may do besides selling.
 3. Press **Save**.
 
@@ -1379,13 +1520,14 @@ out. You cannot change your own role or deactivate yourself.
 | **Receive stock** | Receive purchase orders into stock. |
 | **Voids and returns** | Void sales and take returns. |
 | **Sell** | Use the till. |
+| **Cost at the till** | See an item's cost in **Price check** while holding **F7**. Off until the owner turns it on, also when **Reports** is on. |
 | **Customers and khata** | Edit customers and credit limits, void khata payments. |
 | **Reports** | See shop-wide sales, profit, stock value and supplier balances, and the shop's cost prices: average and last cost, margins, the value of counts and conversions. Without it these values are hidden. Supplier bill prices (orders, receiving, returns) stay visible. |
 | **Accounts and expenses** | Add and edit money accounts, record money in, move money between accounts and add expenses. Voiding them stays with the owner. |
 
-There are 13 switches. Every switch except **Void supplier payments** is on for
-a new manager; that one is off for every manager, also the ones who were
-already there, until you turn it on. A new cashier has only **Sell** on. A
+There are 14 switches. Every switch except **Void supplier payments** and **Cost
+at the till** is on for a new manager; those two are off for every manager, also
+the ones who were already there, until you turn them on. A new cashier has only **Sell** on. A
 change works on the person's next click, without signing in again. Changing
 someone's role sets the switches back to that role's start. The owner always
 has everything and has no **Permissions** item.
@@ -1511,11 +1653,13 @@ starts using the POS.
 1. Check every cashier's count on **Cash counts**, and ask about any **Short by**.
    Take the handed-over cash, then **Approve** each right count, or **Reject**
    it and ask the cashier to count again (see [Cash counts](#cash-counts)).
-2. If you sold at the till, count your own cash too (see
+2. Look at today's **Void items**, especially any **Still sold** voids (see
+   [Void items](#void-items)).
+3. If you sold at the till, count your own cash too (see
    [Count your cash before closing](#count-your-cash-before-closing)); another
    manager or the owner approves a manager's count. Record any cash taken to
    the bank with **Move money** (see [Money accounts](#money-accounts)).
-3. Check that today's backup was made (see [BACKUP.md](BACKUP.md)).
+4. Check that today's backup was made (see [BACKUP.md](BACKUP.md)).
 
 ### Every week
 

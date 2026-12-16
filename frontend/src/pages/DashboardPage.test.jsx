@@ -154,6 +154,7 @@ describe('DashboardPage', () => {
 
     expect(await screen.findByText('Rs 1,500')).toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'Net sales' })).toHaveTextContent('Rs 1,500');
+    expect(screen.getByRole('group', { name: 'Discounts' })).toHaveTextContent('Rs 0');
     expect(screen.queryByRole('group', { name: 'Gross profit' })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Needs attention' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open the till' })).toHaveAttribute('href', '/pos');

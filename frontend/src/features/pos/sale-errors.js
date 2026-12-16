@@ -27,6 +27,11 @@ export function saleLineIssues(error, productsById) {
       issues.set(productId, `Only ${formatQuantity(Math.max(available, 0), unitType)} in the shop`);
     }
   }
+  if (error?.code === 'DISCOUNT_BELOW_COST') {
+    for (const { productId } of error.details ?? []) {
+      issues.set(productId, 'The discount takes it below its cost');
+    }
+  }
   if (error?.code === 'PRODUCT_UNAVAILABLE' || error?.code === 'UNIT_NOT_FOUND') {
     for (const { productId } of error.details ?? []) {
       issues.set(productId, 'No longer for sale');

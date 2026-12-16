@@ -239,7 +239,7 @@ Manager Al-Rehman Traders se 50 kg Basmati Chawal Rs 330 per kg par 18% GST ke s
 <h3>Dashboard</h3>
 <p>Sign in ke baad pehla page Dashboard hai.</p>
 <ul>
-  <li>Upar aaj ki sales dikhti hain. Cashier ko sirf apni sales nazar aati hain, aur woh bhi sirf aaj ki (jab tak owner ne us ke liye <span class="ui">Reports</span> on na kiya ho).</li>
+  <li>Upar aaj ki sales dikhti hain. Cashier ko sirf apni sales nazar aati hain, aur woh bhi sirf aaj ki (jab tak owner ne us ke liye <span class="ui">Reports</span> on na kiya ho). <span class="ui">Discounts</span> card aaj diye gaye bill discount ka total hai.</li>
   <li>Owner, aur jis ki bhi reports on hon, doosre din bhi check kar sakte hain: cards ke upar <span class="ui">From</span> aur <span class="ui">To</span> dates se din chunein. Phir cards aur payments un dinon ke hote hain, welcome ke neeche wali line batati hai ke kaun se din hain (maslan "Sales at the shop from 01-Dec-2026 to 05-Dec-2026."), aur payments wale card ka naam <span class="ui">Payments</span> ho jata hai.</li>
   <li><span class="ui">Payments today</span> batata hai ke har payment method (Cash, JazzCash, Easypaisa, Bank transfer, Card) se kitna aaya, us tareeqe se wapis kiye gaye refunds minus kar ke. Khata is mein shamil nahi. <span class="ui">Cash in drawer today</span> woh cash hai jo aaj ki sales se, cash refunds ke baad, drawer mein hona chahiye.</li>
   <li><span class="ui">Open the till</span> aap ko <span class="ui">Point of sale</span> page par le jata hai.</li>
@@ -401,6 +401,7 @@ Manager Al-Rehman Traders se 50 kg Basmati Chawal Rs 330 per kg par 18% GST ke s
   <li><span class="ui">Total</span> update ho jata hai.</li>
 </ol>
 <p>Cashier sirf utna discount de sakta hai jitni limit owner ne rakhi hai (bill ka percent). Zyada dein to screen batati hai ke aap zyada se zyada kitna de sakte hain aur "Ask a manager for more" likha aata hai. Limit 0 ho to cashier koi discount nahi de sakta. Manager ya owner subtotal tak koi bhi discount de sakte hain.</p>
+<p><strong>Till par cost.</strong> Owner ko hamesha, aur jis manager ya cashier ka <span class="ui">Cost at the till</span> switch on ho, cart mein har cheez ke neeche us ki cost dikhti hai (pehli cost aane se pehle <span class="ui">Cost not known</span>), aur <span class="ui">Total</span> ke neeche bill ki <span class="ui">Cost</span> aur <span class="ui">Margin</span> (discount ke baad jo bachta hai, percent ke saath). Discount likhte hi margin badalta hai, is se pata chalta hai ke kitna discount de sakte hain.</p>
 <div class="rules">
   <div class="do"><h5>Karein</h5><ul><li>Discount sirf tab dein jab dukaan ki policy ijazat de.</li><li>Bara discount ho to manager ko bulayein. Manager till par sign in kar ke sale complete kar sakta hai.</li></ul></div>
   <div class="dont"><h5>Na karein</h5><ul><li>Quantity badal kar ya sasta unit chun kar price kam na karein. Is se stock aur reports kharab hote hain.</li><li>Bara discount dene ke liye kisi aur ka login istemal na karein.</li></ul></div>
@@ -1072,10 +1073,18 @@ Dono barcode ek hi stock se bechte hain. Offer wala barcode scan karein to till 
 <ol class="steps">
   <li><span class="ui">Processing</span> kholein aur <span class="ui">New processing</span> dabayein.</li>
   <li><span class="ui">From</span> chunein (shuru mein <span class="ui">Warehouse</span>) aur chahein to <span class="ui">Mill or processed by (optional)</span> mein chakki ka naam likhein.</li>
-  <li><span class="ui">Make into</span> mein woh product dhoondein jo in cheezon se banega.</li>
+  <li><span class="ui">Make into</span> mein woh product dhoondein jo in cheezon se banega. Agar us ki recipe save hai to cheezein khud bhar jati hain (neeche Recipes dekhein).</li>
   <li><span class="ui">Items to send</span> mein har cheez scan karein ya dhoondein aur us ki quantity likhein.</li>
   <li><span class="ui">Send for processing</span> dabayein. Cheezein abhi stock se nikal jati hain, aur order par <span class="ui">At processing</span> likha aata hai.</li>
 </ol>
+<h4>Recipes (maslan garam masala)</h4>
+<p>Ek dafa save kar dein ke kisi product ke 1 kg mein kya kya jata hai, phir agli dafa cheezein khud bhar jayengi.</p>
+<ol class="steps">
+  <li><span class="ui">New processing</span> mein <span class="ui">Make into</span> mein product chunein aur <span class="ui">Quantity to make</span> likhein (maslan 2 kg).</li>
+  <li>Cheezein aur un ki quantity pehle ki tarah add karein (maslan 600 g dalchini aur 400 g elaichi).</li>
+  <li><span class="ui">Catalog</span> permission ho to <span class="ui">Save these items as the recipe for ...</span> tick karein aur <span class="ui">Send for processing</span> dabayein. Recipe 1 kg ke hisaab se save hoti hai (yahan 300 g dalchini aur 200 g elaichi).</li>
+</ol>
+<p>Agli dafa woh product chunein to <span class="ui">Quantity to make</span> mein 1 kg aata hai aur cheezein bhar jati hain. 2 kg ya 2.5 kg likhein to har cheez us ke hisaab se badal jati hai (2.5 kg ke liye 750 g dalchini aur 500 g elaichi). Bhejne se pehle aap koi bhi cheez badal sakte hain. Badli hui miqdaar agli dafa ke liye rakhni ho to <span class="ui">Update the recipe of ...</span> tick karein.</p>
 <h4>Jo wapis aaya, usay receive karein</h4>
 <ol class="steps">
   <li>Order par <span class="ui">Receive</span> dabayein.</li>
@@ -1187,7 +1196,7 @@ Dono barcode ek hi stock se bechte hain. Offer wala barcode scan karein to till 
 <h3>Reports page par sales charts</h3>
 <p>Reports page aap ke chune hue kisi bhi dino ke liye hai:</p>
 <ul>
-  <li><strong>Summary cards</strong>: <span class="ui">Net sales</span>, <span class="ui">Sales</span> ki ginti, <span class="ui">Average basket</span> (ausat bill), <span class="ui">Refunds</span> aur <span class="ui">Gross profit</span>.</li>
+  <li><strong>Summary cards</strong>: <span class="ui">Net sales</span>, <span class="ui">Sales</span> ki ginti, <span class="ui">Average basket</span> (ausat bill), <span class="ui">Discounts</span> (diye gaye bill discount), <span class="ui">Refunds</span> aur <span class="ui">Gross profit</span>.</li>
   <li><span class="ui">Sales by day</span>: chune hue har din ki aamdani, chart aur table mein. Refund usi din ginta hai jis din diya gaya.</li>
   <li><span class="ui">Sales by month</span>: har mahine ki aamdani aur gross profit. Kitne mahine dikhane hain, chunein.</li>
   <li><span class="ui">Sales by hour</span>: din ke sab se masroof ghante. Till par staff ki planning ke liye istemal karein.</li>
@@ -1399,7 +1408,7 @@ Dono barcode ek hi stock se bechte hain. Offer wala barcode scan karein to till 
 <h3>Staff permissions</h3>
 <ol class="steps">
   <li><span class="ui">Staff</span> par manager ya cashier ka menu kholein aur <span class="ui">Permissions</span> dabayein.</li>
-  <li>Manager ke liye: jo kaam usay nahi karna, woh band kar dein. <span class="ui">Void supplier payments</span> alag hai: woh tab tak band rehta hai jab tak aap on na karein. Cashier ke liye: bechne ke ilawa jo kaam woh kar sakta hai, woh on kar dein.</li>
+  <li>Manager ke liye: jo kaam usay nahi karna, woh band kar dein. <span class="ui">Void supplier payments</span> aur <span class="ui">Cost at the till</span> alag hain: woh tab tak band rehte hain jab tak aap on na karein. Cashier ke liye: bechne ke ilawa jo kaam woh kar sakta hai, woh on kar dein.</li>
   <li><span class="ui">Save</span> dabayein.</li>
 </ol>
 <figure data-shot="staff-permissions" class="medium">Manager ki permissions: supplier payments aur reports band hain, aur Void supplier payments abhi band hai, jaise har manager ke liye jab tak owner on na kare.</figure>
@@ -1416,11 +1425,12 @@ Dono barcode ek hi stock se bechte hain. Offer wala barcode scan karein to till 
   <tr><td><span class="ui">Receive stock</span></td><td>Purchase orders ko stock mein receive karna.</td></tr>
   <tr><td><span class="ui">Voids and returns</span></td><td>Sales void karna aur returns lena, internet band hone par till ka cash refund bhi.</td></tr>
   <tr><td><span class="ui">Sell</span></td><td>Till istemal karna.</td></tr>
+  <tr><td><span class="ui">Cost at the till</span></td><td>Bechte waqt har cheez ki cost aur bill ki cost aur margin dekhna. Owner ke on karne tak band, <span class="ui">Reports</span> on ho tab bhi.</td></tr>
   <tr><td><span class="ui">Customers and khata</span></td><td>Customers aur credit limits edit karna, khata payments void karna.</td></tr>
   <tr><td><span class="ui">Reports</span></td><td>Poori dukaan ki sales, profit, stock value, supplier balances, reorder, <span class="ui">Stock overview</span> aur <span class="ui">Product report</span> dekhna, aur dukaan ki cost prices (average aur last cost, margins, profit, stock value, stock movement ki cost, count aur conversion ki values, sale line ki cost, kharchon mein gayi cheezon ki cost). Off ho to ye values chhupi rehti hain. Purchase orders, receiving, supplier statements aur debit notes par supplier bill ki prices nazar aati rehti hain.</td></tr>
   <tr><td><span class="ui">Accounts and expenses</span></td><td>Paise ke accounts add aur edit karna, money in add karna, accounts ke darmiyan paisa shift karna, aur kharche add karna (chapter 15).</td></tr>
 </table>
-<p>Kul 13 switches hain. Naye manager ke liye <span class="ui">Void supplier payments</span> ke ilawa har switch on hota hai; woh har manager ke liye, pehle se maujood ke liye bhi, tab tak band rehta hai jab tak aap on na karein. Naye cashier ka sirf <span class="ui">Sell</span> on hota hai. Tabdeeli us shakhs ke agle click par hi lagoo ho jati hai, dobara sign in ki zaroorat nahi. Kisi ka role badalne se switches us role ki shuruaati haalat par wapis aa jate hain. Owner ke paas hamesha sab kuch hota hai, aur us ke menu mein <span class="ui">Permissions</span> nahi hota.</p>
+<p>Kul 14 switches hain. Naye manager ke liye <span class="ui">Void supplier payments</span> aur <span class="ui">Cost at the till</span> ke ilawa har switch on hota hai; yeh dono har manager ke liye, pehle se maujood ke liye bhi, tab tak band rehte hain jab tak aap on na karein. Naye cashier ka sirf <span class="ui">Sell</span> on hota hai. Tabdeeli us shakhs ke agle click par hi lagoo ho jati hai, dobara sign in ki zaroorat nahi. Kisi ka role badalne se switches us role ki shuruaati haalat par wapis aa jate hain. Owner ke paas hamesha sab kuch hota hai, aur us ke menu mein <span class="ui">Permissions</span> nahi hota.</p>
 
 <h4>Cashier ke liye switch kya kholta hai</h4>
 <p>Cashier ke liye jo switch on ho, woh menu mein us kaam ke zaroori pages bhi khol deta hai.</p>

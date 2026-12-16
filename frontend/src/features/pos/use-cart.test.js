@@ -1,6 +1,12 @@
 import { act, renderHook } from '@testing-library/react';
 import { lineTotal } from '@/lib/pricing';
-import { MAX_CART_LINES, priceCart, toSaleItems, useCart } from './use-cart';
+import {
+  MAX_CART_LINES,
+  itemDiscountError,
+  priceCart,
+  toSaleItems,
+  useCart,
+} from './use-cart';
 
 const daal = {
   id: 'daal',
@@ -98,5 +104,46 @@ describe('priceCart', () => {
     expect(priced.map((line) => line.lineTotal)).toEqual([33_334, lineTotal(755, 33_333, 'weight'), 0]);
     expect(priced[2].available).toBe(false);
     expect(subtotal).toBe(33_334 + 25_166);
+  });
+});
+
+describe('item discount', () => {
+  it('takes the discount off its line, keeps the gross total and sends it with the line', () => {
+    const { result } = renderHook(() => useCart());
+    act(() => result.current.addQuantity(eggs, 12));
+    act(() => result.current.addQuantity(daal, 1_000));
+    act(() => result.current.setDiscount(result.current.lines[0].id, 1_000));
+
+    const { lines, subtotal } = priceCart(result.current.lines, new Map([[eggs.id, eggs], [daal.id, daal]]));
+
+    expect(lines[0]).toMatchObject({ grossTotal: 30_000, discount: 1_000, lineTotal: 29_000 });
+    expect(lines[1]).toMatchObject({ discount: 0, lineTotal: 33_333 });
+    expect(subtotal).toBe(62_333);
+    expect(toSaleItems(result.current.lines)).toEqual([
+      { productId: 'eggs', quantity: 12, discount: 1_000 },
+      { productId: 'daal', quantity: 1_000 },
+    ]);
+
+    act(() => result.current.setDiscount(result.current.lines[0].id, 0));
+    expect(toSaleItems(result.current.lines)[0]).toEqual({ productId: 'eggs', quantity: 12 });
+  });
+
+  it.each([
+    [{ discount: 0, grossTotal: 100, isCashier: true, maxPercent: 0 }, null],
+    [{ discount: 5, grossTotal: 100, isCashier: true, maxPercent: 5 }, null],
+    [{ discount: 6, grossTotal: 100, isCashier: true, maxPercent: 5 }, /at most 5%/],
+    [{ discount: 1, grossTotal: 100, isCashier: true, maxPercent: 0 }, /Cashiers cannot give a discount/],
+    [{ discount: 100, grossTotal: 100, isCashier: false, maxPercent: 0 }, null],
+    [{ discount: 101, grossTotal: 100, isCashier: false, maxPercent: 0 }, /more than the price/],
+    [{ discount: 21, grossTotal: 100, cost: 80, isCashier: false, maxPercent: 0 }, /below its cost/],
+    [{ discount: 20, grossTotal: 100, cost: 80, isCashier: false, maxPercent: 0 }, null],
+    [{ discount: 50, grossTotal: 100, cost: 0, isCashier: false, maxPercent: 0 }, null],
+  ])('checks %o', (input, expected) => {
+    const error = itemDiscountError({ ...input, currencyLabel: 'Rs' });
+    if (expected === null) {
+      expect(error).toBeNull();
+    } else {
+      expect(error).toMatch(expected);
+    }
   });
 });

@@ -212,6 +212,11 @@ const PERMISSIONS = [
   ['receivePurchaseOrders', 'Receive stock', 'Receive purchase orders into stock.'],
   ['voidsAndReturns', 'Voids and returns', 'Void sales and take returns.'],
   ['sell', 'Sell', 'Use the till.'],
+  [
+    'tillCost',
+    'Cost at the till',
+    "See an item's cost in Price check while holding F7. Off until the owner turns it on.",
+  ],
   ['customers', 'Customers and khata', 'Edit customers and credit limits, void khata payments.'],
   [
     'reports',
@@ -249,7 +254,7 @@ export function PermissionsDialog({ member, onClose }) {
       description={
         member.role === 'cashier'
           ? 'Turn on what this cashier may do besides selling. Each switch also opens its pages, and voids and returns or reports show every sale.'
-          : 'Turn off what this manager should not do. Void supplier payments stays off until you turn it on.'
+          : 'Turn off what this manager should not do. Void supplier payments and Cost at the till stay off until you turn them on.'
       }
       pendingLabel="Saving..."
       pending={updatePermissions.isPending}

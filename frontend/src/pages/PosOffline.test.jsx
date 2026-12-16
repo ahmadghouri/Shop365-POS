@@ -186,6 +186,22 @@ describe('PosPage offline', () => {
     expect(await idb.get('keyval', 'signOut')).toBeUndefined();
   });
 
+  it('keeps the cost shown at the till out of the saved catalog', async () => {
+    // A user given the tillCost permission gets each product's avgCost.
+    const products = [daal, biscuits].map((product) => ({
+      ...toCatalogProduct(product),
+      avgCost: 40000,
+    }));
+    mockApi({ ...signedInAs(manager), 'GET /api/products/catalog': ok({ products }) });
+    renderApp('/pos');
+
+    expect(await screen.findByRole('combobox', { name: 'Search products' })).toBeInTheDocument();
+    await waitFor(async () => expect(await idb.get('keyval', 'catalog')).toBeDefined());
+    const saved = (await idb.get('keyval', 'catalog')).value;
+    expect(saved.map((product) => product.id)).toEqual([daal.id, biscuits.id]);
+    expect(JSON.stringify(saved)).not.toMatch(/avgCost/);
+  });
+
   it('takes only cash from a walk-in customer while offline', async () => {
     mockApi({ ...signedInAs(manager), ...catalogRoute([daal, biscuits]) });
     const { user } = renderApp('/pos');

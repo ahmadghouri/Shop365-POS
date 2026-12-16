@@ -242,10 +242,10 @@ async function listProducts({
 }
 
 /** Everything the till sells: active products in active categories, without costs. */
-async function getCatalog() {
+async function getCatalog({ includeCost }) {
   const activeCategoryIds = await Category.distinct('_id', { isActive: true });
   const products = await Product.find({ isActive: true, category: { $in: activeCategoryIds } })
-    .select('name sku category unitType shopOnly salePrice units scaleCode')
+    .select('name sku category unitType shopOnly salePrice units scaleCode processingRecipe avgCost')
     .sort(NAME_ORDER)
     .limit(CATALOG_LIMIT)
     .lean();
@@ -261,6 +261,7 @@ async function getCatalog() {
     return toCatalogProduct(product, {
       shopQuantity: levels.get(id).shop.quantity,
       hasExpiredStock: expired.has(id),
+      includeCost,
     });
   });
 }
@@ -361,6 +362,9 @@ async function updateProduct(
       if (fields.conversion && product._id.equals(fields.conversion.toProduct)) {
         throw badRequest('INVALID_CONVERSION', 'A product cannot be converted into itself');
       }
+      if (fields.processingRecipe?.some((item) => product._id.equals(item.product))) {
+        throw badRequest('INVALID_RECIPE', 'A product cannot be made from itself');
+      }
       if (units !== undefined) {
         await assertBarcodesFree(barcodes, product._id, session);
         product.units = replaceUnits(product, units);
@@ -399,6 +403,7 @@ const IN_USE_CHECKS = Object.freeze([
   [PurchaseOrder, (productId) => ({ 'items.product': productId })],
   [StockCount, (productId) => ({ 'items.product': productId })],
   [Product, (productId) => ({ 'conversion.toProduct': productId })],
+  [Product, (productId) => ({ 'processingRecipe.product': productId })],
   [ProcessingOrder, (productId) => ({ 'output.product': productId })],
 ]);
 

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { BackLink } from '@/components/BackLink';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { DatePicker } from '@/components/form/DatePicker';
@@ -215,17 +216,27 @@ export function PurchaseOrderFormPage() {
   const orderQuery = usePurchaseOrder(purchaseOrderId);
 
   if (!purchaseOrderId) {
-    return <PurchaseOrderForm />;
+    return (
+      <div className="grid gap-6">
+        <BackLink to="/purchase-orders">All purchase orders</BackLink>
+        <PurchaseOrderForm />
+      </div>
+    );
   }
   return (
-    <QueryState query={orderQuery}>
-      {(order) =>
-        order.status === 'draft' ? (
-          <PurchaseOrderForm order={order} />
-        ) : (
-          <FormAlert message={`${order.poNumber} is ${order.status}; only drafts can be edited.`} />
-        )
-      }
-    </QueryState>
+    <div className="grid gap-6">
+      <BackLink to={`/purchase-orders/${purchaseOrderId}`}>Back to the order</BackLink>
+      <QueryState query={orderQuery}>
+        {(order) =>
+          order.status === 'draft' ? (
+            <PurchaseOrderForm order={order} />
+          ) : (
+            <FormAlert
+              message={`${order.poNumber} is ${order.status}; only drafts can be edited.`}
+            />
+          )
+        }
+      </QueryState>
+    </div>
   );
 }

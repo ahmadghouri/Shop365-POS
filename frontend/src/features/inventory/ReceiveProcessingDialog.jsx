@@ -122,7 +122,15 @@ export function ReceiveProcessingDialog({ order, onClose }) {
       <div className="grid items-start gap-4 sm:grid-cols-2">
         <FormField
           label="Received quantity"
-          hint={kaat < 0 && `Extra weight ${kaatText(kaat, sent, output.unitType)}`}
+          hint={
+            [
+              order.plannedQuantity &&
+                `To make: ${formatQuantity(order.plannedQuantity, output.unitType)}`,
+              kaat < 0 && `Extra weight ${kaatText(kaat, sent, output.unitType)}`,
+            ]
+              .filter(Boolean)
+              .join('. ') || null
+          }
         >
           <QuantityInput
             unitType={output.unitType}

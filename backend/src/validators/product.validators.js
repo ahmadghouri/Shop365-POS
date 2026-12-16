@@ -137,9 +137,31 @@ const conversion = z
   .transform(({ toProductId, quantity }) => ({ toProduct: toProductId, quantity }))
   .nullable();
 
+const MAX_RECIPE_ITEMS = 50;
+
+// Processing recipe: base units of each input per price unit of this product; [] removes it.
+const processingRecipe = z
+  .array(
+    z
+      .object({
+        productId: objectId('product id'),
+        quantity: z
+          .int('Quantity must be a whole number')
+          .min(1, 'Quantity must be at least 1')
+          .max(MAX_QUANTITY, 'Quantity is too large'),
+      })
+      .strict()
+      .transform(({ productId, quantity }) => ({ product: productId, quantity })),
+    { error: 'The recipe must be a list' },
+  )
+  .max(MAX_RECIPE_ITEMS, `At most ${MAX_RECIPE_ITEMS} products in a recipe`)
+  .refine((items) => new Set(items.map((item) => item.product)).size === items.length, {
+    message: 'Each product can appear only once',
+  });
+
 // `unitType` is not accepted: it is fixed when the product is created.
 const updateProductBody = z
-  .object({ ...editableFields, units: editedUnits, conversion })
+  .object({ ...editableFields, units: editedUnits, conversion, processingRecipe })
   .partial()
   .strict()
   .refine((value) => Object.keys(value).length > 0, {

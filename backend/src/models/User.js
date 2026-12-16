@@ -15,14 +15,16 @@ const PERMISSIONS = Object.freeze([
   'receivePurchaseOrders',
   'voidsAndReturns',
   'sell',
+  'tillCost',
   'customers',
   'reports',
   'accounts',
 ]);
+// Off for every manager until the owner turns them on.
+const OWNER_GRANTED = Object.freeze(['voidSupplierPayments', 'tillCost']);
 // Each switchable role's permissions before any switch. A super_admin always has all.
 const ROLE_PERMISSIONS = Object.freeze({
-  // Voiding a supplier payment stays off until the owner turns it on.
-  manager: Object.freeze(PERMISSIONS.filter((key) => key !== 'voidSupplierPayments')),
+  manager: Object.freeze(PERMISSIONS.filter((key) => !OWNER_GRANTED.includes(key))),
   cashier: Object.freeze(['sell']),
 });
 

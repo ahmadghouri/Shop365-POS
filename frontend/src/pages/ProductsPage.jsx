@@ -231,13 +231,13 @@ export function ProductsPage() {
         product.shopOnly ? (
           '-'
         ) : (
-          <StockLevel level={product.stock.warehouse} product={product} />
+          <StockLevel level={product.stock.warehouse} product={product} totalOnly />
         ),
     },
     {
       id: 'shop',
       header: 'Shop',
-      cell: (product) => <StockLevel level={product.stock.shop} product={product} />,
+      cell: (product) => <StockLevel level={product.stock.shop} product={product} totalOnly />,
     },
     {
       id: 'status',

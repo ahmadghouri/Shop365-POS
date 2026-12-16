@@ -1,5 +1,6 @@
 import { Link, useParams, useSearchParams } from 'react-router';
 import { PackageCheck, Pencil, Send, X } from 'lucide-react';
+import { BackLink } from '@/components/BackLink';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { DataTable } from '@/components/data-table/DataTable';
@@ -271,6 +272,9 @@ export function PurchaseOrderDetailPage() {
   const orderQuery = usePurchaseOrder(purchaseOrderId);
 
   return (
-    <QueryState query={orderQuery}>{(order) => <PurchaseOrderDetail order={order} />}</QueryState>
+    <div className="grid gap-6">
+      <BackLink to="/purchase-orders">All purchase orders</BackLink>
+      <QueryState query={orderQuery}>{(order) => <PurchaseOrderDetail order={order} />}</QueryState>
+    </div>
   );
 }

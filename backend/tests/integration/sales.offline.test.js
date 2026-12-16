@@ -368,6 +368,38 @@ describe('POST /api/sales/offline', () => {
     expect(short.body.error.code).toBe('CASH_INSUFFICIENT');
     expect(await Sale.countDocuments()).toBe(1);
   });
+  it('keeps an item discount and its cashier limit', async () => {
+    const cashier = await loginAs('cashier');
+    const manager = await loginAs('manager');
+    const surf = await createSurf();
+    const line = { ...byRate(surf, 2, 30_000), discount: 2000 };
+
+    const capped = await syncSale(cashier.accessToken, { items: [line], expectedTotal: 58_000 }).expect(400);
+    const synced = await syncSale(manager.accessToken, { items: [line], expectedTotal: 58_000 }).expect(201);
+
+    expect(capped.body.error.code).toBe('DISCOUNT_NOT_ALLOWED');
+    expect(synced.body.data.sale.items[0]).toMatchObject({ discount: 2000, lineTotal: 58_000 });
+  });
+
+  it('syncs a paid bill whose discount is below the cost now', async () => {
+    const manager = await loginAs('manager');
+    const surf = await createSurf();
+
+    await syncSale(manager.accessToken, {
+      items: [{ ...byRate(surf, 1, 30_000), discount: 10_000 }],
+      expectedTotal: 20_000,
+    }).expect(201);
+  });
+
+  it('refuses an item discount on an offline return', async () => {
+    const manager = await loginAs('manager');
+    const surf = await createSurf();
+
+    await syncReturn(manager.accessToken, {
+      items: [{ ...byRate(surf, 1, 30_000), discount: 100 }],
+      expectedTotal: 30_000,
+    }).expect(400);
+  });
 });
 
 describe('POST /api/sales/returns/offline', () => {

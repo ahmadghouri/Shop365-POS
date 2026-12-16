@@ -2,7 +2,7 @@ const request = require('supertest');
 const { createApp } = require('../../src/app');
 const { StockBatch } = require('../../src/models/StockBatch');
 const { useTestDatabase } = require('../helpers/db');
-const { createUserAndLogin } = require('../helpers/auth');
+const { MANAGER_PERMISSIONS, createUserAndLogin } = require('../helpers/auth');
 const { createCategory, createProduct } = require('../helpers/fixtures');
 
 useTestDatabase();
@@ -93,10 +93,30 @@ describe('GET /api/products/catalog', () => {
         },
       ],
       scaleCode: 101,
+      processingRecipe: [],
       shopQuantity: 7250,
       hasExpiredStock: false,
     });
     expect(JSON.stringify(products)).not.toMatch(/avgCost|lastCost/);
+  });
+
+  it('adds the average cost only for users given the tillCost permission', async () => {
+    const admin = await loginAs('super_admin');
+    const manager = await loginAs('manager');
+    const category = await createCategory();
+    await createProduct({ category, name: 'Daal', avgCost: 40_000, lastCost: 41_000 });
+
+    const [hidden] = await getCatalog(manager.accessToken);
+    expect(hidden).not.toHaveProperty('avgCost');
+    const [owner] = await getCatalog(admin.accessToken);
+    expect(owner.avgCost).toBe(40_000);
+    expect(owner).not.toHaveProperty('lastCost');
+
+    await authed('put', `/api/admin/users/${manager.user.id}/permissions`, admin.accessToken)
+      .send({ permissions: { ...MANAGER_PERMISSIONS, tillCost: true } })
+      .expect(200);
+    const [granted] = await getCatalog(manager.accessToken);
+    expect(granted.avgCost).toBe(40_000);
   });
 
   it('flags products with expired stock still in the shop', async () => {

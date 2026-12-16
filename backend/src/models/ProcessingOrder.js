@@ -3,6 +3,8 @@ const { UNIT_TYPES } = require('./Product');
 const { LOCATIONS } = require('./Stock');
 
 const PROCESSING_STATUSES = Object.freeze(['in_process', 'received', 'cancelled']);
+/** One product made into another (chana daal into besan), or several mixed into one (masala). */
+const PROCESSING_KINDS = Object.freeze(['single', 'mix']);
 
 /** A product sent to the mill. `unitCost` is its avgCost when sent, paisa per price unit. */
 const inputSchema = new Schema(
@@ -42,11 +44,15 @@ const processingOrderSchema = new Schema(
   {
     processingNumber: { type: String, required: true, unique: true },
     status: { type: String, enum: PROCESSING_STATUSES, default: 'in_process' },
+    // Null on orders sent before it was asked: read from their number of inputs.
+    kind: { type: String, enum: PROCESSING_KINDS, default: null },
     fromLocation: { type: String, enum: LOCATIONS, required: true },
     inputs: { type: [inputSchema], required: true },
     // Paisa: the inputs at their unitCost.
     inputValue: { type: Number, required: true, min: 0 },
     output: { type: outputSchema, required: true },
+    // Base units of the output it should make; null on orders sent before it was asked for.
+    plannedQuantity: { type: Number, min: 1, default: null },
     // The mill or person doing the work.
     processor: { type: String, trim: true, maxlength: 120, default: '' },
     note: { type: String, trim: true, maxlength: 500, default: '' },
@@ -117,6 +123,7 @@ function toPublicProcessingOrder(order, { includeCost = false } = {}) {
     id: String(order._id),
     processingNumber: order.processingNumber,
     status: order.status,
+    kind: order.kind ?? (order.inputs.length > 1 ? 'mix' : 'single'),
     fromLocation: order.fromLocation,
     inputs: order.inputs.map((input) => ({
       ...toPublicProduct(input),
@@ -125,6 +132,7 @@ function toPublicProcessingOrder(order, { includeCost = false } = {}) {
     })),
     ...(includeCost ? { inputValue: order.inputValue } : {}),
     output: toPublicProduct(order.output),
+    plannedQuantity: order.plannedQuantity ?? null,
     processor: order.processor,
     note: order.note,
     createdBy: toUserRef(order.createdBy),
@@ -143,4 +151,9 @@ function toPublicProcessingOrder(order, { includeCost = false } = {}) {
 
 const ProcessingOrder = model('ProcessingOrder', processingOrderSchema);
 
-module.exports = { ProcessingOrder, PROCESSING_STATUSES, toPublicProcessingOrder };
+module.exports = {
+  ProcessingOrder,
+  PROCESSING_STATUSES,
+  PROCESSING_KINDS,
+  toPublicProcessingOrder,
+};

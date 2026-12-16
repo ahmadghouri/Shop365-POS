@@ -60,6 +60,7 @@ export function createOfflineSale({ requestId, offlineNo, lines, subtotal, disco
         quantity: line.quantity,
         unitPrice: line.unitPrice,
         regularPrice: line.regularPrice ?? null,
+        discount: line.discount ?? 0,
         lineTotal: line.lineTotal,
       })),
       subtotal,

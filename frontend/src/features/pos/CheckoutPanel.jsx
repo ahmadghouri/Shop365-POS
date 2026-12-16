@@ -25,10 +25,16 @@ const QUICK_CASH = [50_000, 100_000, 500_000];
 /** The backend accepts a payment reference of at most this many characters. */
 const MAX_REFERENCE_LENGTH = 40;
 
-/** Mirrors the backend check; the backend still decides (DISCOUNT_NOT_ALLOWED). */
-function discountError({ discount, subtotal, isCashier, maxPercent, currencyLabel }) {
+/**
+ * Mirrors the backend check; the backend still decides (DISCOUNT_NOT_ALLOWED, DISCOUNT_BELOW_COST).
+ * `cost` is the cart's cost when the till knows it, so the bill is never discounted below it.
+ */
+function discountError({ discount, subtotal, cost, isCashier, maxPercent, currencyLabel }) {
   if (discount > subtotal) {
     return 'The discount cannot be more than the subtotal.';
+  }
+  if (discount > 0 && cost !== undefined && subtotal - discount < cost) {
+    return 'This takes the bill below its cost. Give less.';
   }
   if (isCashier && discount * 100 > subtotal * maxPercent) {
     if (maxPercent === 0) {
@@ -71,10 +77,12 @@ function creditError({ customer, credit, total, currencyLabel }) {
  * `{ discount, cashReceived, expectedTotal, customerId, creditAmount, print }` (no customer fields
  * for a walk-in sale); a non-cash sale sends `paymentMethod` and `paymentReference` instead of
  * `cashReceived`. `print` is true for "Complete & print". `offline` allows only a cash sale without a
- * customer: khata and the other methods need the server.
+ * customer: khata and the other methods need the server. `cost` (from `cartCost`, never shown here)
+ * only stops a bill discount below it; the cost itself is in Price check, while F7 is held.
  */
 export function CheckoutPanel({
   subtotal,
+  cost,
   canCheckout,
   isCashier,
   maxCashierDiscountPercent,
@@ -100,6 +108,7 @@ export function CheckoutPanel({
   const discountProblem = discountError({
     discount: discount ?? 0,
     subtotal,
+    cost,
     isCashier,
     maxPercent: maxCashierDiscountPercent,
     currencyLabel,

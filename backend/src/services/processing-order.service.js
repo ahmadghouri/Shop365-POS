@@ -117,8 +117,39 @@ async function loadProducts({ fromLocation, inputs, outputProductId }, session) 
   return byId;
 }
 
+/**
+ * A mix by weight or volume cannot use more than it makes: its items in the output's unit type
+ * (other items, such as oil by the litre in a masala by the kg, are not counted) add up to at most
+ * `plannedQuantity`. Pieces are not limited: 3 soaps can make 1 gift pack.
+ */
+function assertMixFits({ kind, plannedQuantity, lines, output }) {
+  if (kind !== 'mix' || plannedQuantity === undefined || output.unitType === 'piece') {
+    return;
+  }
+  const used = lines
+    .filter((line) => line.unitType === output.unitType)
+    .reduce((total, line) => total + line.quantity, 0);
+  if (used > plannedQuantity) {
+    throw badRequest(
+      'MIX_OVER_QUANTITY',
+      'The items add up to more than the quantity to make. Lower them.',
+      [{ used, plannedQuantity }],
+    );
+  }
+}
+
 async function recordProcessingOrder(
-  { userId, clientRequestId, fromLocation, inputs, outputProductId, processor, note },
+  {
+    userId,
+    clientRequestId,
+    fromLocation,
+    inputs,
+    outputProductId,
+    kind = inputs.length === 1 ? 'single' : 'mix',
+    plannedQuantity,
+    processor,
+    note,
+  },
   session,
 ) {
   const products = await loadProducts({ fromLocation, inputs, outputProductId }, session);
@@ -127,6 +158,7 @@ async function recordProcessingOrder(
     return { product: _id, productName: name, unitType, quantity, unitCost: avgCost };
   });
   const output = products.get(outputProductId);
+  assertMixFits({ kind, plannedQuantity, lines, output });
 
   const [order] = await ProcessingOrder.create(
     [
@@ -139,6 +171,8 @@ async function recordProcessingOrder(
           0,
         ),
         output: { product: output._id, productName: output.name, unitType: output.unitType },
+        kind,
+        plannedQuantity: plannedQuantity ?? null,
         processor,
         note,
         createdBy: userId,

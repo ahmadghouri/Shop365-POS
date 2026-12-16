@@ -68,9 +68,9 @@ out every user whose role changed. Running it again changes nothing.
 ## Staff permissions
 
 A super_admin switches individual shop actions on or off per manager and per
-cashier (Staff → Permissions). There are 13 switches (`PERMISSIONS` in
+cashier (Staff → Permissions). There are 14 switches (`PERMISSIONS` in
 `models/User.js`, one row each in `frontend/src/features/staff/StaffDialogs.jsx`).
-A manager starts with every switch ON except `voidSupplierPayments`; a cashier starts with only `sell` ON. For a manager, viewing pages is always allowed and a
+A manager starts with every switch ON except `voidSupplierPayments` and `tillCost`; a cashier starts with only `sell` ON. For a manager, viewing pages is always allowed and a
 switch only controls actions, except `reports`, which also hides cost prices.
 For a cashier, a switch also opens the pages and API areas that action needs
 (see [Cashier access](#cashier-access)).
@@ -87,6 +87,7 @@ For a cashier, a switch also opens the pages and API areas that action needs
 | `receivePurchaseOrders` | Receive purchase orders (a "paid now" amount above 0 also needs `supplierPayments`) |
 | `voidsAndReturns` | Void sales and record returns |
 | `sell` | Sell at the till |
+| `tillCost` | See each cart line's cost and the bill's cost and margin at the till: `GET /api/products/catalog` adds each product's `avgCost`. Independent of `reports`. OFF by default for every manager and cashier, also for managers added before the switch existed; the super_admin always sees it. The till's offline copy of the catalog never keeps the cost |
 | `customers` | Edit customers and their credit limits, and void khata payments. Adding a customer and taking a khata payment need only `sell` |
 | `reports` | All reports, profit and the shop's cost prices, and for a cashier the cash counts list (read only). Without it, the sales summary shows only the user's own sales without profit (a cashier's only for today), the other reports return 403, and responses omit cost fields (see below) |
 | `accounts` | "Accounts and expenses": add and edit money accounts, record money in, move money between accounts, and add expenses. Voiding money in, a move or an expense stays super_admin only |
@@ -197,6 +198,9 @@ these fields (the keys are absent, not zero) and the UI hides their columns:
 
 Sending `avgCost` to `POST /api/products` or `PATCH /api/products/:id` also
 needs `reports` (403 `PERMISSION_DENIED` otherwise).
+
+The till has its own switch: `GET /api/products/catalog` adds `avgCost` only with
+`tillCost`, whatever `reports` says.
 
 Supplier bill prices stay visible to staff with the purchase switches,
 because they type them: purchase order and receive costs, supplier statements,

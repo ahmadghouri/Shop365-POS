@@ -42,8 +42,9 @@ function aggregateSales(match, timezone) {
             $group: {
               _id: null,
               saleCount: { $sum: 1 },
-              grossSales: { $sum: '$subtotal' },
-              discounts: { $sum: '$discount' },
+              // Gross is before item discounts; discounts count item and bill discounts.
+              grossSales: { $sum: { $add: ['$subtotal', { $sum: '$items.discount' }] } },
+              discounts: { $sum: { $add: ['$discount', { $sum: '$items.discount' }] } },
               netSales: { $sum: '$total' },
               cost: { $sum: SALE_COST },
               costPendingLines: { $sum: COST_PENDING_LINES },

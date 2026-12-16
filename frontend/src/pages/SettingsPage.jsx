@@ -254,7 +254,7 @@ function SettingsForm({ settings }) {
       </FormField>
       <FormField
         label="Cashier discount limit (%)"
-        hint="The largest bill discount a cashier can give. Managers can discount up to the subtotal."
+        hint="The largest discount a cashier can give, on the bill and on each item. Managers and the owner have no limit."
         error={form.errors.maxCashierDiscountPercent}
       >
         <Input

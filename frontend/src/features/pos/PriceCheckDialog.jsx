@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { TriangleAlert } from 'lucide-react';
 import { FormField } from '@/components/form/FormField';
 import { QuantityInput } from '@/components/form/QuantityInput';
@@ -15,6 +15,57 @@ import { cn } from '@/lib/utils';
 import { formatRate } from './pos-format';
 import { ProductSearch } from './ProductSearch';
 import { keepOpenWhileSearching } from './search-escape';
+
+// Held down to see the cost; let go and it hides again.
+export const SHOW_COST_KEY = 'F7';
+
+/** True while `key` is held down (and the window has focus), only while `enabled`. */
+function useKeyHeld(key, enabled) {
+  const [held, setHeld] = useState(false);
+
+  useEffect(() => {
+    if (!enabled) return undefined;
+    const press = (event) => {
+      if (event.key !== key) return;
+      event.preventDefault();
+      setHeld(true);
+    };
+    const release = (event) => {
+      if (event.key === key) setHeld(false);
+    };
+    const reset = () => setHeld(false);
+    window.addEventListener('keydown', press);
+    window.addEventListener('keyup', release);
+    window.addEventListener('blur', reset);
+    return () => {
+      window.removeEventListener('keydown', press);
+      window.removeEventListener('keyup', release);
+      window.removeEventListener('blur', reset);
+      setHeld(false);
+    };
+  }, [key, enabled]);
+
+  return held;
+}
+
+/**
+ * The product's cost, one small line, only while F7 is held down, so a customer at the counter
+ * does not see it. Shown only to people whose catalog has the cost (`tillCost`).
+ */
+function HeldCost({ product, currencyLabel }) {
+  const shown = useKeyHeld(SHOW_COST_KEY, true);
+  if (!shown) {
+    return null;
+  }
+  return (
+    <p aria-label="Cost" className="text-sm text-muted-foreground tabular-nums">
+      Cost{' '}
+      {product.avgCost > 0
+        ? formatRate(product.avgCost, product.unitType, currencyLabel)
+        : 'not known yet'}
+    </p>
+  );
+}
 
 /** Prices any typed amount from the rate, such as 1.7 kg at Rs 480/kg. */
 function CustomPrice({ product, currencyLabel, initialQuantity = null }) {
@@ -112,6 +163,10 @@ export function PriceCheckDialog({ open, onOpenChange, products, currencyLabel, 
                   </li>
                 ))}
               </ul>
+            )}
+            {/* The catalog has the cost only for people allowed to see it at the till. */}
+            {product.avgCost !== undefined && (
+              <HeldCost key={product.id} product={product} currencyLabel={currencyLabel} />
             )}
             {/* A scale label pre-fills its weight. */}
             <CustomPrice
