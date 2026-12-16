@@ -405,7 +405,7 @@ describe('PriceChangePage', () => {
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
   });
 
-  it('opens from the Products page header', async () => {
+  it('opens from the Products page header and goes back to it', async () => {
     mockApi({
       ...routes,
       'GET /api/products?page=1&status=active': ok({
@@ -419,6 +419,38 @@ describe('PriceChangePage', () => {
     await screen.findByRole('heading', { name: 'Products' });
     await user.click(within(screen.getByRole('main')).getByRole('link', { name: 'Price change' }));
     expect(await screen.findByRole('heading', { name: 'Price change' })).toBeInTheDocument();
+
+    await user.click(within(screen.getByRole('main')).getByRole('link', { name: 'Products' }));
+    expect(await screen.findByRole('heading', { name: 'Products' })).toBeInTheDocument();
+  });
+
+  it('goes back to the previous page from the header Back button', async () => {
+    mockApi({
+      ...routes,
+      'GET /api/products?page=1&status=active': ok({
+        products: [daal, biscuits],
+        pagination: onePage(2),
+      }),
+      'GET /api/categories?status=all': ok({ categories: [] }),
+    });
+    const { user } = renderApp('/products');
+    await screen.findByRole('heading', { name: 'Products' });
+    await user.click(within(screen.getByRole('main')).getByRole('link', { name: 'Price change' }));
+    await screen.findByRole('heading', { name: 'Price change' });
+
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    expect(await screen.findByRole('heading', { name: 'Products' })).toBeInTheDocument();
+  });
+
+  it('goes to the dashboard from Back when the page was opened directly', async () => {
+    const { user } = await openPage();
+
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    expect(
+      await screen.findByRole('heading', { name: `Welcome, ${manager.name}` }),
+    ).toBeInTheDocument();
+    // The dashboard is home: there is nothing to go back to.
+    expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument();
   });
 
   it('is only for staff with the catalog permission', async () => {

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Tag, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { BackLink } from '@/components/BackLink';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import {
@@ -308,6 +309,7 @@ export function PriceChangePage() {
 
   return (
     <div className="grid gap-6">
+      <BackLink to="/products">Products</BackLink>
       <PageHeader
         title="Price change"
         description="Scan an item, or search a product to list its price and all its units. Type the new prices, then update them all at once."

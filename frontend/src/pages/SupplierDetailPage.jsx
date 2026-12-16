@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useParams } from 'react-router';
 import { Pencil } from 'lucide-react';
+import { BackLink } from '@/components/BackLink';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { DetailList } from '@/components/DetailList';
@@ -103,8 +104,11 @@ export function SupplierDetailPage() {
   const supplierQuery = useSupplier(supplierId);
 
   return (
-    <QueryState query={supplierQuery}>
-      {(supplier) => <SupplierDetail supplier={supplier} />}
-    </QueryState>
+    <div className="grid gap-6">
+      <BackLink to="/suppliers">All suppliers</BackLink>
+      <QueryState query={supplierQuery}>
+        {(supplier) => <SupplierDetail supplier={supplier} />}
+      </QueryState>
+    </div>
   );
 }

@@ -49,6 +49,12 @@ You arrive at the **Dashboard**. Accounts are created by the owner. There is no
 The menu is on the left side of the screen. On a small screen, press the menu
 button at the top left to open it.
 
+Next to it, **Back** returns to the page you were on before, like the
+browser's back button. On a page you opened directly in a new tab (from a link
+or a bookmark) it goes to the Dashboard. The Dashboard itself has no **Back**. A detail page, such as one sale or one
+supplier, also has a link at the top back to its list, for example
+**All sales**.
+
 | Menu item | Who sees it |
 |---|---|
 | **Dashboard** | Everyone |

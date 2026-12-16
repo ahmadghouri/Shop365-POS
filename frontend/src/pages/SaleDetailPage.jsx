@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useParams } from 'react-router';
 import { Ban, Undo2 } from 'lucide-react';
+import { BackLink } from '@/components/BackLink';
 import { Button } from '@/components/ui/button';
 import { DataTable } from '@/components/data-table/DataTable';
 import { DetailList } from '@/components/DetailList';
@@ -265,5 +266,10 @@ export function SaleDetailPage() {
   const { saleId } = useParams();
   const saleQuery = useSale(saleId);
 
-  return <QueryState query={saleQuery}>{(sale) => <SaleDetail sale={sale} />}</QueryState>;
+  return (
+    <div className="grid gap-6">
+      <BackLink to="/sales">All sales</BackLink>
+      <QueryState query={saleQuery}>{(sale) => <SaleDetail sale={sale} />}</QueryState>
+    </div>
+  );
 }

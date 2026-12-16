@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useParams } from 'react-router';
 import { Pencil } from 'lucide-react';
+import { BackLink } from '@/components/BackLink';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { DetailList } from '@/components/DetailList';
@@ -75,8 +76,11 @@ export function CustomerDetailPage() {
   const customerQuery = useCustomer(customerId);
 
   return (
-    <QueryState query={customerQuery}>
-      {(customer) => <CustomerDetail customer={customer} />}
-    </QueryState>
+    <div className="grid gap-6">
+      <BackLink to="/customers">All customers</BackLink>
+      <QueryState query={customerQuery}>
+        {(customer) => <CustomerDetail customer={customer} />}
+      </QueryState>
+    </div>
   );
 }
