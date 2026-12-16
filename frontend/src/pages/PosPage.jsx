@@ -41,6 +41,7 @@ import { isReceiptCode } from '@/features/sales/invoice-number';
 import { ReturnSaleDialog } from '@/features/sales/ReturnSaleDialog';
 import { useSettings } from '@/features/settings/use-settings';
 import { useShortcuts } from '@/features/shortcuts/shortcuts';
+import { useVoidLog } from '@/features/void-items/void-log';
 import { useOnline } from '@/hooks/use-online';
 import { isNetworkError } from '@/lib/api-client';
 
@@ -55,6 +56,7 @@ export function PosPage() {
   const { data: settings } = useSettings();
   const catalog = usePosCatalog();
   const cart = useCart();
+  const voidLog = useVoidLog();
   const completeSale = useCompleteSale();
   const offlineBills = useOfflineBills();
   const online = useOnline();
@@ -134,6 +136,39 @@ export function PosPage() {
     cart.clear();
     completeSale.reset();
     searchInputRef.current?.focus();
+  }
+
+  // Items taken off a bill before payment are logged (Void items report); a sale or a hold is not.
+  function removeLine(lineId) {
+    voidLog.record(
+      'removed',
+      lines.filter((line) => line.id === lineId),
+      cart.requestId,
+    );
+    cart.remove(lineId);
+  }
+
+  function setLineCount(lineId, count) {
+    voidLog.record(
+      'reduced',
+      lines.filter((line) => line.id === lineId),
+      cart.requestId,
+      count,
+    );
+    cart.setCount(lineId, count);
+  }
+
+  function clearBill() {
+    voidLog.record('cleared', lines, cart.requestId);
+    clearCart();
+  }
+
+  function deleteHeldBill(id) {
+    const bill = heldBills.bills.find((held) => held.id === id);
+    if (bill) {
+      voidLog.record('heldDeleted', priceCart(bill.lines, productsById).lines, bill.requestId);
+    }
+    heldBills.remove(id);
   }
 
   // Offline, or when the server cannot be reached, a cash sale is saved here and synced later.
@@ -297,7 +332,7 @@ export function PosPage() {
                 description="Every item in this sale is removed."
                 confirmLabel="Clear cart"
                 destructive
-                onConfirm={clearCart}
+                onConfirm={clearBill}
               >
                 <Button
                   ref={clearButtonRef}
@@ -315,8 +350,8 @@ export function PosPage() {
             lines={lines}
             currencyLabel={currencyLabel}
             issues={issues}
-            onSetCount={cart.setCount}
-            onRemove={cart.remove}
+            onSetCount={setLineCount}
+            onRemove={removeLine}
             onSetDiscount={cart.setDiscount}
             discountRules={discountRules}
           />
@@ -386,7 +421,7 @@ export function PosPage() {
         currencyLabel={currencyLabel}
         timeZone={settings?.timezone}
         onResume={resumeBill}
-        onRemove={heldBills.remove}
+        onRemove={deleteHeldBill}
         onCloseAutoFocus={focusSearch}
       />
 

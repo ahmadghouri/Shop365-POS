@@ -63,6 +63,7 @@ supplier, also has a link at the top back to its list, for example
 | **Customers** | Everyone who is allowed to sell |
 | **Reports** | Manager and owner (if reports are switched on) |
 | **Cash counts** | Manager and owner (a cashier only if the owner switched on **Reports**) |
+| **Void items** | Manager and owner (a cashier only if the owner switched on **Reports**) |
 | **Catalog:** **Products**, **Price change**, **Categories** | Manager and owner (**Price change** needs the Catalog switch) |
 | **Inventory:** **Stock overview**, **Transfers**, **Stock movements**, **Expiry**, **Stock counts**, **Conversions**, **Processing** | Manager and owner (**Stock overview** needs reports switched on) |
 | **Purchasing:** **Purchase orders**, **Auto orders**, **Suppliers**, **Reorder** | Manager and owner (**Reorder** needs reports switched on) |
@@ -1223,6 +1224,41 @@ manager sees "Ask the owner to choose one." While Cash has no account, the
 same warning shows under the page title. Once the owner chooses the account,
 approve the count as usual.
 
+### Void items
+
+The till keeps a record of every item taken off a bill before payment. Open
+**Void items** (under **Cash counts** in the menu) to see them. It shows today
+first; choose other days or one cashier with the filters.
+
+An item counts as a void when the cashier:
+
+- presses the bin next to it in the cart (**Item removed**),
+- lowers its count with **-** or by typing a smaller number (**Quantity
+  lowered**, only the part taken off),
+- clears the whole cart (**Bill cleared**), or
+- deletes a held bill (**Held bill deleted**).
+
+Holding a bill, completing a sale and returns are not voids.
+
+Each row shows the time, the cashier, the item, how much, what it was worth at
+the till price, and how it was voided. The **Bill** column says whether that
+bill was still sold: **Still sold as INV-000042** (red, with a link to the
+sale) or **Not sold**. The boxes above the list show each cashier's total on
+the chosen days.
+
+What to look for:
+
+- **Still sold** voids. A cashier who scans an item, takes the money for it,
+  then removes it before completing the sale leaves exactly this.
+- A cashier with many more voids, or a much bigger value, than the others.
+- The same item voided again and again.
+
+A void is not wrong by itself: customers change their mind and items get
+scanned twice. Ask about a pattern, not a single void.
+
+A till that is offline keeps its voids and sends them once the internet is
+back, so they can show up late.
+
 ### Stock overview and product report
 
 Open **Stock overview** (needs reports switched on). It shows what your stock
@@ -1596,11 +1632,13 @@ starts using the POS.
 1. Check every cashier's count on **Cash counts**, and ask about any **Short by**.
    Take the handed-over cash, then **Approve** each right count, or **Reject**
    it and ask the cashier to count again (see [Cash counts](#cash-counts)).
-2. If you sold at the till, count your own cash too (see
+2. Look at today's **Void items**, especially any **Still sold** voids (see
+   [Void items](#void-items)).
+3. If you sold at the till, count your own cash too (see
    [Count your cash before closing](#count-your-cash-before-closing)); another
    manager or the owner approves a manager's count. Record any cash taken to
    the bank with **Move money** (see [Money accounts](#money-accounts)).
-3. Check that today's backup was made (see [BACKUP.md](BACKUP.md)).
+4. Check that today's backup was made (see [BACKUP.md](BACKUP.md)).
 
 ### Every week
 

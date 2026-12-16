@@ -45,6 +45,7 @@ import { SupplierDetailPage } from '@/pages/SupplierDetailPage';
 import { SupplierPaymentsPage } from '@/pages/SupplierPaymentsPage';
 import { SuppliersPage } from '@/pages/SuppliersPage';
 import { TransfersPage } from '@/pages/TransfersPage';
+import { VoidItemsPage } from '@/pages/VoidItemsPage';
 
 export function AppRoutes() {
   return (
@@ -82,6 +83,7 @@ export function AppRoutes() {
             {/* Management reviews the counts, so it always gets in. */}
             <Route element={<RoleRoute access={['reports']} />}>
               <Route path="/cash-counts" element={<CashCountsPage />} />
+              <Route path="/void-items" element={<VoidItemsPage />} />
             </Route>
             <Route element={<RoleRoute access={PAGE_ACCESS.products} />}>
               <Route path="/products" element={<ProductsPage />} />

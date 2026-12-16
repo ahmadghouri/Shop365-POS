@@ -11,6 +11,7 @@ import {
   Landmark,
   LayoutDashboard,
   ListChecks,
+  ListX,
   Package,
   PackagePlus,
   ReceiptText,
@@ -60,6 +61,7 @@ export const NAV_ITEMS = [
   },
   { to: '/reports', label: 'Reports', icon: TrendingUp, permission: 'reports', shortcut: 'Alt+5' },
   { to: '/cash-counts', label: 'Cash counts', icon: Coins, access: ['reports'] },
+  { to: '/void-items', label: 'Void items', icon: ListX, access: ['reports'] },
   {
     to: '/products',
     label: 'Products',
