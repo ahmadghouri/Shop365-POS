@@ -9,16 +9,19 @@ const now = () => new Date().toISOString();
 // Saving is best effort: without a saved copy the till only loses its offline fallback.
 const ignore = () => {};
 
-/** Saves `value` as the offline copy of `key` and returns it as query data `{ value, savedAt, offline }`. */
-export function saveCopy(key, value, savedAt = now()) {
-  idb.set('keyval', key, { value, savedAt }).catch(ignore);
+/**
+ * Saves `toCopy(value)` (all of it by default) as the offline copy of `key` and returns `value` as
+ * query data `{ value, savedAt, offline }`.
+ */
+export function saveCopy(key, value, savedAt = now(), toCopy = (all) => all) {
+  idb.set('keyval', key, { value: toCopy(value), savedAt }).catch(ignore);
   return { value, savedAt, offline: false };
 }
 
 /** Runs `load()` and saves a copy; when it gets no response, returns the saved copy (`offline: true`). */
-export async function loadWithCopy(key, load) {
+export async function loadWithCopy(key, load, toCopy) {
   try {
-    return saveCopy(key, await load());
+    return saveCopy(key, await load(), undefined, toCopy);
   } catch (error) {
     const saved = isNetworkError(error) ? await idb.get('keyval', key).catch(ignore) : null;
     if (!saved) {

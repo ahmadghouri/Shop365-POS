@@ -49,6 +49,12 @@ function TotalRow({ label, value, className }) {
   );
 }
 
+// Margin left after the discount, as a % of the total like the margins report.
+function marginText(total, cost, money) {
+  const margin = total - cost;
+  return total > 0 ? `${money(margin)} (${Math.round((margin * 1000) / total) / 10}%)` : money(margin);
+}
+
 /** Mirrors the backend khata checks; the backend still decides (CREDIT_LIMIT_EXCEEDED). */
 function creditError({ customer, credit, total, currencyLabel }) {
   if (credit > total) {
@@ -71,10 +77,12 @@ function creditError({ customer, credit, total, currencyLabel }) {
  * `{ discount, cashReceived, expectedTotal, customerId, creditAmount, print }` (no customer fields
  * for a walk-in sale); a non-cash sale sends `paymentMethod` and `paymentReference` instead of
  * `cashReceived`. `print` is true for "Complete & print". `offline` allows only a cash sale without a
- * customer: khata and the other methods need the server.
+ * customer: khata and the other methods need the server. `cost` (from `cartCost`) adds the bill's cost
+ * and margin when it is not undefined.
  */
 export function CheckoutPanel({
   subtotal,
+  cost,
   canCheckout,
   isCashier,
   maxCashierDiscountPercent,
@@ -196,6 +204,12 @@ export function CheckoutPanel({
           className="text-2xl font-semibold"
         />
       </dl>
+      {cost !== undefined && (
+        <dl aria-label="Cost and margin" className="grid gap-2 text-sm text-muted-foreground">
+          <TotalRow label="Cost" value={cost === null ? 'Not known for every item' : money(cost)} />
+          {cost !== null && <TotalRow label="Margin" value={marginText(total, cost, money)} />}
+        </dl>
+      )}
 
       {activeCustomer && (
         <FormField

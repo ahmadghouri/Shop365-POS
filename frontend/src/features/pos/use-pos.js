@@ -22,6 +22,9 @@ const CATALOG_OUTDATED_CODES = new Set([
   'UNIT_NOT_FOUND',
 ]);
 
+// Costs stay off the device: the saved copy opens the till offline for whoever signs in next.
+const withoutCost = (products) => products.map(({ avgCost: _avgCost, ...product }) => product);
+
 /** Under `products`, so product and stock changes refresh the till too. */
 const catalogKey = [...productKeys.all, 'catalog'];
 
@@ -29,7 +32,11 @@ const catalogKey = [...productKeys.all, 'catalog'];
 const catalogQuery = {
   queryKey: catalogKey,
   queryFn: ({ signal }) =>
-    loadWithCopy('catalog', () => productService.catalog({ signal }).then((data) => data.products)),
+    loadWithCopy(
+      'catalog',
+      () => productService.catalog({ signal }).then((data) => data.products),
+      withoutCost,
+    ),
   // The saved copy is stale at once, so the till takes the server's prices as soon as it can.
   staleTime: (query) => (query.state.data?.offline ? 0 : CATALOG_STALE_TIME),
   refetchInterval: (query) =>
@@ -65,7 +72,7 @@ function setShopQuantities(queryClient, quantityOf) {
       },
   );
   if (data) {
-    saveCopy('catalog', data.value, data.savedAt);
+    saveCopy('catalog', data.value, data.savedAt, withoutCost);
   }
 }
 

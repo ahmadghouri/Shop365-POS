@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { formatMoney, formatQuantity } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { formatRate, lineSaving } from './pos-format';
+import { formatRate, lineCost, lineSaving } from './pos-format';
 
 const MAX_COUNT = 1_000_000;
 
@@ -97,6 +97,7 @@ export function Cart({
         const name = line.product?.name ?? line.name;
         const issue = issues.get(line.productId);
         const counted = Boolean(line.unitId) || line.unitType === 'piece';
+        const cost = line.available ? lineCost(line) : undefined;
         return (
           <li
             key={line.id}
@@ -109,6 +110,11 @@ export function Cart({
             <div className="min-w-40 flex-1">
               <p className="font-medium wrap-break-word">{name}</p>
               <p className="text-sm text-muted-foreground">{lineDetail(line, currencyLabel)}</p>
+              {cost !== undefined && (
+                <p className="text-sm text-muted-foreground">
+                  Cost {cost === null ? 'not known' : formatMoney(cost, currencyLabel)}
+                </p>
+              )}
               {issue && (
                 <p className="flex items-center gap-1 text-sm text-destructive">
                   <CircleAlert className="size-4" aria-hidden="true" />

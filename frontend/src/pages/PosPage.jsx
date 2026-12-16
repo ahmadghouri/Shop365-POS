@@ -20,6 +20,7 @@ import { useOfflineBills } from '@/features/offline/use-offline-queue';
 import { Cart } from '@/features/pos/Cart';
 import { CheckoutPanel } from '@/features/pos/CheckoutPanel';
 import { HeldBillsDialog, HoldBillDialog } from '@/features/pos/HeldBills';
+import { cartCost } from '@/features/pos/pos-format';
 import { PriceCheckDialog } from '@/features/pos/PriceCheckDialog';
 import { ProductSearch } from '@/features/pos/ProductSearch';
 import { QuantityDialog } from '@/features/pos/QuantityDialog';
@@ -313,6 +314,7 @@ export function PosPage() {
         <CheckoutPanel
           key={cart.requestId}
           subtotal={subtotal}
+          cost={cartCost(lines)}
           canCheckout={lines.length > 0 && lines.every((line) => line.available)}
           isCashier={user.role === 'cashier'}
           maxCashierDiscountPercent={settings?.maxCashierDiscountPercent ?? 0}

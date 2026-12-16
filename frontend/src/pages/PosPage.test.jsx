@@ -9,6 +9,7 @@ import {
   settings,
   signedInAs,
   superAdmin,
+  toCatalogProduct,
 } from '@/test/pos-fixtures';
 import { renderApp } from '@/test/render';
 
@@ -98,6 +99,8 @@ describe('PosPage', () => {
     await fillCart(user);
     const checkout = screen.getByRole('form', { name: 'Checkout' });
     expect(within(checkout).getByText('Rs 1,450', { selector: 'output' })).toBeInTheDocument();
+    // Without the tillCost permission the catalog has no cost to show.
+    expect(screen.queryByLabelText('Cost and margin')).not.toBeInTheDocument();
     await user.click(within(checkout).getByRole('button', { name: 'Exact' }));
     await user.click(within(checkout).getByRole('button', { name: /Complete sale/ }));
 
@@ -399,6 +402,50 @@ describe('PosPage', () => {
 
     expect(await screen.findByRole('combobox', { name: 'Search products' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to app' })).toHaveAttribute('href', '/');
+  });
+});
+
+describe('PosPage cost at the till', () => {
+  // The catalog adds avgCost only for a user given the tillCost permission.
+  const catalogWithCost = (products) => ({
+    'GET /api/products/catalog': ok({
+      products: products.map((product) => ({
+        ...toCatalogProduct(product),
+        avgCost: product.avgCost,
+      })),
+    }),
+  });
+
+  it('shows the cost of each line and the margin left after the discount', async () => {
+    mockApi({ ...routes, ...catalogWithCost([daal, surf]) });
+    const { user } = renderApp('/pos');
+
+    await fillCart(user);
+    const cart = screen.getByRole('list', { name: 'Cart' });
+    expect(within(cart).getByRole('listitem', { name: 'Excel Surf' })).toHaveTextContent(
+      'Cost Rs 400',
+    );
+    expect(within(cart).getByText('Cost Rs 200')).toBeInTheDocument();
+    expect(within(cart).getByText('Cost Rs 600')).toBeInTheDocument();
+    const costs = within(screen.getByLabelText('Cost and margin'));
+    expect(costs.getByText('Rs 1,200')).toBeInTheDocument();
+    expect(costs.getByText('Rs 250 (17.2%)')).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText('Discount'), '50');
+    expect(costs.getByText('Rs 200 (14.3%)')).toBeInTheDocument();
+  });
+
+  it('says when an item has no cost yet', async () => {
+    mockApi({ ...routes, ...catalogWithCost([daal, { ...surf, avgCost: 0 }]) });
+    const { user } = renderApp('/pos');
+
+    const search = await screen.findByRole('combobox', { name: 'Search products' });
+    await user.type(search, '8961000000028{Enter}');
+
+    expect(await screen.findByText('Cost not known')).toBeInTheDocument();
+    expect(
+      within(screen.getByLabelText('Cost and margin')).getByText('Not known for every item'),
+    ).toBeInTheDocument();
   });
 });
 

@@ -8,8 +8,8 @@ export const manager = Object.freeze({
   name: 'Mona Manager',
   email: 'manager@example.com',
   role: 'manager',
-  // The backend's manager defaults: voiding supplier payments starts off.
-  permissions: permissionsWith(true, { voidSupplierPayments: false }),
+  // The backend's manager defaults: voiding supplier payments and cost at the till start off.
+  permissions: permissionsWith(true, { voidSupplierPayments: false, tillCost: false }),
 });
 
 export const superAdmin = Object.freeze({
@@ -113,6 +113,7 @@ export const toCatalogProduct = (product) => ({
   salePrice: product.salePrice,
   units: product.units,
   scaleCode: product.scaleCode ?? null,
+  processingRecipe: product.processingRecipe ?? [],
   shopQuantity: product.stock.shop.quantity,
   hasExpiredStock: false,
 });

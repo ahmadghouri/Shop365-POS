@@ -568,3 +568,74 @@ describe('GET /api/inventory/processing', () => {
     expect(missing.body.error.code).toBe('PROCESSING_NOT_FOUND');
   });
 });
+
+describe('product processing recipe', () => {
+  /** Garam masala and two of its spices. */
+  async function masala() {
+    const dalchini = await createProduct({ name: 'Dalchini', stock: { warehouse: 5000 } });
+    const elaichi = await createProduct({ name: 'Elaichi', stock: { warehouse: 5000 } });
+    const garamMasala = await createProduct({ name: 'Garam Masala', salePrice: 200_000 });
+    return { dalchini, elaichi, garamMasala };
+  }
+
+  it('saves a recipe per kg, shows it on the product and at the till, and removes it', async () => {
+    const { accessToken } = await loginAs('manager');
+    const { dalchini, elaichi, garamMasala } = await masala();
+    const path = `/api/products/${garamMasala._id}`;
+    // 1 kg of garam masala takes 300 g of dalchini and 200 g of elaichi.
+    const recipe = [
+      { productId: String(dalchini._id), quantity: 300 },
+      { productId: String(elaichi._id), quantity: 200 },
+    ];
+
+    const saved = await authed('patch', path, accessToken)
+      .send({ processingRecipe: recipe })
+      .expect(200);
+    expect(saved.body.data.product.processingRecipe).toEqual(recipe);
+    const catalog = await authed('get', '/api/products/catalog', accessToken).expect(200);
+    const byName = (name) => catalog.body.data.products.find((product) => product.name === name);
+    expect(byName('Garam Masala').processingRecipe).toEqual(recipe);
+    expect(byName('Dalchini').processingRecipe).toEqual([]);
+
+    const removed = await authed('patch', path, accessToken)
+      .send({ processingRecipe: [] })
+      .expect(200);
+    expect(removed.body.data.product.processingRecipe).toEqual([]);
+  });
+
+  it('refuses a recipe that uses the product itself or the same item twice', async () => {
+    const { accessToken } = await loginAs('manager');
+    const { dalchini, garamMasala } = await masala();
+    const path = `/api/products/${garamMasala._id}`;
+
+    const self = await authed('patch', path, accessToken)
+      .send({ processingRecipe: [{ productId: String(garamMasala._id), quantity: 100 }] })
+      .expect(400);
+    expect(self.body.error.code).toBe('INVALID_RECIPE');
+    const twice = await authed('patch', path, accessToken)
+      .send({
+        processingRecipe: [
+          { productId: String(dalchini._id), quantity: 100 },
+          { productId: String(dalchini._id), quantity: 200 },
+        ],
+      })
+      .expect(400);
+    expect(twice.body.error.code).toBe('VALIDATION_ERROR');
+    expect((await productOf(garamMasala)).processingRecipe).toEqual([]);
+  });
+
+  it('keeps an item used in a recipe from being deleted', async () => {
+    const { accessToken } = await loginAs('manager');
+    const { dalchini, garamMasala } = await masala();
+    await Stock.updateMany({ product: dalchini._id }, { quantity: 0 });
+    await authed('patch', `/api/products/${garamMasala._id}`, accessToken)
+      .send({ processingRecipe: [{ productId: String(dalchini._id), quantity: 300 }] })
+      .expect(200);
+
+    const response = await authed('delete', `/api/products/${dalchini._id}`, accessToken).expect(
+      409,
+    );
+
+    expect(response.body.error.code).toBe('PRODUCT_IN_USE');
+  });
+});

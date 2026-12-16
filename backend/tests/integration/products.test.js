@@ -141,6 +141,7 @@ describe('POST /api/products', () => {
       avgCost: 42_000,
       lastCost: 0,
       conversion: null,
+      processingRecipe: [],
       isActive: true,
       stock: {
         warehouse: { quantity: 0, lowStockThreshold: 10_000 },

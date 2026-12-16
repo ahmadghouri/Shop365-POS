@@ -1,4 +1,5 @@
 import { formatMoney, formatQuantity } from '@/lib/format';
+import { lineTotal } from '@/lib/pricing';
 
 const RATE_SUFFIXES = Object.freeze({ weight: '/kg', volume: '/L', piece: '' });
 
@@ -22,4 +23,25 @@ export function lineSaving(item, count = item.count) {
 /** What the customer saved on a bill: its offer lines and the discount. */
 export function billSaving(sale) {
   return sale.items.reduce((sum, item) => sum + lineSaving(item), sale.discount);
+}
+
+/**
+ * A priced cart line's cost at its product's average cost: undefined when the catalog has no cost
+ * (no `tillCost` permission), null when the cost is not known yet.
+ */
+export function lineCost(line) {
+  const avgCost = line.product?.avgCost;
+  if (avgCost === undefined) {
+    return undefined;
+  }
+  return avgCost > 0 ? lineTotal(line.quantity, avgCost, line.unitType) : null;
+}
+
+/** The cart's cost, like `lineCost`: undefined when hidden, null when any line's is not known. */
+export function cartCost(lines) {
+  const costs = lines.map(lineCost);
+  if (costs.length === 0 || costs.includes(undefined)) {
+    return undefined;
+  }
+  return costs.includes(null) ? null : costs.reduce((sum, cost) => sum + cost, 0);
 }

@@ -24,6 +24,18 @@ const conversionSchema = new Schema(
   { _id: false },
 );
 
+const recipeItemSchema = new Schema(
+  {
+    product: { type: Schema.Types.ObjectId, ref: 'Product', required: true },
+    quantity: { type: Number, required: true, min: 1 },
+  },
+  { _id: false },
+);
+
+/** `[{ productId, quantity }]`: base units of each input per price unit of the product. */
+const toPublicRecipe = (recipe = []) =>
+  recipe.map(({ product, quantity }) => ({ productId: String(product), quantity }));
+
 const productSchema = new Schema(
   {
     name: { type: String, required: true, trim: true, maxlength: 120 },
@@ -50,6 +62,8 @@ const productSchema = new Schema(
     lastCost: { type: Number, min: 0, default: 0 },
     // Saved conversion recipe: `quantity` base units of `toProduct` per price unit of this one.
     conversion: { type: conversionSchema, default: null },
+    // Saved processing recipe: `quantity` base units of each input per price unit of this one.
+    processingRecipe: { type: [recipeItemSchema], default: [] },
     isActive: { type: Boolean, default: true },
   },
   // Names sort, and SKUs and barcodes stay unique, regardless of letter case.
@@ -101,6 +115,7 @@ function toPublicProduct(product, { stock, includeCost = false }) {
     conversion: product.conversion
       ? { toProductId: String(product.conversion.toProduct), quantity: product.conversion.quantity }
       : null,
+    processingRecipe: toPublicRecipe(product.processingRecipe),
     isActive: product.isActive,
     stock,
     createdAt: product.createdAt,
@@ -109,7 +124,8 @@ function toPublicProduct(product, { stock, includeCost = false }) {
 }
 
 /** Till view for every role: effective unit prices and shop stock, never costs. */
-function toCatalogProduct(product, { shopQuantity, hasExpiredStock }) {
+/** A product at the till; `includeCost` (the `tillCost` permission) adds its avgCost. */
+function toCatalogProduct(product, { shopQuantity, hasExpiredStock, includeCost = false }) {
   return {
     id: String(product._id),
     name: product.name,
@@ -127,8 +143,10 @@ function toCatalogProduct(product, { shopQuantity, hasExpiredStock }) {
       price: unitPrice(unit, product),
     })),
     scaleCode: product.scaleCode ?? null,
+    processingRecipe: toPublicRecipe(product.processingRecipe),
     shopQuantity,
     hasExpiredStock,
+    ...(includeCost && { avgCost: product.avgCost }),
   };
 }
 

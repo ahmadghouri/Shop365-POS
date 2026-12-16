@@ -1,7 +1,7 @@
 const priceChangeService = require('../services/price-change.service');
 const productPackService = require('../services/product-pack.service');
 const productService = require('../services/product.service');
-const { canSeeCost } = require('../models/User');
+const { canSeeCost, checkPermission } = require('../models/User');
 const { assertPermission } = require('../middleware/authenticate');
 
 /** Writing a cost needs the same permission as reading it. */
@@ -20,7 +20,9 @@ async function listProducts(req, res) {
 }
 
 async function getCatalog(req, res) {
-  const products = await productService.getCatalog();
+  const products = await productService.getCatalog({
+    includeCost: await checkPermission(req.auth, 'tillCost'),
+  });
   res.json({ data: { products } });
 }
 

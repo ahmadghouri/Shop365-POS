@@ -176,7 +176,7 @@ test('a manager lists items by scan and search, then updates all their prices at
     .click();
   await expect(page.getByText(/^Updated 2 prices \(PCH-\d+\)\.$/)).toBeVisible();
   await expect(
-    page.getByText('Scan a barcode or search a product to add it to the list.'),
+    page.getByText('Scan a barcode or search a product to add it with all its units.'),
   ).toBeVisible();
 
   expect((await api.get(`/api/products/${ketchup.id}`)).product.salePrice).toBe(30_000);
@@ -481,6 +481,72 @@ test('chana daal sent for grinding comes back as besan with its kaat, cost and n
   const { product } = await api.get(`/api/products/${besan.id}`);
   expect(product.salePrice).toBe(36_000);
   expect(product.avgCost).toBe(30_000);
+});
+
+test('a masala recipe saved once fills the items for any quantity to make', async ({
+  page,
+  request,
+}) => {
+  const id = uniqueId();
+  const manager = await createStaffViaApi(request, { role: 'manager' });
+  const api = await apiClientAs(request, manager);
+  const { categoryId } = await createCategoryAndSupplier(api, id);
+  const weight = { categoryId, unitType: 'weight', salePrice: 100_000 };
+  const dalchiniName = `E2E Dalchini ${id}`;
+  const elaichiName = `E2E Elaichi ${id}`;
+  const masalaName = `E2E Garam Masala ${id}`;
+  const dalchini = await createProduct(api, { ...weight, name: dalchiniName });
+  const elaichi = await createProduct(api, { ...weight, name: elaichiName });
+  const masala = await createProduct(api, { ...weight, name: masalaName });
+  await stockIn(api, dalchini.id, 'warehouse', 5_000, 50_000);
+  await stockIn(api, elaichi.id, 'warehouse', 5_000, 50_000);
+
+  await loginViaUi(page, manager);
+  await expect(page.getByRole('heading', { name: `Welcome, ${manager.name}` })).toBeVisible();
+  await page.getByRole('link', { name: 'Processing' }).click();
+
+  /** Opens New processing with the masala chosen to make. */
+  async function newMasala() {
+    await page.getByRole('button', { name: 'New processing' }).click();
+    const dialog = page.getByRole('dialog', { name: 'New processing' });
+    await dialog.getByRole('combobox', { name: 'Search products' }).first().fill(masalaName);
+    await dialog.getByRole('option', { name: new RegExp(masalaName) }).click();
+    return dialog;
+  }
+
+  // First time: 2 kg made from 600 g dalchini and 400 g elaichi, saved as the recipe.
+  let dialog = await newMasala();
+  await dialog.getByLabel('Quantity to make').fill('2');
+  for (const [name, quantity] of [
+    [dalchiniName, '0.6'],
+    [elaichiName, '0.4'],
+  ]) {
+    await dialog.getByRole('combobox', { name: 'Search products' }).last().fill(name);
+    await dialog.getByRole('option', { name: new RegExp(name) }).click();
+    await dialog.getByLabel(`Quantity of ${name}`).fill(quantity);
+  }
+  await dialog.getByLabel(`Save these items as the recipe for ${masalaName}`).check();
+  await dialog.getByRole('button', { name: 'Send for processing' }).click();
+  await expect(page.getByText(`The recipe of ${masalaName} is saved.`)).toBeVisible();
+  const { product } = await api.get(`/api/products/${masala.id}`);
+  expect(product.processingRecipe).toEqual([
+    { productId: dalchini.id, quantity: 300 },
+    { productId: elaichi.id, quantity: 200 },
+  ]);
+
+  // Next time: 2.5 kg fills 750 g dalchini and 500 g elaichi, and stays editable.
+  dialog = await newMasala();
+  await expect(dialog.getByLabel('Quantity to make')).toHaveValue('1');
+  await dialog.getByLabel('Quantity to make').fill('2.5');
+  await expect(dialog.getByLabel(`Quantity of ${dalchiniName}`)).toHaveValue('750');
+  await expect(dialog.getByLabel(`Quantity of ${elaichiName}`)).toHaveValue('500');
+  await dialog.getByLabel(`Quantity of ${elaichiName}`).fill('550');
+  await dialog.getByRole('button', { name: 'Send for processing' }).click();
+  // The dialog closes once the order is made; the first order's toast may still show.
+  await expect(dialog).toBeHidden();
+
+  expect(await stockOf(api, dalchini.id)).toEqual({ warehouse: 3_650, shop: 0 });
+  expect(await stockOf(api, elaichi.id)).toEqual({ warehouse: 4_050, shop: 0 });
 });
 
 test('a supplier return takes the stock out and lowers the supplier balance', async ({

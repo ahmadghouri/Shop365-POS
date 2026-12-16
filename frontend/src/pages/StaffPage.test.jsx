@@ -327,13 +327,13 @@ describe('StaffPage', () => {
       name: 'Mona Manager',
       email: 'mona@example.com',
       role: 'manager',
-      permissions: permissionsWith(true, { voidSupplierPayments: false }),
+      permissions: permissionsWith(true, { voidSupplierPayments: false, tillCost: false }),
     };
     const otherAdmin = { ...superAdmin, id: 'admin-2', email: 'owner2@example.com' };
     const team = [{ ...superAdmin, activeSessions: 2 }, sara, mona, otherAdmin];
 
     it('turns switches off and on and saves every permission', async () => {
-      // Every key, in the backend's order, with two switched off and voiding turned on.
+      // Every key, in the backend's order, with two switched off and voiding and till cost on.
       const saved = permissionsWith(true, { stock: false, reports: false });
       const { fetchMock, user } = await openStaffPage({
         [LIST]: listResponse(team),
@@ -348,6 +348,9 @@ describe('StaffPage', () => {
         'Cancel a payment made to a supplier. Off until the owner turns it on.',
       );
       await user.click(voiding);
+      const tillCost = within(dialog).getByRole('switch', { name: 'Cost at the till' });
+      expect(tillCost).not.toBeChecked();
+      await user.click(tillCost);
       await user.click(within(dialog).getByRole('switch', { name: 'Stock' }));
       await user.click(within(dialog).getByRole('switch', { name: 'Reports' }));
       await user.click(within(dialog).getByRole('button', { name: 'Save' }));

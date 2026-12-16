@@ -15,6 +15,7 @@ can, and also manages staff accounts and shop settings, which the manager cannot
 | Products, categories, stock, transfers, expiry | yes | yes | with `catalog`, `stock` or `transfers` |
 | Suppliers, purchase orders, receiving and supplier payments | yes | yes | with the matching switch |
 | Void a supplier payment | yes | with `voidSupplierPayments` (off until the owner turns it on) | with `voidSupplierPayments` |
+| See cost and margin at the till | yes | with `tillCost` (off until the owner turns it on) | with `tillCost` |
 | Finance: money accounts, money in, moving money, expenses | yes | yes | with `accounts` |
 | All supplier payments (**Finance → Supplier payments**) | yes | yes | with `supplierPayments` or `accounts` |
 | Void money in, a move or an expense | yes | no | no |
@@ -95,7 +96,7 @@ of a product share the product's one stock.
 - **Delete** (row menu, `catalog` permission): `DELETE /api/products/:productId`
   removes the product and its stock rows only when nothing refers to it: no stock
   on hand, no stock movement, sale, purchase order (drafts too) or stock count, and
-  no other product's conversion recipe. Otherwise it is 409 `PRODUCT_IN_USE` and the
+  no other product's conversion or processing recipe. Otherwise it is 409 `PRODUCT_IN_USE` and the
   dialog offers **Deactivate instead**. A delete is logged as `product.delete`.
 
 ### Price change
@@ -249,6 +250,18 @@ locations is below zero.
     input keeps its avgCost at that moment; their sum is the order's
     `inputValue`. The order names the product it will become, and optionally the
     mill.
+  - **Recipe**: a product can save what goes into one kg, L or piece of it
+    (`processingRecipe: [{ productId, quantity }]`, base units of each input per
+    price unit, up to 50 items, each product once and never the product itself,
+    else 400 `INVALID_RECIPE`). It is saved with `PATCH /api/products/:productId`
+    (permission `catalog`; `[]` clears it) and comes with the product and the
+    till catalog. In **New processing**, choosing the product sets **Quantity to
+    make** to 1 kg, L or piece and fills the items from the recipe; changing the
+    quantity refills them scaled to it (rounded, at least 1 g, ml or piece), and
+    every item stays editable. With `catalog`, **Save these items as the
+    recipe** (or **Update the recipe**) stores the items sent divided by the
+    quantity to make, after the order is created; a failed save only shows an
+    error, the order stays.
   - **Receive**: the output comes in at the chosen location as `processing_in`
     (shop-only products only into the shop), with an optional expiry date.
     **Kaat** is what was sent minus what came back, when every input is in the

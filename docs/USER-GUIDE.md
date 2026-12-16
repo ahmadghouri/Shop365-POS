@@ -71,7 +71,8 @@ for example **Products** and **Categories** with **Catalog** (see
 ### The Dashboard
 
 - The top shows today's sales. A cashier sees only their own sales, and only
-  today's (unless the owner switched on **Reports** for them).
+  today's (unless the owner switched on **Reports** for them). The
+  **Discounts** card is the total bill discount given today.
 - The owner, and anyone with reports switched on, can check other days with
   the **From** and **To** dates above the cards. The cards and the payments
   card (then called **Payments**) cover those days.
@@ -266,6 +267,12 @@ A cashier can give only up to the limit the owner sets. If you go over it, the
 screen tells you the most you can give ("Ask a manager for more"). If the limit
 is 0, cashiers cannot give a discount. A manager or the owner can give any
 discount up to the subtotal.
+
+*Cost at the till.* The owner always, and a manager or cashier whose **Cost at
+the till** switch is on, sees the cost of each item under it in the cart
+(**Cost not known** before its first cost), and under the **Total** the bill's
+**Cost** and **Margin** (what is left after the discount, with its percent).
+The margin changes as you type the discount, so you can see how far you can go.
 
 The total is rounded to the nearest rupee. The difference shows as **Round off**.
 
@@ -713,10 +720,29 @@ masala. Add the product it becomes (for example **Besan**) on Products first.
 
 1. Open **Processing** and press **New processing**.
 2. Choose **From** (Warehouse by default) and, if you like, the mill's name.
-3. In **Make into**, search the product the items become.
+3. In **Make into**, search the product the items become. If it has a saved
+   recipe, the items fill in by themselves (see *Recipes* below).
 4. In **Items to send**, scan or search each item and type its quantity.
 5. Press **Send for processing**. The items leave stock now, and the order shows
    **At processing**.
+
+*Recipes (for example garam masala)*
+
+Save once what goes into 1 kg of a product, and next time the items fill in by
+themselves.
+
+1. In **New processing**, choose the product in **Make into** and type the
+   **Quantity to make** (for example 2 kg).
+2. Add the items and their quantities as usual (for example 600 g dalchini and
+   400 g elaichi).
+3. With the **Catalog** permission, tick **Save these items as the recipe for
+   ...** and press **Send for processing**. The recipe is kept per 1 kg (here
+   300 g dalchini and 200 g elaichi).
+
+Next time you choose that product, **Quantity to make** shows 1 kg and the items
+fill in. Type 2 kg or 2.5 kg and every item changes to match (2.5 kg needs 750 g
+dalchini and 500 g elaichi). You can still change any item before sending. To
+keep the change for next time, tick **Update the recipe of ...**.
 
 *Receive what came back*
 
@@ -1047,7 +1073,7 @@ now.
 
 | Report | What it tells you |
 |---|---|
-| Top cards | **Net sales**, number of **Sales**, **Average basket** (average bill), **Refunds** and **Gross profit**. |
+| Top cards | **Net sales**, number of **Sales**, **Average basket** (average bill), **Discounts** (bill discounts given), **Refunds** and **Gross profit**. |
 | **Sales by day** | A chart and a table with every day of the chosen days (up to 366), also days without sales: bills, net sales, refunds, revenue (net sales less refunds) and gross profit. |
 | **Sales by month** | The same for each month of the last 12 months, or of a year you choose. |
 | **Sales by hour** | The busiest hours of the day in the chosen days. |
@@ -1363,7 +1389,7 @@ out. You cannot change your own role or deactivate yourself.
 
 1. On **Staff**, open the manager's or cashier's menu and press **Permissions**.
 2. For a manager, turn off what they should not do. **Void supplier payments**
-   is the exception: it stays off until you turn it on. For a cashier, turn on
+   and **Cost at the till** are the exception: they stay off until you turn them on. For a cashier, turn on
    what they may do besides selling.
 3. Press **Save**.
 
@@ -1379,13 +1405,14 @@ out. You cannot change your own role or deactivate yourself.
 | **Receive stock** | Receive purchase orders into stock. |
 | **Voids and returns** | Void sales and take returns. |
 | **Sell** | Use the till. |
+| **Cost at the till** | See the cost of each item and the bill's cost and margin while selling. Off until the owner turns it on, also when **Reports** is on. |
 | **Customers and khata** | Edit customers and credit limits, void khata payments. |
 | **Reports** | See shop-wide sales, profit, stock value and supplier balances, and the shop's cost prices: average and last cost, margins, the value of counts and conversions. Without it these values are hidden. Supplier bill prices (orders, receiving, returns) stay visible. |
 | **Accounts and expenses** | Add and edit money accounts, record money in, move money between accounts and add expenses. Voiding them stays with the owner. |
 
-There are 13 switches. Every switch except **Void supplier payments** is on for
-a new manager; that one is off for every manager, also the ones who were
-already there, until you turn it on. A new cashier has only **Sell** on. A
+There are 14 switches. Every switch except **Void supplier payments** and **Cost
+at the till** is on for a new manager; those two are off for every manager, also
+the ones who were already there, until you turn them on. A new cashier has only **Sell** on. A
 change works on the person's next click, without signing in again. Changing
 someone's role sets the switches back to that role's start. The owner always
 has everything and has no **Permissions** item.

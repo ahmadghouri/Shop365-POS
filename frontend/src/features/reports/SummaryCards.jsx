@@ -1,4 +1,11 @@
-import { Banknote, ReceiptText, ShoppingBasket, TrendingUp, Undo2 } from 'lucide-react';
+import {
+  BadgePercent,
+  Banknote,
+  ReceiptText,
+  ShoppingBasket,
+  TrendingUp,
+  Undo2,
+} from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatMoney } from '@/lib/format';
@@ -10,6 +17,7 @@ const STAT_ITEMS = [
   { label: 'Net sales', icon: Banknote, key: 'netSales', money: true },
   { label: 'Sales', icon: ReceiptText, key: 'saleCount', money: false },
   { label: 'Average basket', icon: ShoppingBasket, key: 'averageBasket', money: true },
+  { label: 'Discounts', icon: BadgePercent, key: 'discounts', money: true },
   { label: 'Refunds', icon: Undo2, key: 'refunds', money: true },
   { label: 'Gross profit', icon: TrendingUp, key: 'grossProfit', money: true },
 ];
@@ -59,6 +67,8 @@ export function SummaryCards({ summary, currencyLabel }) {
         ...item,
         value: summary ? format(summary[key], money) : undefined,
       }))}
+      // Six cards sit in two rows of three.
+      className={items.length > 5 ? 'md:grid-cols-3' : undefined}
     />
   );
 }
