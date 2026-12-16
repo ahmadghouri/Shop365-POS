@@ -42,13 +42,17 @@ const unitLine = z
 
 const quantityLine = z.object({ productId: lineRef('product id'), quantity }).strict();
 
+// Rs off one sale line (paisa); the service checks it against the line and the cashier limit.
+const lineDiscount = { discount: amount.default(0) };
+
 // An offline line keeps the price the till charged: of one unit, or the rate per kg, L or piece.
-const offlineItems = (noun) =>
+// Sale lines may carry an item discount; return lines never do.
+const offlineItems = (noun, extra = {}) =>
   z
     .array(
       z.union([
-        unitLine.extend({ unitPrice: amount }),
-        quantityLine.extend({ unitPrice: amount }),
+        unitLine.extend({ unitPrice: amount, ...extra }),
+        quantityLine.extend({ unitPrice: amount, ...extra }),
       ]),
     )
     .min(1, 'Add at least one item')
@@ -71,7 +75,7 @@ const createSaleBody = z
   .object({
     clientRequestId,
     items: z
-      .array(z.union([unitLine, quantityLine]))
+      .array(z.union([unitLine.extend(lineDiscount), quantityLine.extend(lineDiscount)]))
       .min(1, 'Add at least one item')
       .max(MAX_ITEMS, `At most ${MAX_ITEMS} items per sale`),
     discount: amount.default(0),
@@ -114,7 +118,7 @@ const createOfflineSaleBody = z
       .string({ error: 'Offline number is required' })
       .regex(OFFLINE_NO_PATTERN, 'Use an offline number like OFF-K7Q2-000001'),
     soldAt: offlineTime,
-    items: offlineItems('sale'),
+    items: offlineItems('sale', lineDiscount),
     discount: amount.default(0),
     cashReceived: amount,
     expectedTotal: amount,

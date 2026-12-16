@@ -20,7 +20,6 @@ import { useOfflineBills } from '@/features/offline/use-offline-queue';
 import { Cart } from '@/features/pos/Cart';
 import { CheckoutPanel } from '@/features/pos/CheckoutPanel';
 import { HeldBillsDialog, HoldBillDialog } from '@/features/pos/HeldBills';
-import { cartCost } from '@/features/pos/pos-format';
 import { PriceCheckDialog } from '@/features/pos/PriceCheckDialog';
 import { ProductSearch } from '@/features/pos/ProductSearch';
 import { QuantityDialog } from '@/features/pos/QuantityDialog';
@@ -28,7 +27,14 @@ import { PrintReceiptButton, Receipt } from '@/features/pos/Receipt';
 import { saleErrorMessage, saleLineIssues } from '@/features/pos/sale-errors';
 import { ShortStockDialog } from '@/features/pos/ShortStockDialog';
 import { TillReturnDialog } from '@/features/pos/TillReturnDialog';
-import { MAX_CART_LINES, priceCart, toSaleItems, useCart } from '@/features/pos/use-cart';
+import {
+  MAX_CART_LINES,
+  cartCost,
+  itemDiscountError,
+  priceCart,
+  toSaleItems,
+  useCart,
+} from '@/features/pos/use-cart';
 import { createHeldBill, MAX_HELD_BILLS, useHeldBills } from '@/features/pos/use-held-bills';
 import { useCompleteSale, usePosCatalog } from '@/features/pos/use-pos';
 import { isReceiptCode } from '@/features/sales/invoice-number';
@@ -72,6 +78,11 @@ export function PosPage() {
   const products = catalog.data ?? NO_PRODUCTS;
   const productsById = new Map(products.map((product) => [product.id, product]));
   const { lines, subtotal } = priceCart(cart.lines, productsById);
+  // Item and bill discounts: cashiers up to the shop's limit, managers and the owner without one.
+  const discountRules = {
+    isCashier: user.role === 'cashier',
+    maxPercent: settings?.maxCashierDiscountPercent ?? 0,
+  };
   const issues = saleLineIssues(completeSale.error, productsById);
 
   // The checkout panel and the till bar handle their own keys; see features/shortcuts.
@@ -306,6 +317,8 @@ export function PosPage() {
             issues={issues}
             onSetCount={cart.setCount}
             onRemove={cart.remove}
+            onSetDiscount={cart.setDiscount}
+            discountRules={discountRules}
           />
         </div>
       </section>
@@ -315,9 +328,15 @@ export function PosPage() {
           key={cart.requestId}
           subtotal={subtotal}
           cost={cartCost(lines)}
-          canCheckout={lines.length > 0 && lines.every((line) => line.available)}
-          isCashier={user.role === 'cashier'}
-          maxCashierDiscountPercent={settings?.maxCashierDiscountPercent ?? 0}
+          canCheckout={
+            lines.length > 0 &&
+            lines.every(
+              (line) =>
+                line.available && !itemDiscountError({ ...line, ...discountRules, currencyLabel }),
+            )
+          }
+          isCashier={discountRules.isCashier}
+          maxCashierDiscountPercent={discountRules.maxPercent}
           currencyLabel={currencyLabel}
           offline={!online}
           pending={completeSale.isPending || savingOffline}

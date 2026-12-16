@@ -416,36 +416,169 @@ describe('PosPage cost at the till', () => {
     }),
   });
 
-  it('shows the cost of each line and the margin left after the discount', async () => {
+  it('shows no cost in the cart or the checkout', async () => {
     mockApi({ ...routes, ...catalogWithCost([daal, surf]) });
     const { user } = renderApp('/pos');
 
     await fillCart(user);
-    const cart = screen.getByRole('list', { name: 'Cart' });
-    expect(within(cart).getByRole('listitem', { name: 'Excel Surf' })).toHaveTextContent(
-      'Cost Rs 400',
-    );
-    expect(within(cart).getByText('Cost Rs 200')).toBeInTheDocument();
-    expect(within(cart).getByText('Cost Rs 600')).toBeInTheDocument();
-    const costs = within(screen.getByLabelText('Cost and margin'));
-    expect(costs.getByText('Rs 1,200')).toBeInTheDocument();
-    expect(costs.getByText('Rs 250 (17.2%)')).toBeInTheDocument();
 
-    await user.type(screen.getByLabelText('Discount'), '50');
-    expect(costs.getByText('Rs 200 (14.3%)')).toBeInTheDocument();
+    expect(screen.queryByText(/^Cost /)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Cost and margin')).not.toBeInTheDocument();
   });
 
-  it('says when an item has no cost yet', async () => {
+  async function priceCheckSurf(user) {
+    await screen.findByRole('combobox', { name: 'Search products' });
+    await user.keyboard('{F6}');
+    const dialog = await screen.findByRole('dialog', { name: 'Price check' });
+    await user.type(within(dialog).getByRole('combobox', { name: 'Search products' }), '8961000000028{Enter}');
+    return dialog;
+  }
+
+  it('shows only the cost in Price check, while F7 is held down', async () => {
+    mockApi({ ...routes, ...catalogWithCost([daal, surf]) });
+    const { user } = renderApp('/pos');
+    const dialog = await priceCheckSurf(user);
+    expect(within(dialog).queryByLabelText('Cost')).not.toBeInTheDocument();
+
+    await user.keyboard('{F7>}');
+    expect(within(dialog).getByLabelText('Cost')).toHaveTextContent('Cost Rs 400');
+    expect(within(dialog).queryByText(/Margin/)).not.toBeInTheDocument();
+    await user.keyboard('{/F7}');
+
+    expect(within(dialog).queryByLabelText('Cost')).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: /cost/i })).not.toBeInTheDocument();
+  });
+
+  it('stops the owner from discounting an item or the bill below its cost', async () => {
+    // The promo surf sells at Rs 450 and costs Rs 400.
+    mockApi({ ...routes, ...signedInAs(superAdmin), ...catalogWithCost([daal, surf]) });
+    const { user } = renderApp('/pos');
+    const search = await screen.findByRole('combobox', { name: 'Search products' });
+    await user.type(search, '8961000000028{Enter}');
+
+    await user.click(screen.getByRole('button', { name: 'Discount on Excel Surf' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Discount on Excel Surf' });
+    await user.type(within(dialog).getByLabelText('Discount'), '60');
+    expect(within(dialog).getByText('This takes the item below its cost. Give less.')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+
+    const checkout = screen.getByRole('form', { name: 'Checkout' });
+    await user.type(within(checkout).getByLabelText('Discount'), '60');
+    expect(within(checkout).getByText('This takes the bill below its cost. Give less.')).toBeInTheDocument();
+    await user.clear(within(checkout).getByLabelText('Discount'));
+    await user.type(within(checkout).getByLabelText('Discount'), '50');
+    expect(within(checkout).queryByText(/below its cost/)).not.toBeInTheDocument();
+  });
+
+  it("highlights the item when the server finds a discount below a cost the till does not know", async () => {
+    mockApi({
+      ...routes,
+      'GET /api/settings': ok({ settings: { ...settings, maxCashierDiscountPercent: 100 } }),
+      'POST /api/sales': apiError(400, 'DISCOUNT_BELOW_COST', 'The discount on Excel Surf takes it below its cost. Give less.', [
+        { productId: surf.id },
+      ]),
+    });
+    const { user } = renderApp('/pos');
+    const search = await screen.findByRole('combobox', { name: 'Search products' });
+    await user.type(search, '8961000000028{Enter}');
+    await user.click(screen.getByRole('button', { name: 'Discount on Excel Surf' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Discount on Excel Surf' });
+    await user.type(within(dialog).getByLabelText('Discount'), '100');
+    await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
+
+    const checkout = screen.getByRole('form', { name: 'Checkout' });
+    await user.click(within(checkout).getByRole('button', { name: 'Exact' }));
+    await user.click(within(checkout).getByRole('button', { name: /Complete sale/ }));
+
+    expect(
+      await screen.findByText('The discount on Excel Surf takes it below its cost. Give less.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('listitem', { name: 'Excel Surf' })).toHaveTextContent(
+      'The discount takes it below its cost',
+    );
+  });
+
+  it('says when the cost is not known yet', async () => {
     mockApi({ ...routes, ...catalogWithCost([daal, { ...surf, avgCost: 0 }]) });
+    const { user } = renderApp('/pos');
+    const dialog = await priceCheckSurf(user);
+
+    await user.keyboard('{F7>}');
+
+    expect(within(dialog).getByLabelText('Cost')).toHaveTextContent('Cost not known yet');
+  });
+
+  it('has no cost at all without the cost permission', async () => {
+    mockApi(routes);
+    const { user } = renderApp('/pos');
+    const dialog = await priceCheckSurf(user);
+
+    await user.keyboard('{F7>}');
+
+    expect(within(dialog).queryByLabelText('Cost')).not.toBeInTheDocument();
+  });
+});
+
+describe('PosPage item discount', () => {
+  async function openSurfDiscount(user) {
+    const search = await screen.findByRole('combobox', { name: 'Search products' });
+    // The promo unit, Rs 450.
+    await user.type(search, '8961000000028{Enter}');
+    const cart = screen.getByRole('list', { name: 'Cart' });
+    await user.click(within(cart).getByRole('button', { name: 'Discount on Excel Surf' }));
+    return screen.findByRole('dialog', { name: 'Discount on Excel Surf' });
+  }
+
+  it('lets a cashier give up to the shop limit off one item and sends it with the line', async () => {
+    const fetchMock = mockApi({ ...routes, 'POST /api/sales': saleCreated });
+    const { user } = renderApp('/pos');
+
+    const dialog = await openSurfDiscount(user);
+    expect(within(dialog).getByText(/You can give at most 5% \(Rs 22\.50\)/)).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText('Discount'), '30');
+    expect(
+      within(dialog).getByText('Cashiers can give at most 5% (Rs 22.50) off this item. Ask a manager for more.'),
+    ).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
+    expect(screen.getByRole('dialog', { name: 'Discount on Excel Surf' })).toBeInTheDocument();
+
+    await user.clear(within(dialog).getByLabelText('Discount'));
+    await user.type(within(dialog).getByLabelText('Discount'), '20');
+    await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
+
+    const line = screen.getByRole('listitem', { name: 'Excel Surf' });
+    expect(line).toHaveTextContent('Discount Rs 20, was Rs 450');
+    expect(line).toHaveTextContent('Rs 430');
+    const checkout = screen.getByRole('form', { name: 'Checkout' });
+    expect(within(checkout).getByText('Rs 430', { selector: 'output' })).toBeInTheDocument();
+    await user.click(within(checkout).getByRole('button', { name: 'Exact' }));
+    await user.click(within(checkout).getByRole('button', { name: /Complete sale/ }));
+
+    await screen.findByRole('dialog', { name: 'Sale complete' });
+    expect(lastBody(fetchMock, 'POST', '/api/sales').items).toEqual([
+      { productId: surf.id, unitId: 'unit-promo', count: 1, discount: 2000 },
+    ]);
+  });
+
+  it('lets the owner take an item down to 0, and blocks the sale when a count cut makes it too much', async () => {
+    mockApi({ ...routes, ...signedInAs(superAdmin) });
     const { user } = renderApp('/pos');
 
     const search = await screen.findByRole('combobox', { name: 'Search products' });
     await user.type(search, '8961000000028{Enter}');
+    const dialog = await openSurfDiscount(user);
+    expect(within(dialog).queryByText(/You can give at most/)).not.toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText('Discount'), '900');
+    await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
+    expect(screen.getByRole('listitem', { name: 'Excel Surf' })).toHaveTextContent('Rs 0');
 
-    expect(await screen.findByText('Cost not known')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Decrease Excel Surf' }));
+
     expect(
-      within(screen.getByLabelText('Cost and margin')).getByText('Not known for every item'),
+      screen.getByText('The discount is more than the price of this item.'),
     ).toBeInTheDocument();
+    const checkout = screen.getByRole('form', { name: 'Checkout' });
+    expect(within(checkout).getByRole('button', { name: /Complete sale/ })).toBeDisabled();
   });
 });
 

@@ -23,6 +23,8 @@ const saleItemSchema = new Schema({
   unitPrice: { type: Number, required: true },
   // Set only for a unit sold on offer: its regular price that day, so a reprint shows the saving.
   regularPrice: { type: Number },
+  // Rs off this line, given at the till; `lineTotal` is after it.
+  discount: { type: Number, default: 0 },
   lineTotal: { type: Number, required: true },
   lineCost: { type: Number, required: true },
   // Settled differences of its pending cost (see PendingCost); `lineCost` itself never changes.
@@ -131,6 +133,7 @@ function toPublicSaleItem(item, includeCost) {
     quantity: item.quantity,
     unitPrice: item.unitPrice,
     regularPrice: item.regularPrice ?? null,
+    discount: item.discount ?? 0,
     lineTotal: item.lineTotal,
     returnedQuantity: item.returnedQuantity,
     ...(includeCost

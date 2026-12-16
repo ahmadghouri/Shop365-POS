@@ -78,6 +78,7 @@ const currentPrice = (product, unit) => (unit ? unitPrice(unit, product) : produ
 /**
  * Prices one request line at today's price, or at the `unitPrice` an offline till charged.
  * A unit charged below today's regular (automatic) price is on offer and keeps that price.
+ * The line's item `discount` (Rs) comes off its total; it may not be more than the line.
  */
 function priceLine(item, product, index) {
   const base = { product: product._id, name: product.name, unitType: product.unitType };
@@ -120,7 +121,15 @@ function priceLine(item, product, index) {
       { field: `items.${index}.count`, message: 'Quantity is too large' },
     ]);
   }
-  return { ...line, lineCost: lineTotal(line.quantity, product.avgCost, product.unitType) };
+  const discount = item.discount ?? 0;
+  if (discount > line.lineTotal) {
+    throw badRequest('DISCOUNT_NOT_ALLOWED', `The discount on ${product.name} is more than its price`);
+  }
+  return {
+    ...line,
+    ...(discount > 0 && { discount, lineTotal: line.lineTotal - discount }),
+    lineCost: lineTotal(line.quantity, product.avgCost, product.unitType),
+  };
 }
 
 /** One signed change per product at `location`, so a product on several lines is checked once. */
@@ -231,12 +240,50 @@ async function auditOfflinePrices({ actor, sale, lines, products }, session) {
   await recordAudit({ actorId: actor.userId, action: 'sale.offline_price', entityType: 'sale', entityId: sale._id, entityLabel: sale.invoiceNo, changes }, { session });
 }
 
+const overCap = (discount, amount, percent) => BigInt(discount) * 100n > BigInt(amount) * BigInt(percent);
+
+/** A cashier gives at most `maxCashierDiscountPercent` off each item; managers have no limit. */
+function checkLineDiscounts({ actor, lines, maxCashierDiscountPercent }) {
+  if (isManagement(actor)) {
+    return;
+  }
+  const over = lines.find(
+    (line) => line.discount > 0 && overCap(line.discount, line.lineTotal + line.discount, maxCashierDiscountPercent),
+  );
+  if (over) {
+    throw badRequest(
+      'DISCOUNT_NOT_ALLOWED',
+      `Cashiers can give at most ${maxCashierDiscountPercent}% off an item (${over.name})`,
+    );
+  }
+}
+
+/**
+ * No discount may sell below the average cost, for anyone: an item discount may not take its
+ * line below the line's cost, nor the bill discount the bill below its cost. A cost not known
+ * yet (0) does not limit. A line already priced below cost may be sold, just not discounted.
+ * The message never shows the cost (a cashier may not be allowed to see it).
+ */
+function checkDiscountsAboveCost({ lines, subtotal, discount }) {
+  const below = lines.filter((line) => line.discount > 0 && line.lineTotal < line.lineCost);
+  if (below.length > 0) {
+    throw badRequest(
+      'DISCOUNT_BELOW_COST',
+      `The discount on ${below[0].name} takes it below its cost. Give less.`,
+      below.map((line) => ({ productId: String(line.product) })),
+    );
+  }
+  const cost = lines.reduce((sum, line) => sum + line.lineCost, 0);
+  if (discount > 0 && subtotal - discount < cost) {
+    throw badRequest('DISCOUNT_BELOW_COST', 'The bill discount takes the bill below its cost. Give less.');
+  }
+}
+
 function checkDiscount({ actor, subtotal, discount, maxCashierDiscountPercent }) {
   if (discount > subtotal) {
     throw badRequest('DISCOUNT_NOT_ALLOWED', 'The discount cannot be more than the subtotal');
   }
-  const overCashierCap =
-    BigInt(discount) * 100n > BigInt(subtotal) * BigInt(maxCashierDiscountPercent);
+  const overCashierCap = overCap(discount, subtotal, maxCashierDiscountPercent);
   if (!isManagement(actor) && overCashierCap) {
     throw badRequest(
       'DISCOUNT_NOT_ALLOWED',
@@ -273,6 +320,11 @@ async function recordSale({
   ]);
 
   const lines = items.map((item, index) => priceLine(item, products.get(item.productId), index));
+  checkLineDiscounts({
+    actor,
+    lines,
+    maxCashierDiscountPercent: settings.maxCashierDiscountPercent,
+  });
   const subtotal = lines.reduce((sum, line) => sum + line.lineTotal, 0);
   checkDiscount({
     actor,
@@ -280,6 +332,10 @@ async function recordSale({
     discount,
     maxCashierDiscountPercent: settings.maxCashierDiscountPercent,
   });
+  // An offline bill is already paid; it syncs even if the cost moved since the till priced it.
+  if (!offline) {
+    checkDiscountsAboveCost({ lines, subtotal, discount });
+  }
 
   const { total, roundOff } = roundToCash(subtotal - discount);
   if (expectedTotal !== total) {

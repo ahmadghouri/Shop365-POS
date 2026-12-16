@@ -72,7 +72,8 @@ for example **Products** and **Categories** with **Catalog** (see
 
 - The top shows today's sales. A cashier sees only their own sales, and only
   today's (unless the owner switched on **Reports** for them). The
-  **Discounts** card is the total bill discount given today.
+  **Discounts** card is the total discount given today: bill discounts and
+  item discounts together. **Gross sales** is before both.
 - The owner, and anyone with reports switched on, can check other days with
   the **From** and **To** dates above the cards. The cards and the payments
   card (then called **Payments**) cover those days.
@@ -141,6 +142,7 @@ in a box) to see every shortcut you can use.
 | **F2** | Go to the search box |
 | **F4** | Pay by cash and go to the **Cash received** box |
 | **F6** | Open **Price check** |
+| **F7** (hold) | In **Price check**: see the cost while held |
 | **F8** | **Complete & print** |
 | **F9** | **Complete sale** |
 | **Esc** | Clear the cart (asks first) |
@@ -256,7 +258,11 @@ Use it when a customer asks "how much is this?". Nothing is added to the cart.
    **in shop**.
 4. To price a loose amount, type it in **Custom quantity**. A scale label fills
    in the weight for you.
-5. Press Esc or click outside the window to close it.
+5. *Cost (owner, and staff with **Cost at the till**).* Hold down **F7** to
+   see a small **Cost** line (per kg, L or piece). Let go and it hides again,
+   so the customer does not see it. **not known yet** means the item has no
+   cost yet.
+6. Press Esc or click outside the window to close it.
 
 ### Discount
 
@@ -268,11 +274,43 @@ screen tells you the most you can give ("Ask a manager for more"). If the limit
 is 0, cashiers cannot give a discount. A manager or the owner can give any
 discount up to the subtotal.
 
-*Cost at the till.* The owner always, and a manager or cashier whose **Cost at
-the till** switch is on, sees the cost of each item under it in the cart
-(**Cost not known** before its first cost), and under the **Total** the bill's
-**Cost** and **Margin** (what is left after the discount, with its percent).
-The margin changes as you type the discount, so you can see how far you can go.
+### Discount on one item
+
+1. In the cart, click **Discount** on the item's line. Once given, the button shows the amount, such as **-Rs 20**.
+2. Type the rupees to take off this line (not a percent) and click **Apply**.
+3. The line shows **Discount Rs ..., was Rs ...** and its new amount. The
+   receipt shows **Discount: Rs ... off** under the item.
+
+To take it off, open it again and enter 0. The bill **Discount** below stays
+separate and can be given as well.
+
+The same **Cashier discount limit** from **Settings** applies to each item: a
+cashier can take at most that percent off each line (for example 5% of a
+Rs 600 line is Rs 30). Managers and the owner have no limit, but never below
+0. If you lower the count after the discount and the discount becomes too big,
+the line turns red and **Complete sale** stays off until you change it.
+A return refunds what the customer actually paid for the item, after its
+discount.
+
+### No discount below the cost
+
+Nobody (cashier, manager or owner) can give a discount that sells below the
+average cost:
+
+- An item discount cannot take the item below its cost. The till says
+  "This takes the item below its cost. Give less."
+- The bill discount cannot take the whole bill below its cost. The till says
+  "This takes the bill below its cost. Give less."
+
+The cost itself is never shown in these messages. Staff who cannot see the
+cost get the message when they complete the sale, and the item is
+highlighted. An item with no cost yet is not limited, and an item already
+priced below its cost can still be sold, just without a discount. Bills made
+offline are not stopped when they sync, because they are already paid.
+
+*Cost at the till.* The cart and the checkout never show the cost. To check an
+item's cost before giving a discount, open **Price check (F6)** and hold down
+**F7** (see Price check above).
 
 The total is rounded to the nearest rupee. The difference shows as **Round off**.
 
@@ -1405,7 +1443,7 @@ out. You cannot change your own role or deactivate yourself.
 | **Receive stock** | Receive purchase orders into stock. |
 | **Voids and returns** | Void sales and take returns. |
 | **Sell** | Use the till. |
-| **Cost at the till** | See the cost of each item and the bill's cost and margin while selling. Off until the owner turns it on, also when **Reports** is on. |
+| **Cost at the till** | See an item's cost in **Price check** while holding **F7**. Off until the owner turns it on, also when **Reports** is on. |
 | **Customers and khata** | Edit customers and credit limits, void khata payments. |
 | **Reports** | See shop-wide sales, profit, stock value and supplier balances, and the shop's cost prices: average and last cost, margins, the value of counts and conversions. Without it these values are hidden. Supplier bill prices (orders, receiving, returns) stay visible. |
 | **Accounts and expenses** | Add and edit money accounts, record money in, move money between accounts and add expenses. Voiding them stays with the owner. |

@@ -215,7 +215,7 @@ const PERMISSIONS = [
   [
     'tillCost',
     'Cost at the till',
-    'See the cost of each item and the margin of the bill while selling. Off until the owner turns it on.',
+    "See an item's cost in Price check while holding F7. Off until the owner turns it on.",
   ],
   ['customers', 'Customers and khata', 'Edit customers and credit limits, void khata payments.'],
   [

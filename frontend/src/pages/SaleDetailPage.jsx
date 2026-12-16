@@ -78,7 +78,15 @@ function SaleDetail({ sale }) {
       id: 'total',
       header: 'Total',
       className: 'text-right tabular-nums',
-      cell: (item) => money(item.lineTotal),
+      cell: (item) =>
+        item.discount > 0 ? (
+          <div className="grid justify-items-end gap-1">
+            {money(item.lineTotal)}
+            <span className="text-xs text-muted-foreground">{`(${money(item.discount)} discount)`}</span>
+          </div>
+        ) : (
+          money(item.lineTotal)
+        ),
     },
     ...(showCost
       ? [
