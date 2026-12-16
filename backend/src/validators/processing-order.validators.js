@@ -1,5 +1,5 @@
 const { z } = require('zod');
-const { PROCESSING_STATUSES } = require('../models/ProcessingOrder');
+const { PROCESSING_KINDS, PROCESSING_STATUSES } = require('../models/ProcessingOrder');
 const { LOCATIONS } = require('../models/Stock');
 const { objectId, paginationQuery } = require('./common.validators');
 const { amount } = require('./supplier.validators');
@@ -43,6 +43,10 @@ const createProcessingBody = z
         message: 'Each product can appear only once',
       }),
     outputProductId: objectId('product id'),
+    // Without a kind (older tills), one input is a single processing and more are a mix.
+    kind: z.enum(PROCESSING_KINDS).optional(),
+    // Base units of the output to make.
+    plannedQuantity: quantity.optional(),
     processor: text('Processor', 120).optional(),
     note: text('Note', 500).optional(),
   })
@@ -50,6 +54,18 @@ const createProcessingBody = z
   .refine((value) => value.inputs.every((item) => item.productId !== value.outputProductId), {
     message: 'Choose a product that is not being sent',
     path: ['outputProductId'],
+  })
+  .refine((value) => value.kind !== 'single' || value.inputs.length === 1, {
+    message: 'One item sends one product. Choose Mix to send more.',
+    path: ['inputs'],
+  })
+  .refine((value) => value.kind !== 'mix' || value.inputs.length >= 2, {
+    message: 'A mix needs at least 2 products',
+    path: ['inputs'],
+  })
+  .refine((value) => value.kind !== 'mix' || value.plannedQuantity !== undefined, {
+    message: 'Enter the quantity to make',
+    path: ['plannedQuantity'],
   });
 
 const receiveProcessingBody = z

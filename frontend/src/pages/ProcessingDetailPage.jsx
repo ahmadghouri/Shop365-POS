@@ -92,6 +92,12 @@ function ProcessingDetail({ order }) {
       />
       <DetailList
         items={[
+          ['Kind', order.kind === 'mix' ? 'Mix of items' : 'One item'],
+          [
+            'To make',
+            order.plannedQuantity &&
+              `${output.productName} ${formatQuantity(order.plannedQuantity, output.unitType)}`,
+          ],
           ['Sent from', LOCATION_LABELS[order.fromLocation]],
           ['Mill', order.processor],
           ['Sent', `${formatDateTime(order.createdAt, timeZone)} by ${order.createdBy?.name ?? '-'}`],

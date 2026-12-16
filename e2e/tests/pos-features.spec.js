@@ -516,6 +516,8 @@ test('a masala recipe saved once fills the items for any quantity to make', asyn
 
   // First time: 2 kg made from 600 g dalchini and 400 g elaichi, saved as the recipe.
   let dialog = await newMasala();
+  // No recipe yet, so choose the mix by hand; a saved recipe of several items opens as one.
+  await dialog.getByRole('tab', { name: 'Mix of items' }).click();
   await dialog.getByLabel('Quantity to make').fill('2');
   for (const [name, quantity] of [
     [dalchiniName, '0.6'],

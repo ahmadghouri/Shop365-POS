@@ -92,6 +92,7 @@ describe('POST /api/inventory/processing', () => {
       id: expect.any(String),
       processingNumber: 'PRC-000001',
       status: 'in_process',
+      kind: 'single',
       fromLocation: 'warehouse',
       inputs: [
         {
@@ -104,6 +105,7 @@ describe('POST /api/inventory/processing', () => {
       ],
       inputValue: 200_000,
       output: { productId: String(besan._id), productName: 'Besan', unitType: 'weight' },
+      plannedQuantity: null,
       processor: 'Ali Chakki',
       note: '',
       createdBy: { id: manager.user.id, name: 'Test manager' },
@@ -121,6 +123,132 @@ describe('POST /api/inventory/processing', () => {
     expect(String(movements[0].ref.id)).toBe(response.body.data.processingOrder.id);
     const audit = await AuditLog.findOne({ action: 'processing.create' }).lean();
     expect(audit.entityLabel).toBe('PRC-000001 (Chana Daal to Besan)');
+  });
+
+  it('keeps the quantity to make of one item made into another', async () => {
+    const manager = await loginAs('manager');
+    const { daal, besan } = await daalAndBesan();
+
+    const response = await send(manager.accessToken, {
+      ...daalToBesan(daal, besan),
+      kind: 'single',
+      // More daal goes in than besan comes out: a single processing has no limit.
+      plannedQuantity: 9500,
+    }).expect(201);
+
+    expect(response.body.data.processingOrder).toMatchObject({
+      kind: 'single',
+      plannedQuantity: 9500,
+    });
+    expect((await ProcessingOrder.findOne().lean()).plannedQuantity).toBe(9500);
+  });
+
+  it('mixes items up to the quantity to make, never more', async () => {
+    const manager = await loginAs('manager');
+    const dalchini = await createProduct({ name: 'Dalchini', stock: { warehouse: 5000 } });
+    const elaichi = await createProduct({ name: 'Elaichi', stock: { warehouse: 5000 } });
+    const oil = await createProduct({
+      name: 'Oil',
+      unitType: 'volume',
+      stock: { warehouse: 5000 },
+    });
+    const masala = await createProduct({ name: 'Garam Masala' });
+    const mix = (dalchiniGrams, plannedQuantity) => ({
+      kind: 'mix',
+      plannedQuantity,
+      inputs: [
+        { productId: String(dalchini._id), quantity: dalchiniGrams },
+        { productId: String(elaichi._id), quantity: 1000 },
+        // Litres are not weighed against the kg to make.
+        { productId: String(oil._id), quantity: 500 },
+      ],
+      outputProductId: String(masala._id),
+    });
+
+    const over = await send(manager.accessToken, mix(1600, 2500)).expect(400);
+    expect(over.body.error).toMatchObject({
+      code: 'MIX_OVER_QUANTITY',
+      details: [{ used: 2600, plannedQuantity: 2500 }],
+    });
+    expect(await ProcessingOrder.countDocuments()).toBe(0);
+    expect(await stockAt(dalchini)).toBe(5000);
+
+    const response = await send(manager.accessToken, mix(1500, 2500)).expect(201);
+    expect(response.body.data.processingOrder).toMatchObject({
+      kind: 'mix',
+      plannedQuantity: 2500,
+    });
+    expect(await stockAt(dalchini)).toBe(3500);
+  });
+
+  it('does not limit a mix counted in pieces', async () => {
+    const manager = await loginAs('manager');
+    const soap = await createProduct({
+      name: 'Soap',
+      unitType: 'piece',
+      stock: { warehouse: 10 },
+    });
+    const towel = await createProduct({
+      name: 'Towel',
+      unitType: 'piece',
+      stock: { warehouse: 10 },
+    });
+    const giftPack = await createProduct({ name: 'Gift Pack', unitType: 'piece' });
+
+    // 3 soaps and 1 towel make 1 gift pack.
+    const response = await send(manager.accessToken, {
+      kind: 'mix',
+      plannedQuantity: 1,
+      inputs: [
+        { productId: String(soap._id), quantity: 3 },
+        { productId: String(towel._id), quantity: 1 },
+      ],
+      outputProductId: String(giftPack._id),
+    }).expect(201);
+    expect(response.body.data.processingOrder).toMatchObject({ kind: 'mix', plannedQuantity: 1 });
+  });
+
+  it('reads an order sent before kinds by its number of items', async () => {
+    const manager = await loginAs('manager');
+    const { daal, besan } = await daalAndBesan();
+    const moong = await createProduct({ name: 'Moong Daal', stock: { warehouse: 5000 } });
+    const sent = await send(manager.accessToken, {
+      inputs: [
+        { productId: String(daal._id), quantity: 1000 },
+        { productId: String(moong._id), quantity: 1000 },
+      ],
+      outputProductId: String(besan._id),
+    }).expect(201);
+    const { id } = sent.body.data.processingOrder;
+    await ProcessingOrder.collection.updateOne({}, { $unset: { kind: '', plannedQuantity: '' } });
+
+    const response = await authed('get', `${BASE}/${id}`, manager.accessToken).expect(200);
+    expect(response.body.data.processingOrder).toMatchObject({ kind: 'mix', plannedQuantity: null });
+  });
+
+  it('refuses a kind that does not fit its items', async () => {
+    const manager = await loginAs('manager');
+    const { daal, besan } = await daalAndBesan();
+    const moong = await createProduct({ name: 'Moong Daal', stock: { warehouse: 5000 } });
+    const twoItems = {
+      inputs: [
+        { productId: String(daal._id), quantity: 1000 },
+        { productId: String(moong._id), quantity: 1000 },
+      ],
+      outputProductId: String(besan._id),
+    };
+
+    for (const body of [
+      { ...twoItems, kind: 'single', plannedQuantity: 2000 },
+      { ...daalToBesan(daal, besan), kind: 'mix', plannedQuantity: 2000 },
+      { ...twoItems, kind: 'mix' },
+    ]) {
+      const response = await send(manager.accessToken, body).expect(400);
+      expect(response.body.error.code).toBe('VALIDATION_ERROR');
+    }
+    // An older till sends no kind: two items are a mix, without a quantity to make.
+    const legacy = await send(manager.accessToken, twoItems).expect(201);
+    expect(legacy.body.data.processingOrder).toMatchObject({ kind: 'mix', plannedQuantity: null });
   });
 
   it('applies a replayed request only once', async () => {

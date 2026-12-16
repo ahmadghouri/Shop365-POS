@@ -778,20 +778,39 @@ masala. Add the product it becomes (for example **Besan**) on Products first.
 *Send the items*
 
 1. Open **Processing** and press **New processing**.
-2. Choose **From** (Warehouse by default) and, if you like, the mill's name.
-3. In **Make into**, search the product the items become. If it has a saved
-   recipe, the items fill in by themselves (see *Recipes* below).
-4. In **Items to send**, scan or search each item and type its quantity.
-5. Press **Send for processing**. The items leave stock now, and the order shows
+2. At the top choose what you make:
+   - **One item**: one product made into another, for example chana daal into
+     besan. Only one item can be sent, and you type only what goes; what comes
+     back is typed when you receive it.
+   - **Mix of items**: two or more products mixed into one, for example garam
+     masala.
+3. Choose **From** (Warehouse by default) and, if you like, the mill's name.
+4. In **Make into**, search the product the items become. A product with a
+   saved recipe of several items switches to **Mix of items** and fills its
+   items by themselves (see *Recipes* below).
+5. For a **Mix of items**, type the **Quantity to make** (for example 2.5 kg of
+   masala). It is kept with the order: the order's page shows it as **To
+   make**, and **Receive** shows it under the received quantity.
+6. In **Items to send**, scan or search each item and type its quantity.
+7. Press **Send for processing**. The items leave stock now, and the order shows
    **At processing**.
+
+In a **Mix of items**, the items cannot come to more than the quantity to make.
+Under the items the window shows, for example, "Items 1.25 kg of the 2.5 kg to
+make". This is for products by weight or volume; a product counted in pieces
+has no such limit (3 soaps can make 1 gift pack). If they come to more, it
+turns red ("The items come to 2.6 kg, more
+than the 2.5 kg to make. Lower them.") and the order cannot be sent until you
+lower an item. Only items measured like the product made count: for a masala
+by the kg, oil by the litre is not added in.
 
 *Recipes (for example garam masala)*
 
 Save once what goes into 1 kg of a product, and next time the items fill in by
 themselves.
 
-1. In **New processing**, choose the product in **Make into** and type the
-   **Quantity to make** (for example 2 kg).
+1. In **New processing**, choose **Mix of items**, the product in **Make into**
+   and the **Quantity to make** (for example 2 kg).
 2. Add the items and their quantities as usual (for example 600 g dalchini and
    400 g elaichi).
 3. With the **Catalog** permission, tick **Save these items as the recipe for
@@ -800,7 +819,9 @@ themselves.
 
 Next time you choose that product, **Quantity to make** shows 1 kg and the items
 fill in. Type 2 kg or 2.5 kg and every item changes to match (2.5 kg needs 750 g
-dalchini and 500 g elaichi). You can still change any item before sending. To
+dalchini and 500 g elaichi). Items you added yourself stay as you typed them.
+You can still change any item before sending, as long as the items stay within
+the quantity to make. To
 keep the change for next time, tick **Update the recipe of ...**.
 
 *Receive what came back*
