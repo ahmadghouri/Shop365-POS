@@ -205,6 +205,9 @@ opens:
   **Not enough in shop** means the shop has less than one.
 - Or type an amount in **Custom quantity** (for example 1.5 kg). **Price** shows
   what it costs. Press **Add to cart**.
+- With the keyboard: **←** and **→** move between the units and **Enter**
+  adds the chosen one. **↓** or **Alt+Q** goes to **Custom quantity**, and
+  **↑** goes back to the units.
 
 A product sold by the piece without units goes straight into the cart.
 
