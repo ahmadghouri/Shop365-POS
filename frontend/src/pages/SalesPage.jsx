@@ -6,8 +6,9 @@ import { FilterSelect } from '@/components/data-table/FilterSelect';
 import { PageHeader } from '@/components/PageHeader';
 import { StatusBadge } from '@/components/StatusBadge';
 import { useAuth } from '@/features/auth/auth-context';
-import { hasAccess } from '@/features/auth/roles';
+import { MANAGEMENT_ROLES, can, hasAccess } from '@/features/auth/roles';
 import { DateRangeFilter } from '@/features/reports/DateRangeFilter';
+import { PrintDayReportButton } from '@/features/reports/DayReport';
 import { useDateRangeParams } from '@/features/reports/use-date-range-params';
 import { toInvoiceNo } from '@/features/sales/invoice-number';
 import { PAYMENT_METHOD_LABELS } from '@/features/sales/payment-methods';
@@ -127,6 +128,17 @@ export function SalesPage() {
           ownToday
             ? 'Your sales today. Open one to print its receipt again.'
             : 'Every sale. Open one to reprint, void or take a return.'
+        }
+        actions={
+          // Without reports a manager's sales summary is only their own, not the shop's day.
+          MANAGEMENT_ROLES.includes(user.role) &&
+          can(user, 'reports') && (
+            <PrintDayReportButton
+              range={{ dateFrom, dateTo }}
+              settings={settings}
+              printedBy={user.name}
+            />
+          )
         }
       />
 

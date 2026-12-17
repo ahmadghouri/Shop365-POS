@@ -6,22 +6,10 @@ import { DateRangeFilter } from '@/features/reports/DateRangeFilter';
 import { useDateRangeParams } from '@/features/reports/use-date-range-params';
 import { useSettings } from '@/features/settings/use-settings';
 import { useVoidItems } from '@/features/void-items/use-void-items';
-import { formatDateTime, formatMoney, formatQuantity } from '@/lib/format';
-
-const KIND_LABELS = {
-  removed: 'Item removed',
-  reduced: 'Quantity lowered',
-  cleared: 'Bill cleared',
-  heldDeleted: 'Held bill deleted',
-};
+import { VOID_KIND_LABELS, voidQuantityText } from '@/features/void-items/void-labels';
+import { formatDateTime, formatMoney } from '@/lib/format';
 
 const itemsText = (count) => `${count} ${count === 1 ? 'item' : 'items'}`;
-
-/** "2 × 500 g (1 kg)" for units, "750 g" or "3 pcs" for the rest. */
-function quantityText(item) {
-  const total = formatQuantity(item.quantity, item.unitType);
-  return item.count ? `${item.count} × ${item.unitLabel ?? 'unit'} (${total})` : total;
-}
 
 /**
  * Items taken off bills at the till before payment, for spotting a cashier who scans an item,
@@ -66,7 +54,7 @@ export function VoidItemsPage() {
       id: 'quantity',
       header: 'Quantity',
       className: 'tabular-nums',
-      cell: quantityText,
+      cell: voidQuantityText,
     },
     {
       id: 'amount',
@@ -74,7 +62,7 @@ export function VoidItemsPage() {
       className: 'text-right tabular-nums',
       cell: (item) => money(item.amount),
     },
-    { id: 'kind', header: 'How', cell: (item) => KIND_LABELS[item.kind] },
+    { id: 'kind', header: 'How', cell: (item) => VOID_KIND_LABELS[item.kind] },
     {
       id: 'bill',
       header: 'Bill',

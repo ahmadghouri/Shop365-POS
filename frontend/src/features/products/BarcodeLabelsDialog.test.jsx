@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react';
 import { todayIn } from '@/features/reports/use-date-range-params';
 import { formatDate } from '@/lib/format';
 import { mockApi } from '@/test/mock-api';
-import { biscuits, daal, manager, ok, onePage, signedInAs } from '@/test/pos-fixtures';
+import { biscuits, daal, manager, ok, onePage, settings, signedInAs } from '@/test/pos-fixtures';
 import { renderApp } from '@/test/render';
 
 /** Daal with two barcoded units and a loose unit without a barcode. */
@@ -176,7 +176,7 @@ describe('BarcodeLabelsDialog', () => {
     await user.click(
       within(dialog).getByRole('checkbox', { name: 'Show manufacturing date on labels' }),
     );
-    expect(printArea).toHaveTextContent(`MFG ${formatDate(todayIn())}`);
+    expect(printArea).toHaveTextContent(`MFG ${formatDate(todayIn(settings.timezone))}`);
     expect(printButton).toBeEnabled();
 
     // The expiry date has to be picked before printing.

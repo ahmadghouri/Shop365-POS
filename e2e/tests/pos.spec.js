@@ -104,7 +104,7 @@ test('a manager stocks a new product, moves it to the shop, sells it and voids t
 
   await page.goto(`/products?search=${encodeURIComponent(names.product)}`);
   const row = page.getByRole('row').filter({ hasText: names.product });
-  // Stock shows in the largest unit, with the total after it. Cell 0 is the label checkbox.
-  await expect(row.getByRole('cell').nth(4)).toHaveText('2 × 500 g (1 kg)');
-  await expect(row.getByRole('cell').nth(5)).toHaveText('2 × 500 g (1 kg)');
+  // The Products list shows one stock total per location. Cell 0 is the label checkbox.
+  await expect(row.getByRole('cell').nth(4)).toHaveText('1 kg');
+  await expect(row.getByRole('cell').nth(5)).toHaveText('1 kg');
 });

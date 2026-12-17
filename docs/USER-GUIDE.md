@@ -1151,6 +1151,30 @@ The stock goes out and the total comes off what you owe. If that is more than
 you owe, the rest shows as an **Advance**. Press **Print** on the
 return to print the debit note for the supplier.
 
+### Print the day report (end of day)
+
+Managers and the owner with reports switched on can print the whole day on the
+receipt printer (80 mm):
+
+1. Open **Sales**. It shows today by default; for another day choose it in
+   **From** and **To**.
+2. Press **Print day report**.
+
+The slip shows:
+
+- **Sales**: bills, gross sales, discounts, net sales, refunds, the total
+  **after refunds** and the average bill.
+- **Payments**: cash, JazzCash, Easypaisa, bank transfer and card, less
+  refunds (khata is left out).
+- **Sales by cashier**: each cashier's bills and sales.
+- **All bills**: every bill of the day, oldest first, with its time, cashier,
+  payment and amount. A voided bill says **VOID** and is not counted in the
+  totals; a return without a receipt says **RETURN**.
+- **Void items**: every item taken off a bill before payment, oldest first,
+  with its value, time, cashier, quantity, how it was taken off and whether the
+  bill was still sold (**sold as INV-...**) or not; then the **Total void** and
+  each cashier's share.
+
 ### Voids and returns
 
 Open **Sales** and click the sale.
