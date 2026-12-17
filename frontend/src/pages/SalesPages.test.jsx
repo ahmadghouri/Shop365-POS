@@ -512,8 +512,9 @@ describe('SaleDetailPage', () => {
     expect(screen.getByRole('heading', { name: 'Cost changes' })).toBeInTheDocument();
     const changes = screen.getByRole('table', { name: 'Cost changes' });
     const settled = rowOf(changes, 'PO-000007');
+    // The time is shown in the shop timezone, which applies once the settings load.
+    expect(await settled.findByText('02-Dec-2026, 11:00 am')).toBeInTheDocument();
     for (const text of [
-      '02-Dec-2026, 11:00 am',
       daal.name,
       '1 kg',
       'Rs 0/kg → Rs 270/kg',
