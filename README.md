@@ -22,10 +22,14 @@ Created by **Muhammad Ahmad**. Released under the [MIT License](LICENSE).
 - Products sold by weight, volume or piece, with sale units (250 g, 1 kg,
   "Box of 8", promo barcodes), generated barcodes and printed labels
 - Till with barcode scanning, weighing-scale labels, custom weights, a capped
-  cashier discount, receipts, voids and returns
+  cashier discount, item discounts (never below cost), receipts, voids and
+  returns, and a log of items taken off bills before payment
 - Customers with credit (khata), credit limits and payments
 - Two stock locations (warehouse and shop), a stock ledger, transfers,
   adjustments, stock counts and expiry tracking
+- Write-offs for dead, damaged and expired stock: anyone asks, a manager (never
+  their own) or the owner approves before the stock moves
+- Processing and conversions with saved recipes (one item or a mix of items)
 - Suppliers, purchase orders with one-click receiving, supplier balances
   (unpaid, advance or paid up) and payments, including advance payments and
   an opening advance
@@ -38,7 +42,9 @@ Created by **Muhammad Ahmad**. Released under the [MIT License](LICENSE).
   expenses (money or products from stock) and an overview of the accounts,
   what is unpaid to suppliers and the advances they hold.
   Photos are stored on the shop's own server (`UPLOADS_DIR`)
-- Reports (sales, margins, dead stock) and an audit log
+- Reports (sales, profit, margins, dead stock, stock loss, void items), a
+  stock overview with discounts and profit after loss, a printable day report,
+  and an audit log
 - Staff accounts per person with roles (super_admin, manager, cashier) and
   per-person permissions for managers and cashiers, created by the super_admin
   (no public sign-up)

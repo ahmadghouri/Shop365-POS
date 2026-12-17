@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { mockApi, testUser } from '@/test/mock-api';
 import {
   apiError,
@@ -291,6 +291,128 @@ describe('SalesPage', () => {
       expect.stringContaining('paymentMethod=card'),
       expect.anything(),
     );
+  });
+});
+
+describe('SalesPage day report', () => {
+  const days = `dateFrom=${today}&dateTo=${today}`;
+  const pageOf = (page, totalPages) => ({ page, limit: 100, total: totalPages * 100, totalPages });
+  const dayRoutes = {
+    [`GET /api/sales?page=1&${days}`]: ok({ sales: [saleRow], pagination: onePage(1) }),
+    [`GET /api/reports/sales-summary?${days}`]: ok({
+      summary: {
+        saleCount: 2,
+        grossSales: 200000,
+        discounts: 5000,
+        netSales: 195000,
+        refunds: 15000,
+        averageBasket: 97500,
+      },
+      byCashier: [{ cashier: { id: 'u1', name: 'Ali' }, saleCount: 2, netSales: 195000 }],
+      byDay: [],
+      byPaymentMethod: [
+        { method: 'cash', saleCount: 1, received: 95000, refunds: 15000, net: 80000 },
+        { method: 'card', saleCount: 1, received: 100000, refunds: 0, net: 100000 },
+      ],
+    }),
+    [`GET /api/void-items?page=1&limit=100&${days}`]: ok({
+      // Newest first.
+      voidItems: [
+        {
+          id: 'v2',
+          kind: 'reduced',
+          cashier: { id: 'u1', name: 'Ali' },
+          productId: biscuits.id,
+          productName: 'Biscuits',
+          unitType: 'piece',
+          unitId: null,
+          unitLabel: null,
+          quantity: 2,
+          count: null,
+          amount: 5000,
+          voidedAt: '2026-12-17T10:30:00.000Z',
+          invoiceNo: null,
+        },
+        {
+          id: 'v1',
+          kind: 'removed',
+          cashier: { id: 'u1', name: 'Ali' },
+          productId: daal.id,
+          productName: 'Daal Mash',
+          unitType: 'weight',
+          unitId: null,
+          unitLabel: null,
+          quantity: 500,
+          count: null,
+          amount: 40000,
+          voidedAt: '2026-12-17T09:30:00.000Z',
+          invoiceNo: 'INV-000001',
+        },
+      ],
+      byCashier: [{ cashier: { id: 'u1', name: 'Ali' }, count: 2, amount: 45000 }],
+      pagination: onePage(2),
+    }),
+    // Newest first, over two pages; the slip lists them oldest first.
+    [`GET /api/sales?page=1&limit=100&${days}`]: ok({
+      sales: [
+        { ...saleRow, id: 's3', invoiceNo: 'INV-000003', status: 'voided', total: 30000 },
+        { ...saleRow, id: 's2', invoiceNo: 'INV-000002', paymentMethod: 'card', total: 100000 },
+      ],
+      pagination: pageOf(1, 2),
+    }),
+    [`GET /api/sales?page=2&limit=100&${days}`]: ok({
+      sales: [{ ...saleRow, id: 's1', invoiceNo: 'INV-000001', total: 95000 }],
+      pagination: pageOf(2, 2),
+    }),
+  };
+
+  it('prints every bill of the day with the summary, payments and void items', async () => {
+    const print = jest.spyOn(window, 'print').mockImplementation(() => {});
+    mockApi({ ...signedInAs(manager), ...dayRoutes });
+    const { user } = renderApp('/sales');
+
+    await user.click(await screen.findByRole('button', { name: 'Print day report' }));
+
+    await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
+    const printed = document.querySelector('.print-area');
+    for (const text of [
+      'DAILY SALES REPORT',
+      'Bills2',
+      'DiscountsRs 50',
+      'RefundsRs 150',
+      'After refundsRs 1,800',
+      'CashRs 800',
+      'CardRs 1,000',
+      'Ali (2)Rs 1,950',
+      'All bills (3)',
+      'INV-000003 VOIDRs 300',
+      'Void items (2), taken off bills',
+      'Daal MashRs 400',
+      'Ali · 500 g · Item removed · sold as INV-000001',
+      'BiscuitsRs 50',
+      'Ali · 2 pcs · Quantity lowered · not sold',
+      'Total void (2 items)Rs 450',
+      'Ali (2)Rs 450',
+      `By ${manager.name}`,
+    ]) {
+      expect(printed).toHaveTextContent(text);
+    }
+    expect(printed.textContent.indexOf('INV-000001')).toBeLessThan(
+      printed.textContent.indexOf('INV-000003'),
+    );
+    expect(printed.textContent.indexOf('Daal Mash')).toBeLessThan(
+      printed.textContent.indexOf('Biscuits'),
+    );
+    print.mockRestore();
+  });
+
+  it('is not offered to a manager without reports', async () => {
+    const noReports = { ...manager, permissions: { ...manager.permissions, reports: false } };
+    mockApi({ ...signedInAs(noReports), ...dayRoutes });
+    renderApp('/sales');
+
+    expect(await screen.findByRole('link', { name: 'INV-000001' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Print day report' })).not.toBeInTheDocument();
   });
 });
 

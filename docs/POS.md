@@ -26,6 +26,10 @@ can, and also manages staff accounts and shop settings, which the manager cannot
 | Count the cash drawer (closes their own counting period) | yes | yes | yes |
 | Cash counts of all staff | yes | yes | with `reports` |
 | Approve or reject a cash count (sends the sales money to the accounts) | yes, also their own | yes, not their own | no |
+| Ask for a write-off (wastage, damage, expiry) | yes, approved at once | yes | yes (sees only their own) |
+| Approve or reject a write-off | yes | with `stock`, not their own | no |
+| Void items (items taken off bills before payment) | yes | yes | with `reports` |
+| Print the day report (**Sales**) | yes | with `reports` | no |
 
 On **Staff**, the super_admin can switch these 13 actions (products and
 categories, stock, transfers, suppliers, supplier payments, voiding supplier
@@ -199,12 +203,31 @@ locations is below zero.
 
 - **Adjust stock** (product menu): opening stock or stock in (with optional cost
   and expiry date), wastage, damage, expired, count correction (enter the counted
-  quantity) or other.
+  quantity) or other. Wastage, damage and expired are sent as a write-off (see
+  below); `POST /api/inventory/adjustments` refuses those reasons from anyone but
+  the super_admin with 403 `WRITE_OFF_NEEDS_APPROVAL`.
+- **Write-offs** (**Inventory → Write-offs**, `/inventory/write-offs`, also
+  **Damage / expired** on the till): stock leaving as wastage, damage or expiry
+  needs approval. Anyone signed in asks (`WO-000001`, status `pending`); the
+  stock does not move yet. A manager with `stock` (never their own) or the
+  super_admin approves, which takes the stock out (`adjustment` movements with
+  the reason, ref `write_off`) and saves each item's average cost of that moment
+  as `unitCost`; or rejects with a reason. The person who asked can cancel while
+  it is pending. The super_admin's own request is approved at once. Asking checks
+  the stock now; approval checks it again and fails, changing nothing, with 409
+  `INSUFFICIENT_STOCK` (or `BATCH_INSUFFICIENT`) if it is no longer there.
+  Management sees every write-off, others only their own; costs follow
+  `reports`. API: `GET/POST /api/write-offs`, `GET /api/write-offs/:id`,
+  `POST /api/write-offs/:id/approve`, `.../reject` `{ note }` and `.../cancel`
+  (`clientRequestId` makes a create safe to retry). A write-off is a stock loss,
+  not an expense: nothing is posted to Finance. Goods the supplier takes back
+  are a supplier return instead; the form says so for damage and expiry.
 - **Transfers** move stock between the warehouse and the shop in one step.
   Scanning a unit barcode adds that unit's quantity.
 - **Expiry**: stock that arrives with an expiry date is kept as a batch. Sales,
   transfers and removals use the batch that expires first. **Inventory → Expiry**
-  lists expired and soon-expiring batches; **Remove** takes a batch out as expired.
+  lists expired and soon-expiring batches; **Remove** asks for a write-off of that
+  batch as expired (the super_admin's is approved at once).
   The till warns when a product has expired stock in the shop.
 - **Stock counts** (**Inventory → Stock counts**, permission `stock`): a count
   (`CNT-000001`) lists every active product of one location (or one category)
@@ -734,8 +757,21 @@ The till then keeps selling for the whole day, cash only, and syncs later.
   otherwise the sale page says "Rs X by JazzCash" (the shop sends it back that
   way). Void and return entries in the audit log carry the payment method.
 
+**Void items.** The till records every item taken off a bill before payment
+(removed, quantity lowered, bill cleared or a held bill deleted), also offline,
+and sends them with `POST /api/void-items` (`sell`, up to 200 at once, a resent
+`clientId` is not recorded twice). `GET /api/void-items?dateFrom&dateTo&cashierId&page&limit`
+(management, or `reports`) lists them newest first with the receipt the bill
+became, and `byCashier` totals (count and amount) for the days.
+
 There are no shifts: the till sells, voids, returns and takes khata payments
-without opening a shift, and there is no Z report. Shift data saved by older
+without opening a shift, and there is no Z report. Instead, managers and the
+super_admin with `reports` press **Print day report** on **Sales**: an 80 mm
+slip of the chosen days (today by default) with the sales summary, payments per
+method and each cashier's sales (`/api/reports/sales-summary`), every bill oldest
+first with VOID and RETURN marked (`/api/sales`, 100 a page), and every void item
+oldest first with the total and per cashier (`/api/void-items`, 100 a page), all
+loaded fresh when pressed. Shift data saved by older
 versions (the `shifts` collection, `shiftsRequired` in settings, `shift` on sales
 and khata payments) is ignored.
 
@@ -1000,6 +1036,13 @@ of returns put back in stock. Lines still waiting for their cost are counted in
 `costPendingLines` (and `costPending` per product). The totals match
 the sales summary's gross profit. Products are grouped by their current category.
 
+**Stock loss** (`GET /api/reports/stock-loss?dateFrom&dateTo`, `reports`) totals
+the write-offs approved in the range (by approval date) at their saved
+`unitCost`: `{ total, count, reasons, products, people }` (people are who
+asked). Reports shows it as a **Stock loss** section and, in Profit, "Gross
+profit - stock loss = profit after losses"; the Dashboard shows **Stock loss
+this month**.
+
 **Dead stock** (`GET /api/reports/dead-stock?days=30`, 1 to 365, default 30)
 lists active products with stock on hand and no completed sale in the last
 `days` × 24 hours, with the stock per location and its value at average cost,
@@ -1017,9 +1060,15 @@ example "2.75 kg" or "80 pcs"), not split into units; the CSV does the same.
 Active products are listed, and inactive ones that still hold stock or sold in
 the range.
 `GET /api/reports/stock-overview?dateFrom&dateTo&search&categoryId&location&sort&page&limit`:
-`location` values one location only, `sort` is `value` (default), `revenue` or
-`name`, `limit` 1 to 5000 (default 50). `summary` (the cards: warehouse, shop and
-total stock value, retail value, expected profit and margin) covers all those
+`location` values one location only, `sort` is `value` (default), `revenue`,
+`loss` or `name`, `limit` 1 to 5000 (default 50). Each product also has the
+discount given on it (`sold.discount`: item discounts plus its share of bill
+discounts), `writtenOff` (`{ quantity, value }` on write-offs approved in the
+range) and `profitAfterLoss` (profit earned less that value). A product without
+a cost (`noCost`) has no expected profit or margin and is left out of the
+expected profit and margin totals (`summary.noCostProducts` counts those holding
+stock). `summary` (the cards: warehouse, shop and total stock value, retail
+value, expected profit and margin, discounts given and `stockLoss`) covers all those
 products at both locations, whatever the filters; `totals` (the totals row)
 follows the filters. The page opens on this month (the API defaults to today),
 and its CSV holds every filtered product.

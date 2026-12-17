@@ -178,8 +178,9 @@ is recorded. Direct stock-in does order + receive in one step. Supplier returns
 take stock out and reduce what we owe.
 
 ### Moving and checking stock
-Transfers move stock warehouse ↔ shop. Adjustments record stock in, wastage,
-damage, expiry and count corrections. Stock counts compare counted vs system
+Transfers move stock warehouse ↔ shop. Adjustments record stock in and count
+corrections; wastage, damage and expiry go through write-offs, which a manager
+(never their own) or the owner approves before the stock moves. Stock counts compare counted vs system
 quantities and correct the difference. Conversions open a bag into loose stock.
 Every change writes a stock movement row with the balance after it.
 
@@ -207,7 +208,9 @@ advance that their next delivery uses up.
 The super_admin manages staff, settings and staff permissions, and sees the
 audit log. Reports (for whoever has the reports permission): sales summary,
 profit by product and category, top products, margins, dead stock, stock
-value, supplier dues, kaat, reorder suggestions; tables export to CSV.
+value, supplier dues, kaat, stock loss (approved write-offs), the stock
+overview, void items (taken off bills before payment), reorder suggestions;
+tables export to CSV. The Sales page prints a day report slip.
 
 ### Security model
 Every request is checked on the server: session, role, then permission. The UI
@@ -233,6 +236,17 @@ only hides what a user cannot use.
   quantity, and the auto logout fix (login and refresh left out of the shared
   API limit, the app signs out only when the session is refused). Backend 1088
   tests, frontend 489 tests, lint passing (e2e not rerun).
+- 2026-12-16/17 (committed and pushed on `feat/processing-recipes`): processing
+  recipes and cost at the till (`tillCost`), item discounts at the till (none
+  below cost), keyboard quantity window, Products list shows the stock total,
+  price change fixes (below-cost warning, per-kg barcode), Back on every page,
+  void items log and report, processing split into One item and Mix of items,
+  write-offs with approval, stock loss in Reports, Dashboard and Stock overview,
+  stock overview discounts, no-cost handling, margins and a "How it is
+  calculated" dialog. Backend 1145 tests, frontend 551 tests, lint passing.
+- 2026-12-17 (not committed): **Print day report** on the Sales page (80 mm
+  slip with sales, payments, cashiers, every bill and void items). Frontend 553
+  tests, lint passing.
 
 ## Running it
 
