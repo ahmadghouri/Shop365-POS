@@ -771,6 +771,19 @@ and sends them with `POST /api/void-items` (`sell`, up to 200 at once, a resent
 (management, or `reports`) lists them newest first with the receipt the bill
 became, and `byCashier` totals (count and amount) for the days.
 
+**X-Report.** Managers and the super_admin with `reports` press **Print
+X-Report** on **Sales** for a short 80 mm slip of the chosen days, all cashiers
+together. `GET /api/reports/x-report?dateFrom&dateTo` (`reports`) returns
+`departments` (`sales` and `refunds`: gross, discount and net each), `summary`
+(gross sale, item and bill discounts, round-off, net sale, refunds, returns
+without a receipt, net total), `payments` per method less refunds, `collected`,
+`creditSales` (put on khata, less khata refunds), `khataReceived`,
+`earlierBillsVoided`, `cashInDrawer` and `voidItems`. Cash in drawer = cash
+sales less refunds + khata payments - cash given back for bills of earlier days
+voided in the range; the opening float is not in it. A category's
+**Department** (default Grocery, at most 40 characters) decides its line, by the
+product's current category; letter case does not matter.
+
 There are no shifts: the till sells, voids, returns and takes khata payments
 without opening a shift, and there is no Z report. Instead, managers and the
 super_admin with `reports` press **Print day report** on **Sales**: an 80 mm

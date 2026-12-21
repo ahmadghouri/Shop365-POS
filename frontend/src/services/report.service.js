@@ -8,6 +8,10 @@ export const reportService = {
       signal,
     }),
 
+  /** The till's X-Report: departments, totals, payments, khata, drawer cash and void items. */
+  xReport: ({ dateFrom, dateTo } = {}, { signal } = {}) =>
+    apiRequest(`/reports/x-report${toQueryString({ dateFrom, dateTo })}`, { signal }),
+
   /** Every day of the range (this month by default): `{ dateFrom, dateTo, days, hours, totals }`. */
   salesByDay: ({ dateFrom, dateTo } = {}, { signal } = {}) =>
     apiRequest(`/reports/sales-by-day${toQueryString({ dateFrom, dateTo })}`, { signal }),

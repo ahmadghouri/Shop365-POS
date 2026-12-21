@@ -4,12 +4,15 @@ const { badRequest, notFound } = require('../lib/errors');
 const { lineTotal, mulDivRound } = require('../lib/pricing');
 const { escapeRegex } = require('../lib/search');
 const { AuditLog } = require('../models/AuditLog');
+const { DEFAULT_DEPARTMENT } = require('../models/Category');
+const { DrawerEntry } = require('../models/DrawerEntry');
 const { Product } = require('../models/Product');
 const { PurchaseOrder } = require('../models/PurchaseOrder');
 const { Sale, PAYMENT_METHODS } = require('../models/Sale');
 const { Stock, LOCATIONS } = require('../models/Stock');
 const { StockBatch } = require('../models/StockBatch');
 const { Supplier } = require('../models/Supplier');
+const { VoidedItem } = require('../models/VoidedItem');
 const { WriteOff } = require('../models/WriteOff');
 const { checkPermission, MANAGEMENT_ROLES } = require('../models/User');
 const { getSettings } = require('./settings.service');
@@ -1349,8 +1352,130 @@ async function productPriceChanges({ productId, page, limit }) {
   return { changes: rows, pagination };
 }
 
+/**
+ * Gross, discount and net per department (of the products' current categories), biggest first.
+ * Names are in capitals, so ones differing only in letter case are one department.
+ */
+async function departmentRows(lines) {
+  const products = await Product.find(
+    { _id: { $in: [...new Set(lines.map(({ line }) => String(line.product)))] } },
+    'category',
+  )
+    .populate('category', 'department')
+    .lean();
+  const departmentOf = new Map(
+    products.map((product) => [String(product._id), product.category?.department]),
+  );
+  const rows = new Map();
+  for (const { line, gross, discount } of lines) {
+    const name = (departmentOf.get(String(line.product)) || DEFAULT_DEPARTMENT).toUpperCase();
+    const row = rows.get(name) ?? { name, gross: 0, discount: 0, net: 0 };
+    row.gross += gross;
+    row.discount += discount;
+    row.net += gross - discount;
+    rows.set(name, row);
+  }
+  return [...rows.values()].sort((a, b) => b.gross - a.gross || a.name.localeCompare(b.name));
+}
+
+/** Cash given back in the range for bills made before it, which its sales do not count. */
+async function earlierBillsVoided(range) {
+  const bills = await Sale.find(
+    { status: 'voided', 'void.at': range, createdAt: { $lt: range.$gte } },
+    'total creditAmount paymentMethod',
+  ).lean();
+  return bills
+    .filter((bill) => (bill.paymentMethod ?? 'cash') === 'cash')
+    .reduce((sum, bill) => sum + bill.total - (bill.creditAmount ?? 0), 0);
+}
+
+/**
+ * The till's X-Report of the range (today by default): sales and refunds per department, the
+ * totals down to the net sale, what was paid by each method or put on khata, khata payments
+ * received, the cash that should have come into the drawers and the items taken off bills.
+ * Refunds count by return date, voided bills not at all. Department nets leave out the round-off.
+ */
+async function xReport({ dateFrom, dateTo }) {
+  const { range, timezone } = await dateRangeFilter({ dateFrom, dateTo });
+  const [[sales], returnsByMethod, returnsByReceipt, lines, khata, oldVoids, voided] =
+    await Promise.all([
+      aggregateSales({ status: 'completed', createdAt: range }, timezone),
+      aggregateReturns({}, range, PAYMENT_METHOD),
+      aggregateReturns({}, range, { $eq: ['$status', 'return'] }),
+      profitLines(range),
+      DrawerEntry.aggregate([
+        {
+          $match: { kind: { $in: ['khata_payment', 'khata_payment_void'] }, createdAt: range },
+        },
+        { $group: { _id: null, amount: { $sum: '$amount' } } },
+      ]),
+      earlierBillsVoided(range),
+      VoidedItem.aggregate([
+        { $match: { voidedAt: range } },
+        { $group: { _id: null, count: { $sum: 1 }, amount: { $sum: '$amount' } } },
+      ]),
+    ]);
+
+  const soldLines = lines
+    .filter((row) => !row.returned)
+    .map(({ line, discount }) => ({
+      line,
+      gross: line.lineTotal + (line.discount ?? 0),
+      discount,
+    }));
+  const returnedLines = lines
+    .filter((row) => row.returned)
+    .map(({ line, revenue }) => ({ line, gross: -revenue, discount: 0 }));
+  const [saleDepartments, refundDepartments] = await Promise.all([
+    departmentRows(soldLines),
+    departmentRows(returnedLines),
+  ]);
+
+  const {
+    saleCount = 0,
+    grossSales = 0,
+    discounts = 0,
+    netSales = 0,
+  } = sales.totals[0] ?? {};
+  const itemDiscounts = soldLines.reduce((sum, { line }) => sum + (line.discount ?? 0), 0);
+  const refundsOf = (withoutReceipt) =>
+    returnsByReceipt.find((row) => row._id === withoutReceipt)?.refunds ?? 0;
+  const refunds = refundsOf(false);
+  const returnsWithoutReceipt = refundsOf(true);
+  const payments = paymentMethodRows(sales.byPaymentMethod, returnsByMethod);
+  const collected = payments.reduce((sum, row) => sum + row.net, 0);
+  const netTotal = netSales - refunds - returnsWithoutReceipt;
+  const cashSales = payments.find((row) => row.method === 'cash').net;
+  const khataReceived = khata[0]?.amount ?? 0;
+
+  return {
+    departments: { sales: saleDepartments, refunds: refundDepartments },
+    summary: {
+      saleCount,
+      grossSales,
+      itemDiscounts,
+      billDiscounts: discounts - itemDiscounts,
+      roundOff: netSales - (grossSales - discounts),
+      netSales,
+      refunds,
+      returnsWithoutReceipt,
+      netTotal,
+    },
+    payments: payments.map(({ method, net }) => ({ method, net })),
+    collected,
+    // Put on khata, less what refunds took off it.
+    creditSales: netTotal - collected,
+    khataReceived,
+    earlierBillsVoided: oldVoids,
+    // The float the drawer opened with is not part of it.
+    cashInDrawer: cashSales + khataReceived - oldVoids,
+    voidItems: { count: voided[0]?.count ?? 0, amount: voided[0]?.amount ?? 0 },
+  };
+}
+
 module.exports = {
   salesSummary,
+  xReport,
   salesByDay,
   salesByMonth,
   topProducts,

@@ -1,6 +1,6 @@
 const { recordAudit, diffChanges } = require('../lib/audit');
 const { conflict, notFound, isDuplicateKeyError } = require('../lib/errors');
-const { Category, toPublicCategory } = require('../models/Category');
+const { Category, DEFAULT_DEPARTMENT, toPublicCategory } = require('../models/Category');
 const { hasAccess } = require('../models/User');
 
 const MAX_CATEGORIES = 500;
@@ -33,19 +33,27 @@ async function saveCategory(category, audit) {
   return toPublicCategory(category);
 }
 
-function createCategory({ userId, name }) {
-  return saveCategory(new Category({ name }), { actorId: userId, action: 'category.create' });
+function createCategory({ userId, name, department }) {
+  const category = new Category({ name, department: department || DEFAULT_DEPARTMENT });
+  return saveCategory(category, { actorId: userId, action: 'category.create' });
 }
 
-/** Renames or (de)activates a category. Products of an inactive category leave the till catalog. */
-async function updateCategory(categoryId, { userId, name, isActive }) {
+/** Renames, moves to another department or (de)activates a category. Products of an inactive category leave the till catalog. */
+async function updateCategory(categoryId, { userId, name, department, isActive }) {
   const category = await Category.findById(categoryId);
   if (!category) {
     throw notFound('CATEGORY_NOT_FOUND', 'Category not found');
   }
-  const before = { name: category.name, isActive: category.isActive };
+  const before = {
+    name: category.name,
+    department: category.department,
+    isActive: category.isActive,
+  };
   if (name !== undefined) {
     category.name = name;
+  }
+  if (department !== undefined) {
+    category.department = department || DEFAULT_DEPARTMENT;
   }
   if (isActive !== undefined) {
     category.isActive = isActive;
@@ -53,7 +61,7 @@ async function updateCategory(categoryId, { userId, name, isActive }) {
   return saveCategory(category, {
     actorId: userId,
     action: 'category.update',
-    changes: diffChanges(before, category, ['name', 'isActive']),
+    changes: diffChanges(before, category, ['name', 'department', 'isActive']),
   });
 }
 

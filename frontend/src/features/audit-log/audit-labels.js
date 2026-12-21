@@ -91,6 +91,7 @@ const FIELD_LABELS = Object.freeze({
   avgCost: 'Average cost',
   lastCost: 'Last cost',
   sku: 'SKU',
+  department: 'Department',
   isActive: 'Active',
   'stock.shop': 'Shop stock',
   'stock.warehouse': 'Warehouse stock',

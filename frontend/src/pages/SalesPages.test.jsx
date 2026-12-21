@@ -406,13 +406,76 @@ describe('SalesPage day report', () => {
     print.mockRestore();
   });
 
+  it('prints the X-Report with departments, payments and the drawer cash', async () => {
+    const print = jest.spyOn(window, 'print').mockImplementation(() => {});
+    const grocery = { name: 'GROCERY', gross: 9_238_300, discount: 32_971, net: 9_205_329 };
+    mockApi({
+      ...signedInAs(manager),
+      ...dayRoutes,
+      [`GET /api/reports/x-report?${days}`]: ok({
+        departments: {
+          sales: [grocery, { name: 'SHOP 365 MEAT', gross: 114_000, discount: 0, net: 114_000 }],
+          refunds: [{ name: 'GROCERY', gross: 184_000, discount: 0, net: 184_000 }],
+        },
+        summary: {
+          saleCount: 136,
+          grossSales: 9_352_300,
+          itemDiscounts: 25_500,
+          billDiscounts: 7_471,
+          roundOff: -29,
+          netSales: 9_319_300,
+          refunds: 184_000,
+          returnsWithoutReceipt: 0,
+          netTotal: 9_135_300,
+        },
+        payments: [
+          { method: 'cash', net: 8_000_000 },
+          { method: 'card', net: 1_000_000 },
+        ],
+        collected: 9_000_000,
+        creditSales: 135_300,
+        khataReceived: 50_000,
+        earlierBillsVoided: 20_000,
+        cashInDrawer: 8_030_000,
+        voidItems: { count: 8, amount: 267_000 },
+      }),
+    });
+    const { user } = renderApp('/sales');
+
+    await user.click(await screen.findByRole('button', { name: 'Print X-Report' }));
+
+    await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
+    const printed = document.querySelector('.print-area');
+    for (const text of [
+      'X-Report',
+      `Printed by:${manager.name}`,
+      'GROCERY92,383.00329.7192,053.29',
+      'SHOP 365 MEAT1,140.000.001,140.00',
+      'Sale Totals:93,523.00329.7193,193.29',
+      'Refund Totals:(1,840.00)0.00(1,840.00)',
+      'Net-Totals:91,683.00329.7191,353.29',
+      'Bill Discount:74.71',
+      'Round Off:-0.29',
+      'Cash Payments:80,000.00',
+      'Credit Sale (khata):1,353.00',
+      'Cash Receivings:500.00',
+      'Earlier Bills Voided (cash):(200.00)',
+      'Cash in Drawer:80,300.00',
+      'Canceled (Void) Count:8',
+      'Receipt Count:136',
+    ]) {
+      expect(printed).toHaveTextContent(text);
+    }
+    print.mockRestore();
+  });
+
   it('is not offered to a manager without reports', async () => {
     const noReports = { ...manager, permissions: { ...manager.permissions, reports: false } };
     mockApi({ ...signedInAs(noReports), ...dayRoutes });
     renderApp('/sales');
 
     expect(await screen.findByRole('link', { name: 'INV-000001' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Print day report' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Print/ })).not.toBeInTheDocument();
   });
 });
 

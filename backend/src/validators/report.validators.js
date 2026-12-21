@@ -24,6 +24,8 @@ const kaatQuery = z.object(dateRange).strict().refine(...dateOrder);
 
 const profitQuery = kaatQuery;
 
+const xReportQuery = kaatQuery;
+
 const stockLossQuery = kaatQuery;
 
 const salesByDayQuery = kaatQuery;
@@ -75,6 +77,7 @@ const productReportQuery = kaatQuery;
 const productHistoryQuery = paginationQuery.strict();
 
 module.exports = {
+  xReportQuery,
   salesSummaryQuery,
   salesByDayQuery,
   salesByMonthQuery,

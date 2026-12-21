@@ -63,10 +63,11 @@ describe('GET /api/categories', () => {
 
     const response = await authed('get', '/api/categories', manager.accessToken).expect(200);
 
+    const active = { department: 'Grocery', isActive: true, createdAt: expect.any(String) };
     expect(response.body.data.categories).toEqual([
-      { id: expect.any(String), name: 'Atta', isActive: true, createdAt: expect.any(String) },
-      { id: expect.any(String), name: 'Biscuits', isActive: true, createdAt: expect.any(String) },
-      { id: expect.any(String), name: 'chawal', isActive: true, createdAt: expect.any(String) },
+      { id: expect.any(String), name: 'Atta', ...active },
+      { id: expect.any(String), name: 'Biscuits', ...active },
+      { id: expect.any(String), name: 'chawal', ...active },
     ]);
   });
 
@@ -110,9 +111,27 @@ describe('POST /api/categories', () => {
     expect(response.body.data.category).toEqual({
       id: expect.any(String),
       name: 'Daal',
+      department: 'Grocery',
       isActive: true,
       createdAt: expect.any(String),
     });
+  });
+
+  it('saves a department and falls back to Grocery when it is emptied', async () => {
+    const { accessToken } = await loginAs('manager');
+    const created = await authed('post', '/api/categories', accessToken)
+      .send({ name: 'Bakery', department: ' Shop 365 Bakery ' })
+      .expect(201);
+    const { id, department } = created.body.data.category;
+    expect(department).toBe('Shop 365 Bakery');
+
+    const emptied = await authed('patch', `/api/categories/${id}`, accessToken)
+      .send({ department: '' })
+      .expect(200);
+    expect(emptied.body.data.category).toMatchObject({ name: 'Bakery', department: 'Grocery' });
+    await authed('patch', `/api/categories/${id}`, accessToken)
+      .send({ department: 'a'.repeat(41) })
+      .expect(400);
   });
 
   it('rejects a name that exists in any letter case with 409', async () => {

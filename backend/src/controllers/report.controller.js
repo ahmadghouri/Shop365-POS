@@ -5,6 +5,11 @@ async function salesSummary(req, res) {
   res.json({ data: report });
 }
 
+async function xReport(req, res) {
+  const report = await reportService.xReport(req.validated.query);
+  res.json({ data: report });
+}
+
 async function salesByDay(req, res) {
   const report = await reportService.salesByDay(req.validated.query);
   res.json({ data: report });
@@ -91,6 +96,7 @@ async function productPriceChanges(req, res) {
 
 module.exports = {
   salesSummary,
+  xReport,
   salesByDay,
   salesByMonth,
   topProducts,

@@ -567,9 +567,11 @@ same pages, as described here.
 ### Categories
 
 1. Open **Categories** and press **Add category**.
-2. Type the **Name** and press **Add category**.
+2. Type the **Name** and the **Department** (its line on the
+   [X-Report](#print-the-x-report-end-of-day), Grocery if you leave it) and
+   press **Add category**.
 
-The row menu has **Rename** and **Deactivate**. Products in a deactivated
+The row menu has **Edit** and **Deactivate**. Products in a deactivated
 category stay in the system, but the till hides them until you press
 **Activate**.
 
@@ -1156,6 +1158,33 @@ above the alert and falls again, or you press **Check low stock now**.
 The stock goes out and the total comes off what you owe. If that is more than
 you owe, the rest shows as an **Advance**. Press **Print** on the
 return to print the debit note for the supplier.
+
+### Print the X-Report (end of day)
+
+A short slip of the day's totals for the receipt printer (80 mm). Managers and
+the owner with reports switched on can print it:
+
+1. Open **Sales**. It shows today by default; for another day choose it in
+   **From** and **To**.
+2. Press **Print X-Report**.
+
+The slip shows, for all cashiers together:
+
+- **Sale detail** and **Refund detail** by department (for example Grocery,
+  Shop 365 Bakery, Shop 365 Meat) with gross value, discount and net value. A
+  category's department is set in **Categories**. The net total here is before
+  rounding, so it can differ by a few rupees from the summary.
+- **Summary**: gross sale, item and bill discounts, rounding, net sale, refunds
+  and returns without a receipt.
+- What was paid in cash, by card, bank, JazzCash and Easypaisa (after refunds),
+  the credit (khata) sale and the **Net sale**.
+- **Received from credit customers**: khata payments.
+- **Cash in drawer**: the cash that should have come in: cash sales + khata
+  payments, less cash given back. The cash you opened the drawer with is not
+  counted.
+- The value and number of canceled (void) items, and the number of receipts.
+
+For every bill one by one, print the day report below.
 
 ### Print the day report (end of day)
 

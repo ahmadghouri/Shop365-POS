@@ -6,13 +6,18 @@ import { fieldErrorsFromApi } from '@/lib/validation';
 import { useCreateCategory, useUpdateCategory } from './use-categories';
 
 const MAX_NAME_LENGTH = 60;
+const MAX_DEPARTMENT_LENGTH = 40;
+const DEFAULT_DEPARTMENT = 'Grocery';
 
-/** Create (no `category`) or rename a category. Mounted only while open. */
+/** Create (no `category`) or edit a category. Mounted only while open. */
 export function CategoryFormDialog({ category, onClose }) {
   const createCategory = useCreateCategory();
   const updateCategory = useUpdateCategory();
   const mutation = category ? updateCategory : createCategory;
-  const form = useFormState({ name: category?.name ?? '' });
+  const form = useFormState({
+    name: category?.name ?? '',
+    department: category?.department ?? DEFAULT_DEPARTMENT,
+  });
 
   async function handleSubmit() {
     const name = form.values.name.trim();
@@ -21,10 +26,11 @@ export function CategoryFormDialog({ category, onClose }) {
       return;
     }
 
+    const values = { name, department: form.values.department.trim() };
     try {
       await (category
-        ? updateCategory.mutateAsync({ categoryId: category.id, name })
-        : createCategory.mutateAsync({ name }));
+        ? updateCategory.mutateAsync({ categoryId: category.id, ...values })
+        : createCategory.mutateAsync(values));
       onClose();
     } catch (error) {
       form.setErrors(
@@ -37,7 +43,7 @@ export function CategoryFormDialog({ category, onClose }) {
     <FormDialog
       open
       onOpenChange={onClose}
-      title={category ? 'Rename category' : 'Add category'}
+      title={category ? 'Edit category' : 'Add category'}
       submitLabel={category ? 'Save' : 'Add category'}
       pendingLabel="Saving..."
       pending={mutation.isPending}
@@ -50,6 +56,19 @@ export function CategoryFormDialog({ category, onClose }) {
           autoComplete="off"
           maxLength={MAX_NAME_LENGTH}
           value={form.values.name}
+          onChange={form.handleChange}
+        />
+      </FormField>
+      <FormField
+        label="Department"
+        hint="The X-Report adds up sales by department. Empty means Grocery."
+        error={form.errors.department}
+      >
+        <Input
+          name="department"
+          autoComplete="off"
+          maxLength={MAX_DEPARTMENT_LENGTH}
+          value={form.values.department}
           onChange={form.handleChange}
         />
       </FormField>
