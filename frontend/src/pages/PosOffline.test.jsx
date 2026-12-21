@@ -242,7 +242,7 @@ describe('PosPage offline', () => {
     await user.click(within(checkout).getByRole('button', { name: /Complete sale/ }));
 
     const receipt = await screen.findByRole('dialog', { name: 'Sale complete' });
-    expect(within(receipt).getByText('Change').nextSibling).toHaveTextContent('Rs 100');
+    expect(within(receipt).getByText('Balance').nextSibling).toHaveTextContent('100.00');
     const [item] = await idb.getAll('queue');
     expect(item.id).toBe(lastBody(fetchMock, 'POST', '/api/sales').clientRequestId);
     expect(item.body).toMatchObject({

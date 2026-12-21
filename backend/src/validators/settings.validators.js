@@ -74,6 +74,7 @@ const updateSettingsBody = z
     currencyLabel: text('Currency label', 8).min(1, 'Currency label is required').optional(),
     timezone: timezone.optional(),
     receiptFooter: text('Receipt footer', 200).optional(),
+    receiptTerms: text('Terms and conditions', 600).optional(),
     maxCashierDiscountPercent: maxCashierDiscountPercent.optional(),
     scaleBarcode: scaleBarcode.optional(),
     expenseCategories: expenseCategories.optional(),

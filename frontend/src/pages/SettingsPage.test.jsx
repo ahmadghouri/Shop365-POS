@@ -12,6 +12,7 @@ const values = Object.freeze({
   currencyLabel: 'Rs',
   timezone: 'Asia/Karachi',
   receiptFooter: 'Thank you for shopping!',
+  receiptTerms: 'Exchange within 3 days\nBring this receipt',
   maxCashierDiscountPercent: 5,
   expenseCategories: ['Office', 'Staff', 'Rent'],
 });
@@ -62,6 +63,7 @@ describe('SettingsPage', () => {
     expect(screen.getByLabelText('Currency label')).toHaveValue('Rs');
     expect(screen.getByLabelText('Time zone')).toHaveValue('Asia/Karachi');
     expect(screen.getByLabelText('Receipt footer')).toHaveValue('Thank you for shopping!');
+    expect(screen.getByLabelText('Terms and conditions')).toHaveValue(values.receiptTerms);
     expect(screen.getByLabelText('Cashier discount limit (%)')).toHaveValue(5);
   });
 

@@ -604,13 +604,20 @@ unchanged.
   Each sale line keeps its `warehouseQuantity`, so a void puts the stock back where
   it came from (a return goes to the shop). **Cancel** keeps the cart with the
   short lines marked. A retried sale is never charged twice.
-- The receipt prints on 80 mm paper and can be reprinted from **Sales**.
+- The receipt prints on 80 mm paper and can be reprinted from **Sales**. The
+  shop's terms (`receiptTerms` in settings, up to 600 characters, one per line)
+  print as a numbered list above the barcode. It lists the items by number with
+  quantity, price and total, counts the units (a weighed item is one), and says
+  **Original** at the till and **Duplicate** when reprinted from **Sales**. The
+  Shop365 logo (`frontend/src/assets/shop365-receipt-logo.png`) prints when the
+  shop name is "Shop 365"; any other name prints as text.
   **Complete & print** completes the sale and opens the print dialog for its
   receipt in one click.
 - On **Sales**, clicking a sale's row opens it: the items sold, the time, the
   cashier, the totals, how it was paid (with the reference) and any returns. The
   list has a **Payment** column and a payment filter. The receipt shows "Paid by:
-  JazzCash (Ref ...)" instead of Cash and Change for a non-cash bill.
+  JazzCash (Ref ...)" instead of Cash paid in and Balance (the change) for a
+  non-cash bill.
 - The receipt ends with a barcode of its invoice number. On **Sales**, scanning
   it (or typing the number, such as `12` or `INV-000012`, or an offline slip
   number such as `OFF-K7Q2-000001`) and pressing Enter opens that sale: what was
@@ -668,7 +675,7 @@ The till then keeps selling for the whole day, cash only, and syncs later.
   server, and khata and other payment methods need it." and keeps the cart.
 - **Temporary slip.** An offline sale is numbered `OFF-XXXX-000000` (for example
   `OFF-K7Q2-000001`): 4 random letters or digits made once per browser, then a
-  counter of that till. The receipt shows **Slip** instead of **Invoice**,
+  counter of that till. The receipt shows **Slip** instead of **ID**,
   "Temporary slip. Your invoice number is given when the shop is back online."
   and a barcode of the slip number. The till's saved shop stock goes down at once.
 - **Refunds offline.** **Return (Alt+T)** refunds items without a receipt in

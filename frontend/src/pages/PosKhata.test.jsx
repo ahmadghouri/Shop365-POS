@@ -93,6 +93,6 @@ describe('POS khata', () => {
     });
     const receipt = await screen.findByRole('dialog', { name: 'Sale complete' });
     expect(within(receipt).getByText('Aslam')).toBeInTheDocument();
-    expect(within(receipt).getByText('Khata balance').nextSibling).toHaveTextContent('Rs 950');
+    expect(within(receipt).getByText('Khata balance').nextSibling).toHaveTextContent('950.00');
   });
 });

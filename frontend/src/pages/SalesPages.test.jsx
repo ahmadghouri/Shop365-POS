@@ -541,6 +541,10 @@ describe('SaleDetailPage', () => {
     expect(barcode).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Void sale' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Return items' })).not.toBeInTheDocument();
+    // A reprint says so, and a sale without a customer names a walk-in one.
+    const printed = document.querySelector('.print-area');
+    expect(printed).toHaveTextContent('Walk in customerDuplicate');
+    expect(within(printed).getByText('Amount due').nextSibling).toHaveTextContent(/^[\d,]+\.\d\d$/);
     // Nothing was on offer or discounted, so there is no saving to show.
     expect(screen.queryByText('Customer saved')).not.toBeInTheDocument();
     expect(document.querySelector('.print-area')).not.toHaveTextContent(/Offer:|You saved/);
@@ -625,7 +629,13 @@ describe('SaleDetailPage', () => {
       cashReceived: 135000,
       change: 0,
     };
-    mockApi({ ...signedInAs(testUser), 'GET /api/sales/sale-1': ok({ sale: offerSale }) });
+    mockApi({
+      ...signedInAs(testUser),
+      'GET /api/settings': ok({
+        settings: { ...settings, receiptTerms: 'Exchange within 3 days\n\n Bring this receipt ' },
+      }),
+      'GET /api/sales/sale-1': ok({ sale: offerSale }),
+    });
     renderApp('/sales/sale-1');
 
     expect((await screen.findByText('Customer saved')).nextSibling).toHaveTextContent('Rs 50');
@@ -634,6 +644,10 @@ describe('SaleDetailPage', () => {
       'Offer: Rs 30 off',
     ]);
     expect(within(printed).getByText('You saved Rs 50')).toBeInTheDocument();
+    const terms = await within(printed).findByText('Terms & Conditions');
+    expect(
+      within(terms.parentElement).getAllByRole('listitem', { hidden: true }).map((term) => term.textContent),
+    ).toEqual(['Exchange within 3 days', 'Bring this receipt']);
   });
 
   it('returns a custom quantity in base units and a unit line as whole units', async () => {

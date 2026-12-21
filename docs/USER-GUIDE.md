@@ -1729,6 +1729,8 @@ Open **Settings**, change what you need and press **Save settings**.
 - **Time zone**: for example Asia/Karachi. Decides when each day starts in
   reports.
 - **Receipt footer**: printed at the bottom of every receipt.
+- **Terms and conditions**: printed as a numbered list on every receipt, one
+  per line (for example your exchange rules). Leave it empty to print none.
 - **Cashier discount limit (%)**: the biggest bill discount a cashier can give.
   0 means cashiers cannot give a discount.
 - **Scale barcodes**: tick **Sell weighed items from scale labels** if you use

@@ -8,7 +8,7 @@ export default {
   // Order matters: the first matching pattern wins.
   moduleNameMapper: {
     '\\.css$': 'identity-obj-proxy',
-    '\\.(svg|png|jpe?g|webp|avif|gif)$': '<rootDir>/src/test/file.mock.js',
+    '\\.(svg|png|jpe?g|webp|avif|gif)(\\?inline)?$': '<rootDir>/src/test/file.mock.js',
     // import.meta.env is Vite-only, so tests use a static config.
     '^@/config/env$': '<rootDir>/src/test/env.mock.js',
     // jsdom has no IndexedDB, so tests use an in-memory store.
