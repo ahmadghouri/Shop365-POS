@@ -24,6 +24,26 @@ export function useSupplierList(params) {
   });
 }
 
+// The most the API returns per page.
+const MAX_PAGE_SIZE = 100;
+
+/** Every supplier of `status` (all pages), by name, for pickers. */
+export function useAllSuppliers({ status }) {
+  return useQuery({
+    queryKey: supplierKeys.list({ status, allPages: true }),
+    queryFn: async ({ signal }) => {
+      const params = { status, limit: MAX_PAGE_SIZE };
+      const first = await supplierService.list(params, { signal });
+      const otherPages = Array.from(
+        { length: (first.pagination?.totalPages ?? 1) - 1 },
+        (_, index) => supplierService.list({ ...params, page: index + 2 }, { signal }),
+      );
+      const rest = await Promise.all(otherPages);
+      return [first, ...rest].flatMap((page) => page.suppliers);
+    },
+  });
+}
+
 export function useSupplier(supplierId) {
   return useQuery({
     queryKey: supplierKeys.detail(supplierId),

@@ -968,7 +968,8 @@ ordered order can also be **Cancelled**.
 **Create an order**
 
 1. Open **Purchase orders** and press **New purchase order**.
-2. Choose the **Supplier** and, if you like, the **Expected date (optional)**.
+2. Choose the **Supplier** (type part of the name to search) and, if you like, the
+   **Expected date (optional)**.
 3. Scan or search products and type the quantity and the cost (per kg, per L or
    per piece). Scanning a pack barcode adds a line for that pack (for example
    **Surf Excel · Offer**), and scanning it again adds one more pack. Typing
