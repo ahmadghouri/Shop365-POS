@@ -32,19 +32,19 @@ export function useWriteOff(id) {
 export const canReviewWriteOffs = (user) =>
   MANAGEMENT_ROLES.includes(user?.role) && can(user, 'stock');
 
-/** How many write-offs wait for approval, for those who approve them; undefined otherwise. */
+/** How many write-offs this user may approve now (never a manager's own); undefined for others. */
 export function usePendingWriteOffCount() {
   const { user } = useAuth();
   const enabled = canReviewWriteOffs(user);
   const query = useQuery({
-    queryKey: writeOffKeys.list({ status: 'pending', limit: 1 }),
-    queryFn: ({ signal }) => writeOffService.list({ status: 'pending', limit: 1 }, { signal }),
+    queryKey: writeOffKeys.list({ toReview: true, limit: 1 }),
+    queryFn: ({ signal }) => writeOffService.list({ toReview: true, limit: 1 }, { signal }),
     enabled,
   });
   return enabled ? query.data?.pagination.total : undefined;
 }
 
-/** An approval (also the owner's own request) takes stock out, so stock lists and reports refresh too. */
+/** An approval takes stock out and a reversal puts it back, so stock lists and reports refresh too. */
 function useWriteOffMutation(mutationFn) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -69,6 +69,11 @@ export function useApproveWriteOff() {
 /** `{ id, note }`; the note is the reason the person who asked sees. */
 export function useRejectWriteOff() {
   return useWriteOffMutation(({ id, note }) => writeOffService.reject(id, { note }));
+}
+
+/** `{ id, note }`; owner only. */
+export function useReverseWriteOff() {
+  return useWriteOffMutation(({ id, note }) => writeOffService.reverse(id, { note }));
 }
 
 export function useCancelWriteOff() {

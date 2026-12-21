@@ -12,21 +12,22 @@ import {
   useApproveWriteOff,
   useCancelWriteOff,
   useRejectWriteOff,
+  useReverseWriteOff,
 } from './use-write-offs';
 
-function RejectDialog({ writeOff, onClose }) {
-  const reject = useRejectWriteOff();
+/** Asks for the reason an action needs, then runs `mutation` with it. */
+function ReasonDialog({ writeOff, mutation, missingReason, success, onClose, ...dialog }) {
   const [note, setNote] = useState('');
   const [message, setMessage] = useState(null);
 
   async function handleSubmit() {
     if (!note.trim()) {
-      setMessage('Give a reason, so the person who asked knows why.');
+      setMessage(missingReason);
       return;
     }
     try {
-      await reject.mutateAsync({ id: writeOff.id, note: note.trim() });
-      toast.success(`${writeOff.writeOffNumber} was rejected. The stock did not change.`);
+      await mutation.mutateAsync({ id: writeOff.id, note: note.trim() });
+      toast.success(success);
       onClose();
     } catch (error) {
       setMessage(error.message);
@@ -37,14 +38,11 @@ function RejectDialog({ writeOff, onClose }) {
     <FormDialog
       open
       onOpenChange={onClose}
-      title={`Reject ${writeOff.writeOffNumber}?`}
-      description={`The stock stays as it is. ${writeOff.createdBy.name} sees the reason.`}
-      submitLabel="Reject"
       submitVariant="destructive"
-      pendingLabel="Rejecting..."
-      pending={reject.isPending}
+      pending={mutation.isPending}
       error={message}
       onSubmit={handleSubmit}
+      {...dialog}
     >
       <FormField label="Reason">
         <Textarea maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} />
@@ -53,9 +51,53 @@ function RejectDialog({ writeOff, onClose }) {
   );
 }
 
+function RejectDialog({ writeOff, onClose }) {
+  const reject = useRejectWriteOff();
+  return (
+    <ReasonDialog
+      writeOff={writeOff}
+      mutation={reject}
+      onClose={onClose}
+      title={`Reject ${writeOff.writeOffNumber}?`}
+      description={`The stock stays as it is. ${writeOff.createdBy.name} sees the reason.`}
+      submitLabel="Reject"
+      pendingLabel="Rejecting..."
+      missingReason="Give a reason, so the person who asked knows why."
+      success={`${writeOff.writeOffNumber} was rejected. The stock did not change.`}
+    />
+  );
+}
+
+/** The owner's button to undo an approved write-off. */
+function ReverseWriteOff({ writeOff }) {
+  const reverse = useReverseWriteOff();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button variant="outline" onClick={() => setOpen(true)}>
+        <Undo2 aria-hidden="true" />
+        Reverse
+      </Button>
+      {open && (
+        <ReasonDialog
+          writeOff={writeOff}
+          mutation={reverse}
+          onClose={() => setOpen(false)}
+          title={`Reverse ${writeOff.writeOffNumber}?`}
+          description="The items go back into stock at the cost they left with, and the loss is removed from the reports."
+          submitLabel="Reverse and put back"
+          pendingLabel="Reversing..."
+          missingReason="Say why it is reversed."
+          success={`${writeOff.writeOffNumber} is reversed and the stock is back.`}
+        />
+      )}
+    </>
+  );
+}
+
 /**
- * The buttons for a pending write-off: Approve and Reject for a manager (not on their own) or
- * the owner, Cancel for the person who asked. Nothing once it is reviewed.
+ * The buttons for a write-off. While pending: Approve and Reject for a manager (not on their own) or
+ * the owner, Cancel for the person who asked. Once approved, only the owner can Reverse it.
  */
 export function WriteOffActions({ writeOff }) {
   const { user } = useAuth();
@@ -64,6 +106,9 @@ export function WriteOffActions({ writeOff }) {
   const [dialog, setDialog] = useState(null);
   const closeDialog = () => setDialog(null);
 
+  if (writeOff.status === 'approved' && user.role === 'super_admin') {
+    return <ReverseWriteOff writeOff={writeOff} />;
+  }
   if (writeOff.status !== 'pending') {
     return null;
   }
@@ -109,7 +154,7 @@ export function WriteOffActions({ writeOff }) {
         open={dialog === 'approve'}
         onOpenChange={closeDialog}
         title={`Approve ${writeOff.writeOffNumber}?`}
-        description="The items are taken out of stock now. This cannot be undone."
+        description="The items are taken out of stock now. Only the owner can undo it."
         confirmLabel="Approve and take out"
         onConfirm={() =>
           run(approve, `${writeOff.writeOffNumber} is approved and the stock is taken out.`)

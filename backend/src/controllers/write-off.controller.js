@@ -56,7 +56,18 @@ async function cancelWriteOff(req, res) {
   res.json({ data: result });
 }
 
+async function reverseWriteOff(req, res) {
+  const result = await writeOffService.reverseWriteOff({
+    actor: req.auth,
+    ...req.validated.params,
+    ...req.validated.body,
+    includeCost: await canSeeCost(req.auth),
+  });
+  res.json({ data: result });
+}
+
 module.exports = {
+  reverseWriteOff,
   createWriteOff,
   listWriteOffs,
   getWriteOff,

@@ -114,6 +114,7 @@ const routes = {
   [`GET /api/reports/profit?${RANGE}`]: ok(profitReport),
   [`GET /api/reports/stock-loss?${RANGE}`]: ok({
     total: 15000,
+    noCostItems: 1,
     count: 2,
     reasons: [
       { reason: 'expiry', value: 10000 },
@@ -378,7 +379,7 @@ describe('ReportsPage profit, dead stock, CSV and print', () => {
       (await screen.findByText(/profit after losses Rs 350/)).closest('p'),
     ).toHaveTextContent('Gross profit Rs 500 − stock loss Rs 150 = profit after losses Rs 350');
     expect(screen.getByText(/approved in these days, at average cost/)).toHaveTextContent(
-      'Total: Rs 150 on 2 write-offs.',
+      'Total: Rs 150 on 2 write-offs. 1 item approved without a cost counted as Rs 0',
     );
     expect(screen.getByRole('link', { name: 'write-offs' })).toHaveAttribute(
       'href',

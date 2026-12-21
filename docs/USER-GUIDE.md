@@ -498,7 +498,8 @@ this when the reason is **Damage** or **Expired**.
 
 Open **Write-offs** to see your requests: **Waiting for approval**,
 **Approved** or **Rejected** (with the reason). You can **Cancel request**
-while it is still waiting.
+while it is still waiting. While a request for a product waits, a second one for
+the same product and place is refused, so the stock is not taken out twice.
 
 ### Count your cash before closing
 
@@ -784,20 +785,24 @@ leaves only when it is approved.
 | Owner | Yes, approved at once | Yes |
 
 1. Open **Write-offs**. The number next to it in the menu shows how many wait
-   for approval.
+   for you to approve (a manager's own requests are not counted).
 2. Choose **Waiting for approval** in **Filter by status** and open a write-off.
 3. Check the items, the reason and the note, then:
    - **Approve**: the items leave the stock now, at the average cost of this
-     moment. This cannot be undone.
+     moment. Only the owner can undo it.
    - **Reject**: type the reason. The stock stays as it is and the person who
      asked sees the reason.
+
+**Approved by mistake?** The owner opens the write-off, presses **Reverse** and
+types the reason. The items go back into stock and the loss leaves the reports.
 
 If the stock was sold in the meantime and there is no longer enough, approval
 is refused and nothing changes; reject it and ask again with the right
 quantity. With the **Reports** permission you also see the **Loss at cost** of
 each approved write-off, and **Reports → Stock loss** totals them (see
-[Reports](#reports)). Every request, approval and rejection is in the
-**Audit log**.
+[Reports](#reports)). **No cost** means the product had no cost when it was
+approved, so the real loss is higher. Every request, approval, rejection,
+cancellation and reversal is in the **Audit log**.
 
 A write-off is a stock loss, not an expense: the money was already spent when
 the stock was bought, so nothing is added under **Finance**. It shows in
@@ -1397,7 +1402,8 @@ is worth and how each product sells.
 - **Written off** is the quantity taken out on
   write-offs (dead, damaged or expired; see **Write-offs** under
   [Stock](#stock)) approved in the chosen
-  days; waiting or rejected requests are not counted. **Loss** is that
+  days; waiting, rejected or reversed requests are not counted. With a location
+  chosen, only that location is counted. **Loss** is that
   quantity at the average cost on the day of approval, and **Profit after
   loss** = profit earned - loss (red when it is below zero), so you see which
   product sells but still loses money to wastage or expiry.

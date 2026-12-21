@@ -192,7 +192,17 @@ export function StockOverviewPage() {
       className: NUMBER,
       cell: (row) => formatQuantity(row.writtenOff.quantity, row.unitType),
     },
-    moneyColumn('loss', 'Loss', (row) => row.writtenOff.value),
+    {
+      ...moneyColumn('loss', 'Loss', (row) => row.writtenOff.value),
+      // Some of it was approved without a cost, so the real loss is higher.
+      cell: (row) => (
+        <span className="inline-flex items-center gap-2">
+          {row.writtenOff.noCost && <Badge variant="secondary">No cost</Badge>}
+          {money(row.writtenOff.value)}
+        </span>
+      ),
+      text: (row) => money(row.writtenOff.value),
+    },
     {
       ...moneyColumn('profitAfterLoss', 'Profit after loss', (row) => row.profitAfterLoss),
       cell: (row) => (

@@ -38,7 +38,13 @@ const createWriteOffBody = z
   .strict();
 
 const listWriteOffsQuery = paginationQuery
-  .extend({ status: z.enum(WRITE_OFF_STATUSES).optional() })
+  .extend({
+    status: z.enum(WRITE_OFF_STATUSES).optional(),
+    toReview: z
+      .enum(['true', 'false'])
+      .transform((value) => value === 'true')
+      .optional(),
+  })
   .strict();
 
 const writeOffIdParams = z.object({ writeOffId: objectId('write-off id') });
@@ -51,7 +57,14 @@ const rejectWriteOffBody = z
   })
   .strict();
 
+const reverseWriteOffBody = z
+  .object({
+    note: z.string().trim().min(1, 'Say why it is reversed').max(500, 'Reason is too long'),
+  })
+  .strict();
+
 module.exports = {
+  reverseWriteOffBody,
   createWriteOffBody,
   listWriteOffsQuery,
   writeOffIdParams,

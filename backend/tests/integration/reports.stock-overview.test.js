@@ -132,7 +132,7 @@ describe('GET /api/reports/stock-overview', () => {
       margin: 18.4,
       noCostProducts: 0,
       discount: 0,
-      stockLoss: { value: 0, count: 0 },
+      stockLoss: { value: 0, count: 0, noCostItems: 0 },
     });
     expect(summary.warehouseValue).toBe(stockValue.body.data.warehouse);
     expect(summary.shopValue).toBe(stockValue.body.data.shop);
@@ -157,7 +157,7 @@ describe('GET /api/reports/stock-overview', () => {
       margin: 16.7,
       noCost: false,
       sold: NO_SALES,
-      writtenOff: { quantity: 0, value: 0 },
+      writtenOff: { quantity: 0, value: 0, noCost: false },
       profitAfterLoss: 0,
     });
     expect(products[1]).toMatchObject({

@@ -484,9 +484,13 @@ const approvedWriteOffs = (range) =>
 /** A write-off line's value at the average cost saved on approval. */
 const writeOffValue = (item) => lineTotal(item.quantity, item.unitCost ?? 0, item.unitType);
 
+/** A line approved while its product had no cost yet: its loss counts as 0. */
+const noCostLine = (item) => !(item.unitCost > 0);
+
 /**
  * Stock loss: approved write-offs (wastage, damage, expiry) approved in the date range, valued at
  * the average cost saved on approval. Totals per reason, per product and per person who asked.
+ * `noCostItems` counts lines approved while the product had no cost: they add 0 to the loss.
  */
 async function stockLoss({ dateFrom, dateTo }) {
   const { range } = await dateRangeFilter({ dateFrom, dateTo });
@@ -496,6 +500,7 @@ async function stockLoss({ dateFrom, dateTo }) {
   const products = new Map();
   const people = new Map();
   let total = 0;
+  let noCostItems = 0;
   for (const writeOff of writeOffs) {
     const personId = String(writeOff.createdBy);
     const person = people.get(personId) ?? {
@@ -511,6 +516,7 @@ async function stockLoss({ dateFrom, dateTo }) {
       const value = writeOffValue(item);
       total += value;
       person.value += value;
+      noCostItems += noCostLine(item) ? 1 : 0;
 
       const reason = reasons.get(item.reason) ?? { reason: item.reason, value: 0 };
       reason.value += value;
@@ -523,9 +529,11 @@ async function stockLoss({ dateFrom, dateTo }) {
         unitType: item.unitType,
         quantity: 0,
         value: 0,
+        noCost: false,
       };
       product.quantity += item.quantity;
       product.value += value;
+      product.noCost ||= noCostLine(item);
       products.set(productId, product);
     }
   }
@@ -533,6 +541,7 @@ async function stockLoss({ dateFrom, dateTo }) {
   return {
     total,
     count: writeOffs.length,
+    noCostItems,
     reasons: [...reasons.values()].sort(byValue),
     products: [...products.values()].sort(byValue),
     people: [...people.values()].sort(byValue),
@@ -937,7 +946,7 @@ const NO_STOCK = Object.freeze({
   lowStockThreshold: { warehouse: 0, shop: 0 },
 });
 // Nothing written off in the range.
-const NO_LOSS = Object.freeze({ quantity: 0, value: 0 });
+const NO_LOSS = Object.freeze({ quantity: 0, value: 0, noCost: false });
 
 const OVERVIEW_SORT = Object.freeze({
   value: (a, b) => b.stockValue - a.stockValue,
@@ -1048,15 +1057,22 @@ async function stockOverview({ search, categoryId, location, dateFrom, dateTo, s
   const totalDiscount = [...discounts.values()].reduce((sum, discount) => sum + discount, 0);
 
   // Stock written off (wastage, damage, expiry) on write-offs approved in the range, at cost.
+  // The rows count only the chosen location's lines; the summary counts both.
   const writtenOff = new Map();
   let totalLoss = 0;
+  let noCostItems = 0;
   for (const item of writeOffs.flatMap((writeOff) => writeOff.items)) {
-    const id = String(item.product);
-    const row = writtenOff.get(id) ?? { quantity: 0, value: 0 };
     const value = writeOffValue(item);
+    totalLoss += value;
+    noCostItems += noCostLine(item) ? 1 : 0;
+    if (location && item.location !== location) {
+      continue;
+    }
+    const id = String(item.product);
+    const row = writtenOff.get(id) ?? { quantity: 0, value: 0, noCost: false };
     row.quantity += item.quantity;
     row.value += value;
-    totalLoss += value;
+    row.noCost ||= noCostLine(item);
     writtenOff.set(id, row);
   }
 
@@ -1115,7 +1131,7 @@ async function stockOverview({ search, categoryId, location, dateFrom, dateTo, s
       margin: percentOf(value.costedRetail - stockValue, value.costedRetail),
       noCostProducts,
       discount: totalDiscount,
-      stockLoss: { value: totalLoss, count: writeOffs.length },
+      stockLoss: { value: totalLoss, count: writeOffs.length, noCostItems },
     },
     totals: {
       ...totals,

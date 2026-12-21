@@ -144,6 +144,7 @@ const SECTIONS = [
           ['4 pcs damaged, approved on 10-Dec', 'Counted on the day it was approved', '4 pcs'],
           ['3 pcs asked, still waiting for approval', 'Not approved yet, so not counted', '0 pcs'],
         ],
+        note: 'With a location chosen, only that location is counted. Sales always count the whole shop.',
       },
       {
         name: 'Loss',
@@ -152,7 +153,7 @@ const SECTIONS = [
           ['4 pcs, avg cost Rs 180 on approval', '4 × 180', 'Rs 720'],
           ['500 g, avg cost Rs 400/kg', '0.5 × 400', 'Rs 200'],
         ],
-        note: 'A later change in avg cost does not change a loss already approved.',
+        note: 'A later change in avg cost does not change a loss already approved. No cost means the product had no cost on approval, so the real loss is higher.',
       },
       {
         name: 'Profit after loss',

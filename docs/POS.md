@@ -28,6 +28,7 @@ can, and also manages staff accounts and shop settings, which the manager cannot
 | Approve or reject a cash count (sends the sales money to the accounts) | yes, also their own | yes, not their own | no |
 | Ask for a write-off (wastage, damage, expiry) | yes, approved at once | yes | yes (sees only their own) |
 | Approve or reject a write-off | yes | with `stock`, not their own | no |
+| Reverse an approved write-off (puts the stock back) | yes | no | no |
 | Void items (items taken off bills before payment) | yes | yes | with `reports` |
 | Print the day report (**Sales**) | yes | with `reports` | no |
 
@@ -216,9 +217,15 @@ locations is below zero.
   it is pending. The super_admin's own request is approved at once. Asking checks
   the stock now; approval checks it again and fails, changing nothing, with 409
   `INSUFFICIENT_STOCK` (or `BATCH_INSUFFICIENT`) if it is no longer there.
+  A second request for a product and location that already waits for approval is
+  refused with 409 `WRITE_OFF_ALREADY_PENDING` (batch lines are not), so the same
+  goods are not taken out twice. The super_admin can reverse an approved write-off
+  (status `reversed`): the stock goes back at the saved cost, a batch line with
+  its expiry date, and it leaves the loss reports.
   Management sees every write-off, others only their own; costs follow
   `reports`. API: `GET/POST /api/write-offs`, `GET /api/write-offs/:id`,
-  `POST /api/write-offs/:id/approve`, `.../reject` `{ note }` and `.../cancel`
+  `POST /api/write-offs/:id/approve`, `.../reject` `{ note }`, `.../reverse`
+  `{ note }` and `.../cancel`; `?toReview=true` lists what the caller may review
   (`clientRequestId` makes a create safe to retry). A write-off is a stock loss,
   not an expense: nothing is posted to Finance. Goods the supplier takes back
   are a supplier return instead; the form says so for damage and expiry.
@@ -1038,8 +1045,9 @@ the sales summary's gross profit. Products are grouped by their current category
 
 **Stock loss** (`GET /api/reports/stock-loss?dateFrom&dateTo`, `reports`) totals
 the write-offs approved in the range (by approval date) at their saved
-`unitCost`: `{ total, count, reasons, products, people }` (people are who
-asked). Reports shows it as a **Stock loss** section and, in Profit, "Gross
+`unitCost`: `{ total, count, noCostItems, reasons, products, people }` (people
+are who asked; `noCostItems` counts lines approved without a cost, which add 0).
+Reversed write-offs are left out. Reports shows it as a **Stock loss** section and, in Profit, "Gross
 profit - stock loss = profit after losses"; the Dashboard shows **Stock loss
 this month**.
 
@@ -1063,8 +1071,8 @@ the range.
 `location` values one location only, `sort` is `value` (default), `revenue`,
 `loss` or `name`, `limit` 1 to 5000 (default 50). Each product also has the
 discount given on it (`sold.discount`: item discounts plus its share of bill
-discounts), `writtenOff` (`{ quantity, value }` on write-offs approved in the
-range) and `profitAfterLoss` (profit earned less that value). A product without
+discounts), `writtenOff` (`{ quantity, value, noCost }` on write-offs approved
+in the range, at the chosen `location` only) and `profitAfterLoss` (profit earned less that value). A product without
 a cost (`noCost`) has no expected profit or margin and is left out of the
 expected profit and margin totals (`summary.noCostProducts` counts those holding
 stock). `summary` (the cards: warehouse, shop and total stock value, retail

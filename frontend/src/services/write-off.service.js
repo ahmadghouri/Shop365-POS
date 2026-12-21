@@ -8,9 +8,12 @@ const writeOffPath = (id) => `/write-offs/${encodeURIComponent(id)}`;
  * never their own) and only then does the stock go out. The owner's own is approved at once.
  */
 export const writeOffService = {
-  /** `{ writeOffs, pagination }`, newest first; management sees all, others their own. */
-  list: ({ page, limit, status } = {}, { signal } = {}) =>
-    apiRequest(`/write-offs${toQueryString({ page, limit, status })}`, { signal }),
+  /**
+   * `{ writeOffs, pagination }`, newest first; management sees all, others their own.
+   * `toReview` keeps only those the signed-in user may approve or reject now.
+   */
+  list: ({ page, limit, status, toReview } = {}, { signal } = {}) =>
+    apiRequest(`/write-offs${toQueryString({ page, limit, status, toReview })}`, { signal }),
 
   get: (id, { signal } = {}) => apiRequest(writeOffPath(id), { signal }),
 
@@ -25,6 +28,10 @@ export const writeOffService = {
 
   reject: (id, { note }) =>
     apiRequest(`${writeOffPath(id)}/reject`, { method: 'POST', body: { note } }),
+
+  /** Owner only: undoes an approval and puts the stock back. */
+  reverse: (id, { note }) =>
+    apiRequest(`${writeOffPath(id)}/reverse`, { method: 'POST', body: { note } }),
 
   cancel: (id) => apiRequest(`${writeOffPath(id)}/cancel`, { method: 'POST', body: {} }),
 };

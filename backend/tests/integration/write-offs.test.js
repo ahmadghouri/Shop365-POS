@@ -80,6 +80,9 @@ describe('POST /api/write-offs', () => {
       reviewedBy: null,
       reviewedAt: null,
       reviewNote: '',
+      reversedBy: null,
+      reversedAt: null,
+      reverseNote: '',
       createdAt: expect.any(String),
     });
     expect(await stockAt(daal, 'shop')).toBe(2_000);
@@ -168,12 +171,12 @@ describe('reviewing a write-off', () => {
   });
 
   it("never lets a manager approve their own; another manager or the owner can", async () => {
-    const { daal } = await createStock();
+    const { daal, soap } = await createStock();
     const manager = await loginAs('manager');
     const other = await loginAs('manager', 'other.manager@example.com');
     const owner = await loginAs('super_admin');
     const first = (await ask(manager.accessToken, [line(daal, 100)]).expect(201)).body.data.writeOff;
-    const second = (await ask(manager.accessToken, [line(daal, 200)]).expect(201)).body.data
+    const second = (await ask(manager.accessToken, [line(soap, 2)]).expect(201)).body.data
       .writeOff;
 
     const own = await post(`/api/write-offs/${first.id}/approve`, manager.accessToken).expect(403);
@@ -185,7 +188,8 @@ describe('reviewing a write-off', () => {
 
     await post(`/api/write-offs/${first.id}/approve`, other.accessToken).expect(200);
     await post(`/api/write-offs/${second.id}/approve`, owner.accessToken).expect(200);
-    expect(await stockAt(daal, 'shop')).toBe(1_700);
+    expect(await stockAt(daal, 'shop')).toBe(1_900);
+    expect(await stockAt(soap, 'shop')).toBe(8);
   });
 
   it('keeps approval from cashiers and from managers without stock', async () => {
@@ -292,6 +296,9 @@ describe('cancelling and listing write-offs', () => {
     expect(notTheirs.body.error.code).toBe('CANNOT_CANCEL_OTHERS_WRITE_OFF');
     const cancelled = await post(`/api/write-offs/${id}/cancel`, cashier.accessToken).expect(200);
     expect(cancelled.body.data.writeOff.status).toBe('cancelled');
+    expect(
+      await AuditLog.countDocuments({ action: 'write_off.cancel', entityId: id }),
+    ).toBe(1);
     const again = await post(`/api/write-offs/${id}/cancel`, cashier.accessToken).expect(409);
     expect(again.body.error.code).toBe('WRITE_OFF_NOT_PENDING');
   });
@@ -348,6 +355,7 @@ describe('GET /api/reports/stock-loss', () => {
     expect(response.body.data).toEqual({
       total: 35_000,
       count: 2,
+      noCostItems: 0,
       reasons: [
         { reason: 'wastage', value: 20_000 },
         { reason: 'damage', value: 15_000 },
@@ -359,8 +367,16 @@ describe('GET /api/reports/stock-loss', () => {
           unitType: 'weight',
           quantity: 500,
           value: 20_000,
+          noCost: false,
         },
-        { id: String(soap._id), name: 'Soap', unitType: 'piece', quantity: 3, value: 15_000 },
+        {
+          id: String(soap._id),
+          name: 'Soap',
+          unitType: 'piece',
+          quantity: 3,
+          value: 15_000,
+          noCost: false,
+        },
       ],
       people: [
         { id: owner.user.id, name: 'Test super_admin', count: 1, value: 30_000 },
@@ -401,11 +417,152 @@ describe('GET /api/reports/stock-overview with write-offs', () => {
     ).expect(200);
 
     const { summary, totals, products } = response.body.data;
-    expect(summary.stockLoss).toEqual({ value: 35_000, count: 2 });
+    expect(summary.stockLoss).toEqual({ value: 35_000, count: 2, noCostItems: 0 });
     expect(products.map((row) => [row.name, row.writtenOff, row.profitAfterLoss])).toEqual([
-      ['Daal Mash', { quantity: 500, value: 20_000 }, -20_000],
-      ['Soap', { quantity: 3, value: 15_000 }, -15_000],
+      ['Daal Mash', { quantity: 500, value: 20_000, noCost: false }, -20_000],
+      ['Soap', { quantity: 3, value: 15_000, noCost: false }, -15_000],
     ]);
     expect(totals).toMatchObject({ writtenOff: { value: 35_000 }, profitAfterLoss: -35_000 });
+  });
+});
+
+describe('write-off review fixes', () => {
+  it('refuses a second pending write-off for the same product and location, without a batch', async () => {
+    const { daal } = await createStock();
+    const cashier = await loginAs('cashier');
+    const owner = await loginAs('super_admin');
+    const first = (await ask(cashier.accessToken, [line(daal, 100)]).expect(201)).body.data
+      .writeOff;
+
+    const twice = await ask(cashier.accessToken, [line(daal, 100)]).expect(409);
+    expect(twice.body.error.code).toBe('WRITE_OFF_ALREADY_PENDING');
+    expect(twice.body.error.details).toEqual([
+      { productId: String(daal._id), location: 'shop', writeOffNumber: first.writeOffNumber },
+    ]);
+    // The owner's own request would be approved at once, so it is refused too.
+    await ask(owner.accessToken, [line(daal, 100)]).expect(409);
+    // Another location is a different stock.
+    await ask(cashier.accessToken, [line(daal, 100, { location: 'warehouse' })]).expect(201);
+
+    await post(`/api/write-offs/${first.id}/reject`, owner.accessToken, { note: 'Fine' }).expect(200);
+    await ask(cashier.accessToken, [line(daal, 100)]).expect(201);
+  });
+
+  it('lists only what this reviewer may approve with toReview', async () => {
+    const { daal, soap } = await createStock();
+    const manager = await loginAs('manager');
+    const cashier = await loginAs('cashier');
+    const owner = await loginAs('super_admin');
+    await ask(manager.accessToken, [line(daal, 100)]).expect(201);
+    await ask(cashier.accessToken, [line(soap, 1)]).expect(201);
+
+    const forManager = await get('/api/write-offs?toReview=true', manager.accessToken).expect(200);
+    expect(forManager.body.data.writeOffs.map((row) => row.createdBy.id)).toEqual([
+      cashier.user.id,
+    ]);
+    const forOwner = await get('/api/write-offs?toReview=true', owner.accessToken).expect(200);
+    expect(forOwner.body.data.pagination.total).toBe(2);
+    const forCashier = await get('/api/write-offs?toReview=true', cashier.accessToken).expect(200);
+    expect(forCashier.body.data.pagination.total).toBe(0);
+  });
+
+  it('lets the owner reverse an approval: stock and cost come back, the loss goes', async () => {
+    const { daal, soap } = await createStock();
+    const owner = await loginAs('super_admin');
+    const manager = await loginAs('manager');
+    const cashier = await loginAs('cashier');
+    const asked = (
+      await ask(cashier.accessToken, [line(daal, 500, { reason: 'wastage' }), line(soap, 2)])
+    ).body.data.writeOff;
+    await post(`/api/write-offs/${asked.id}/approve`, manager.accessToken).expect(200);
+    expect(await stockAt(daal, 'shop')).toBe(1_500);
+
+    await post(`/api/write-offs/${asked.id}/reverse`, manager.accessToken, {
+      note: 'Wrong',
+    }).expect(403);
+    await post(`/api/write-offs/${asked.id}/reverse`, owner.accessToken, {}).expect(400);
+
+    const response = await post(`/api/write-offs/${asked.id}/reverse`, owner.accessToken, {
+      note: 'Approved by mistake',
+    }).expect(200);
+    expect(response.body.data.writeOff).toMatchObject({
+      status: 'reversed',
+      reversedBy: { id: owner.user.id, name: 'Test super_admin' },
+      reverseNote: 'Approved by mistake',
+    });
+    expect(await stockAt(daal, 'shop')).toBe(2_000);
+    expect(await stockAt(soap, 'shop')).toBe(10);
+    const { Product } = require('../../src/models/Product');
+    expect((await Product.findById(daal._id).lean()).avgCost).toBe(40_000);
+    expect(
+      await StockMovement.countDocuments({ 'ref.id': asked.id, quantity: { $gt: 0 } }),
+    ).toBe(2);
+    expect(await AuditLog.countDocuments({ action: 'write_off.reverse' })).toBe(1);
+
+    const again = await post(`/api/write-offs/${asked.id}/reverse`, owner.accessToken, {
+      note: 'Again',
+    }).expect(409);
+    expect(again.body.error.code).toBe('WRITE_OFF_NOT_APPROVED');
+    const loss = await get('/api/reports/stock-loss', owner.accessToken).expect(200);
+    expect(loss.body.data).toMatchObject({ total: 0, count: 0 });
+  });
+
+  it('puts an expired batch back with its expiry date', async () => {
+    const { soap } = await createStock();
+    const owner = await loginAs('super_admin');
+    const batch = await StockBatch.create({
+      product: soap._id,
+      location: 'shop',
+      expiryDate: new Date('2026-01-31'),
+      quantity: 4,
+      receivedAt: new Date('2025-12-01'),
+    });
+    const asked = (
+      await ask(owner.accessToken, [line(soap, 4, { reason: 'expiry', batchId: String(batch._id) })])
+    ).body.data.writeOff;
+    expect((await StockBatch.findById(batch._id).lean()).quantity).toBe(0);
+
+    await post(`/api/write-offs/${asked.id}/reverse`, owner.accessToken, { note: 'Not expired' })
+      .expect(200);
+    const batches = await StockBatch.find({ product: soap._id, quantity: { $gt: 0 } }).lean();
+    expect(batches.map((row) => [row.quantity, row.expiryDate.toISOString().slice(0, 10)])).toEqual(
+      [[4, '2026-01-31']],
+    );
+  });
+
+  it('flags a loss approved without a cost, and follows the location filter on the overview', async () => {
+    const { daal } = await createStock();
+    const free = await createProduct({
+      name: 'Free Sample',
+      unitType: 'piece',
+      avgCost: 0,
+      stock: { shop: 5 },
+    });
+    const owner = await loginAs('super_admin');
+    await ask(owner.accessToken, [
+      line(free, 1),
+      line(daal, 500, { reason: 'wastage' }),
+      line(daal, 1_000, { location: 'warehouse', reason: 'wastage' }),
+    ]).expect(201);
+
+    const loss = await get('/api/reports/stock-loss', owner.accessToken).expect(200);
+    expect(loss.body.data.noCostItems).toBe(1);
+    expect(loss.body.data.products.find((row) => row.name === 'Free Sample')).toMatchObject({
+      value: 0,
+      noCost: true,
+    });
+
+    const shop = await get('/api/reports/stock-overview?location=shop', owner.accessToken).expect(200);
+    const daalRow = shop.body.data.products.find((row) => row.name === 'Daal Mash');
+    expect(daalRow.writtenOff).toEqual({ quantity: 500, value: 20_000, noCost: false });
+    expect(shop.body.data.summary.stockLoss).toEqual({ value: 60_000, count: 1, noCostItems: 1 });
+    expect(shop.body.data.totals.writtenOff).toEqual({ value: 20_000 });
+
+    const all = await get('/api/reports/stock-overview', owner.accessToken).expect(200);
+    expect(all.body.data.products.find((row) => row.name === 'Daal Mash').writtenOff).toEqual({
+      quantity: 1_500,
+      value: 60_000,
+      noCost: false,
+    });
   });
 });

@@ -4,7 +4,8 @@ const { LOCATIONS } = require('./Stock');
 const { UNIT_TYPES } = require('./Product');
 
 // pending: waits for a manager or the owner; only approval takes the stock out.
-const WRITE_OFF_STATUSES = Object.freeze(['pending', 'approved', 'rejected', 'cancelled']);
+// reversed: an approval the owner undid; the stock went back.
+const WRITE_OFF_STATUSES = Object.freeze(['pending', 'approved', 'rejected', 'cancelled', 'reversed']);
 // Stock that left without a sale: wastage (dead), damage and expiry.
 const WRITE_OFF_REASONS = Object.freeze(['wastage', 'damage', 'expiry']);
 
@@ -42,6 +43,10 @@ const writeOffSchema = new Schema(
     reviewedByName: { type: String, default: null },
     reviewedAt: { type: Date, default: null },
     reviewNote: { type: String, trim: true, maxlength: 500, default: '' },
+    reversedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    reversedByName: { type: String, default: null },
+    reversedAt: { type: Date, default: null },
+    reverseNote: { type: String, trim: true, maxlength: 500, default: '' },
     clientRequestId: { type: String, required: true, unique: true },
   },
   { timestamps: true },
@@ -88,6 +93,11 @@ function toPublicWriteOff(writeOff, { includeCost = false } = {}) {
       : null,
     reviewedAt: writeOff.reviewedAt,
     reviewNote: writeOff.reviewNote,
+    reversedBy: writeOff.reversedBy
+      ? { id: String(writeOff.reversedBy), name: writeOff.reversedByName }
+      : null,
+    reversedAt: writeOff.reversedAt ?? null,
+    reverseNote: writeOff.reverseNote ?? '',
     createdAt: writeOff.createdAt,
   };
 }
