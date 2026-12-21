@@ -299,7 +299,7 @@ async function approveCashCount({ actor, cashCountId }) {
     const updated = await CashCount.findOneAndUpdate(
       { _id: count._id, status: 'pending' },
       { $set: { ...review, postings } },
-      { new: true, session, lean: true },
+      { returnDocument: 'after', session, lean: true },
     );
     if (!updated) {
       throw await reviewError(actor, cashCountId, session);
@@ -327,7 +327,7 @@ async function rejectCashCount({ actor, cashCountId, note = '' }) {
     const count = await CashCount.findOneAndUpdate(
       reviewable(actor, cashCountId),
       { $set: { ...review, reviewNote: note } },
-      { new: true, session, lean: true },
+      { returnDocument: 'after', session, lean: true },
     );
     if (!count) {
       throw await reviewError(actor, cashCountId, session);

@@ -65,7 +65,7 @@ async function updateSupplier({ supplierId, ...changes }) {
   const supplier = await Supplier.findByIdAndUpdate(
     supplierId,
     { $set: changes },
-    { new: true, runValidators: true, lean: true },
+    { returnDocument: 'after', runValidators: true, lean: true },
   );
   if (!supplier) {
     throw supplierNotFound();

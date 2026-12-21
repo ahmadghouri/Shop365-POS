@@ -43,9 +43,24 @@ const LOCATION_OPTIONS = [
   { value: '', label: 'All locations' },
   ...Object.entries(LOCATION_LABELS).map(([value, label]) => ({ value, label })),
 ];
+const STOCK_OPTIONS = [
+  { value: '', label: 'All stock' },
+  { value: 'in', label: 'In stock' },
+  { value: 'low', label: 'Low stock' },
+  { value: 'out', label: 'Out of stock' },
+  { value: 'minus', label: 'Minus stock' },
+  { value: 'unsold', label: 'In stock, not sold' },
+  { value: 'noCost', label: 'No cost' },
+  { value: 'belowCost', label: 'Price below cost' },
+];
 const SORT_OPTIONS = [
   { value: 'value', label: 'By stock value' },
+  { value: 'retail', label: 'By retail value' },
+  { value: 'expectedProfit', label: 'By expected profit' },
+  { value: 'marginHigh', label: 'By margin, highest first' },
+  { value: 'marginLow', label: 'By margin, lowest first' },
   { value: 'revenue', label: 'By revenue' },
+  { value: 'earned', label: 'By profit earned' },
   { value: 'loss', label: 'By stock loss' },
   { value: 'name', label: 'By name' },
 ];
@@ -75,6 +90,7 @@ export function StockOverviewPage() {
     dateFrom: monthStart(todayIn(settings?.timezone)),
     categoryId: '',
     location: '',
+    stock: '',
     sort: 'value',
   });
   const overview = useStockOverview({ ...filters, page });
@@ -192,7 +208,17 @@ export function StockOverviewPage() {
       className: NUMBER,
       cell: (row) => formatQuantity(row.writtenOff.quantity, row.unitType),
     },
-    moneyColumn('loss', 'Loss', (row) => row.writtenOff.value),
+    {
+      ...moneyColumn('loss', 'Loss', (row) => row.writtenOff.value),
+      // Some of it was approved without a cost, so the real loss is higher.
+      cell: (row) => (
+        <span className="inline-flex items-center gap-2">
+          {row.writtenOff.noCost && <Badge variant="secondary">No cost</Badge>}
+          {money(row.writtenOff.value)}
+        </span>
+      ),
+      text: (row) => money(row.writtenOff.value),
+    },
     {
       ...moneyColumn('profitAfterLoss', 'Profit after loss', (row) => row.profitAfterLoss),
       cell: (row) => (
@@ -301,6 +327,12 @@ export function StockOverviewPage() {
           value={filters.location}
           options={LOCATION_OPTIONS}
           onChange={(location) => setFilters({ location })}
+        />
+        <FilterSelect
+          label="Filter by stock"
+          value={filters.stock}
+          options={STOCK_OPTIONS}
+          onChange={(stock) => setFilters({ stock })}
         />
         <FilterSelect
           label="Sort products"

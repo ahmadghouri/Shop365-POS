@@ -194,7 +194,7 @@ async function completeCount({ userId, countId, includeCost }) {
     const count = await StockCount.findOneAndUpdate(
       { _id: countId, status: 'open' },
       { $set: { status: 'completed', completedAt: new Date(), completedBy: userId } },
-      { new: true, session },
+      { returnDocument: 'after', session },
     );
     if (!count) {
       const current = await StockCount.findById(countId, 'status').session(session).lean();

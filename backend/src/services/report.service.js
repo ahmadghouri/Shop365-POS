@@ -4,12 +4,15 @@ const { badRequest, notFound } = require('../lib/errors');
 const { lineTotal, mulDivRound } = require('../lib/pricing');
 const { escapeRegex } = require('../lib/search');
 const { AuditLog } = require('../models/AuditLog');
+const { DEFAULT_DEPARTMENT } = require('../models/Category');
+const { DrawerEntry } = require('../models/DrawerEntry');
 const { Product } = require('../models/Product');
 const { PurchaseOrder } = require('../models/PurchaseOrder');
 const { Sale, PAYMENT_METHODS } = require('../models/Sale');
 const { Stock, LOCATIONS } = require('../models/Stock');
 const { StockBatch } = require('../models/StockBatch');
 const { Supplier } = require('../models/Supplier');
+const { VoidedItem } = require('../models/VoidedItem');
 const { WriteOff } = require('../models/WriteOff');
 const { checkPermission, MANAGEMENT_ROLES } = require('../models/User');
 const { getSettings } = require('./settings.service');
@@ -484,9 +487,13 @@ const approvedWriteOffs = (range) =>
 /** A write-off line's value at the average cost saved on approval. */
 const writeOffValue = (item) => lineTotal(item.quantity, item.unitCost ?? 0, item.unitType);
 
+/** A line approved while its product had no cost yet: its loss counts as 0. */
+const noCostLine = (item) => !(item.unitCost > 0);
+
 /**
  * Stock loss: approved write-offs (wastage, damage, expiry) approved in the date range, valued at
  * the average cost saved on approval. Totals per reason, per product and per person who asked.
+ * `noCostItems` counts lines approved while the product had no cost: they add 0 to the loss.
  */
 async function stockLoss({ dateFrom, dateTo }) {
   const { range } = await dateRangeFilter({ dateFrom, dateTo });
@@ -496,6 +503,7 @@ async function stockLoss({ dateFrom, dateTo }) {
   const products = new Map();
   const people = new Map();
   let total = 0;
+  let noCostItems = 0;
   for (const writeOff of writeOffs) {
     const personId = String(writeOff.createdBy);
     const person = people.get(personId) ?? {
@@ -511,6 +519,7 @@ async function stockLoss({ dateFrom, dateTo }) {
       const value = writeOffValue(item);
       total += value;
       person.value += value;
+      noCostItems += noCostLine(item) ? 1 : 0;
 
       const reason = reasons.get(item.reason) ?? { reason: item.reason, value: 0 };
       reason.value += value;
@@ -523,9 +532,11 @@ async function stockLoss({ dateFrom, dateTo }) {
         unitType: item.unitType,
         quantity: 0,
         value: 0,
+        noCost: false,
       };
       product.quantity += item.quantity;
       product.value += value;
+      product.noCost ||= noCostLine(item);
       products.set(productId, product);
     }
   }
@@ -533,6 +544,7 @@ async function stockLoss({ dateFrom, dateTo }) {
   return {
     total,
     count: writeOffs.length,
+    noCostItems,
     reasons: [...reasons.values()].sort(byValue),
     products: [...products.values()].sort(byValue),
     people: [...people.values()].sort(byValue),
@@ -937,14 +949,44 @@ const NO_STOCK = Object.freeze({
   lowStockThreshold: { warehouse: 0, shop: 0 },
 });
 // Nothing written off in the range.
-const NO_LOSS = Object.freeze({ quantity: 0, value: 0 });
+const NO_LOSS = Object.freeze({ quantity: 0, value: 0, noCost: false });
+
+/** Highest first (lowest first with `ascending`); rows without a value always come last. */
+const byFigure = (valueOf, { ascending = false } = {}) => (a, b) => {
+  const [first, second] = [valueOf(a), valueOf(b)];
+  if (first === null || second === null) {
+    return Number(first === null) - Number(second === null);
+  }
+  return ascending ? first - second : second - first;
+};
 
 const OVERVIEW_SORT = Object.freeze({
   value: (a, b) => b.stockValue - a.stockValue,
+  retail: (a, b) => b.retailValue - a.retailValue,
+  expectedProfit: byFigure((row) => row.expectedProfit),
+  marginHigh: byFigure((row) => row.margin),
+  marginLow: byFigure((row) => row.margin, { ascending: true }),
   revenue: (a, b) => b.sold.revenue - a.sold.revenue,
+  earned: (a, b) => b.sold.grossProfit - a.sold.grossProfit,
   loss: (a, b) => b.writtenOff.value - a.writtenOff.value,
   // Products come sorted by name.
   name: () => 0,
+});
+// Which rows each `stock` filter keeps, looking at the stock of `locations` only.
+const OVERVIEW_STOCK_FILTER = Object.freeze({
+  in: (row, locations) => locations.some((at) => row.quantity[at] > 0),
+  // At or below the low stock level, like the dashboard's low stock count.
+  low: (row, locations) =>
+    row.isActive &&
+    locations.some(
+      (at) => row.lowStockThreshold[at] > 0 && row.quantity[at] <= row.lowStockThreshold[at],
+    ),
+  out: (row, locations) => locations.every((at) => row.quantity[at] <= 0),
+  minus: (row, locations) => locations.some((at) => row.quantity[at] < 0),
+  unsold: (row, locations) =>
+    row.sold.quantity <= 0 && locations.some((at) => row.quantity[at] > 0),
+  noCost: (row) => row.noCost,
+  belowCost: (row) => !row.noCost && row.salePrice < row.avgCost,
 });
 // Product edits in the audit log that change what it sells or costs for.
 const PRICE_FIELDS = Object.freeze(['salePrice', 'avgCost', 'lastCost']);
@@ -1027,9 +1069,19 @@ function productStockRow(product, { quantity, lowStockThreshold }, locations) {
  * Each product's stock valued at average cost and at its sale price, with its sales in the date
  * range (profit report rules). Lists active products, and inactive ones still holding stock or
  * sold in the range. `summary` covers all of them at both locations, like the stock value report;
- * the rows and `totals` follow the search, category and location filters.
+ * the rows and `totals` follow the search, category, location and stock filters.
  */
-async function stockOverview({ search, categoryId, location, dateFrom, dateTo, sort, page, limit }) {
+async function stockOverview({
+  search,
+  categoryId,
+  location,
+  stock: stockFilter,
+  dateFrom,
+  dateTo,
+  sort,
+  page,
+  limit,
+}) {
   const { range } = await dateRangeFilter({ dateFrom, dateTo });
   const [products, stock, lines, writeOffs] = await Promise.all([
     Product.find({}, PRODUCT_FIELDS).populate('category', 'name').sort({ name: 1, _id: 1 }).lean(),
@@ -1048,15 +1100,22 @@ async function stockOverview({ search, categoryId, location, dateFrom, dateTo, s
   const totalDiscount = [...discounts.values()].reduce((sum, discount) => sum + discount, 0);
 
   // Stock written off (wastage, damage, expiry) on write-offs approved in the range, at cost.
+  // The rows count only the chosen location's lines; the summary counts both.
   const writtenOff = new Map();
   let totalLoss = 0;
+  let noCostItems = 0;
   for (const item of writeOffs.flatMap((writeOff) => writeOff.items)) {
-    const id = String(item.product);
-    const row = writtenOff.get(id) ?? { quantity: 0, value: 0 };
     const value = writeOffValue(item);
+    totalLoss += value;
+    noCostItems += noCostLine(item) ? 1 : 0;
+    if (location && item.location !== location) {
+      continue;
+    }
+    const id = String(item.product);
+    const row = writtenOff.get(id) ?? { quantity: 0, value: 0, noCost: false };
     row.quantity += item.quantity;
     row.value += value;
-    totalLoss += value;
+    row.noCost ||= noCostLine(item);
     writtenOff.set(id, row);
   }
 
@@ -1065,6 +1124,8 @@ async function stockOverview({ search, categoryId, location, dateFrom, dateTo, s
   // Products holding stock without a cost yet, left out of the expected profit.
   let noCostProducts = 0;
   const listed = [];
+  const locations = location ? [location] : LOCATIONS;
+  const keepsRow = OVERVIEW_STOCK_FILTER[stockFilter] ?? (() => true);
   for (const product of products) {
     const id = String(product._id);
     const productStock = stock.get(id) ?? NO_STOCK;
@@ -1087,12 +1148,15 @@ async function stockOverview({ search, categoryId, location, dateFrom, dateTo, s
     if (inCategory && (!pattern || pattern.test(product.name))) {
       const soldRow = withProfit({ ...(sold.get(id) ?? NO_SALES), discount: discounts.get(id) ?? 0 });
       const lossRow = writtenOff.get(id) ?? NO_LOSS;
-      listed.push({
-        ...productStockRow(product, productStock, location ? [location] : LOCATIONS),
+      const row = {
+        ...productStockRow(product, productStock, locations),
         sold: soldRow,
         writtenOff: { ...lossRow },
         profitAfterLoss: soldRow.grossProfit - lossRow.value,
-      });
+      };
+      if (keepsRow(row, locations)) {
+        listed.push(row);
+      }
     }
   }
 
@@ -1115,7 +1179,7 @@ async function stockOverview({ search, categoryId, location, dateFrom, dateTo, s
       margin: percentOf(value.costedRetail - stockValue, value.costedRetail),
       noCostProducts,
       discount: totalDiscount,
-      stockLoss: { value: totalLoss, count: writeOffs.length },
+      stockLoss: { value: totalLoss, count: writeOffs.length, noCostItems },
     },
     totals: {
       ...totals,
@@ -1288,8 +1352,130 @@ async function productPriceChanges({ productId, page, limit }) {
   return { changes: rows, pagination };
 }
 
+/**
+ * Gross, discount and net per department (of the products' current categories), biggest first.
+ * Names are in capitals, so ones differing only in letter case are one department.
+ */
+async function departmentRows(lines) {
+  const products = await Product.find(
+    { _id: { $in: [...new Set(lines.map(({ line }) => String(line.product)))] } },
+    'category',
+  )
+    .populate('category', 'department')
+    .lean();
+  const departmentOf = new Map(
+    products.map((product) => [String(product._id), product.category?.department]),
+  );
+  const rows = new Map();
+  for (const { line, gross, discount } of lines) {
+    const name = (departmentOf.get(String(line.product)) || DEFAULT_DEPARTMENT).toUpperCase();
+    const row = rows.get(name) ?? { name, gross: 0, discount: 0, net: 0 };
+    row.gross += gross;
+    row.discount += discount;
+    row.net += gross - discount;
+    rows.set(name, row);
+  }
+  return [...rows.values()].sort((a, b) => b.gross - a.gross || a.name.localeCompare(b.name));
+}
+
+/** Cash given back in the range for bills made before it, which its sales do not count. */
+async function earlierBillsVoided(range) {
+  const bills = await Sale.find(
+    { status: 'voided', 'void.at': range, createdAt: { $lt: range.$gte } },
+    'total creditAmount paymentMethod',
+  ).lean();
+  return bills
+    .filter((bill) => (bill.paymentMethod ?? 'cash') === 'cash')
+    .reduce((sum, bill) => sum + bill.total - (bill.creditAmount ?? 0), 0);
+}
+
+/**
+ * The till's X-Report of the range (today by default): sales and refunds per department, the
+ * totals down to the net sale, what was paid by each method or put on khata, khata payments
+ * received, the cash that should have come into the drawers and the items taken off bills.
+ * Refunds count by return date, voided bills not at all. Department nets leave out the round-off.
+ */
+async function xReport({ dateFrom, dateTo }) {
+  const { range, timezone } = await dateRangeFilter({ dateFrom, dateTo });
+  const [[sales], returnsByMethod, returnsByReceipt, lines, khata, oldVoids, voided] =
+    await Promise.all([
+      aggregateSales({ status: 'completed', createdAt: range }, timezone),
+      aggregateReturns({}, range, PAYMENT_METHOD),
+      aggregateReturns({}, range, { $eq: ['$status', 'return'] }),
+      profitLines(range),
+      DrawerEntry.aggregate([
+        {
+          $match: { kind: { $in: ['khata_payment', 'khata_payment_void'] }, createdAt: range },
+        },
+        { $group: { _id: null, amount: { $sum: '$amount' } } },
+      ]),
+      earlierBillsVoided(range),
+      VoidedItem.aggregate([
+        { $match: { voidedAt: range } },
+        { $group: { _id: null, count: { $sum: 1 }, amount: { $sum: '$amount' } } },
+      ]),
+    ]);
+
+  const soldLines = lines
+    .filter((row) => !row.returned)
+    .map(({ line, discount }) => ({
+      line,
+      gross: line.lineTotal + (line.discount ?? 0),
+      discount,
+    }));
+  const returnedLines = lines
+    .filter((row) => row.returned)
+    .map(({ line, revenue }) => ({ line, gross: -revenue, discount: 0 }));
+  const [saleDepartments, refundDepartments] = await Promise.all([
+    departmentRows(soldLines),
+    departmentRows(returnedLines),
+  ]);
+
+  const {
+    saleCount = 0,
+    grossSales = 0,
+    discounts = 0,
+    netSales = 0,
+  } = sales.totals[0] ?? {};
+  const itemDiscounts = soldLines.reduce((sum, { line }) => sum + (line.discount ?? 0), 0);
+  const refundsOf = (withoutReceipt) =>
+    returnsByReceipt.find((row) => row._id === withoutReceipt)?.refunds ?? 0;
+  const refunds = refundsOf(false);
+  const returnsWithoutReceipt = refundsOf(true);
+  const payments = paymentMethodRows(sales.byPaymentMethod, returnsByMethod);
+  const collected = payments.reduce((sum, row) => sum + row.net, 0);
+  const netTotal = netSales - refunds - returnsWithoutReceipt;
+  const cashSales = payments.find((row) => row.method === 'cash').net;
+  const khataReceived = khata[0]?.amount ?? 0;
+
+  return {
+    departments: { sales: saleDepartments, refunds: refundDepartments },
+    summary: {
+      saleCount,
+      grossSales,
+      itemDiscounts,
+      billDiscounts: discounts - itemDiscounts,
+      roundOff: netSales - (grossSales - discounts),
+      netSales,
+      refunds,
+      returnsWithoutReceipt,
+      netTotal,
+    },
+    payments: payments.map(({ method, net }) => ({ method, net })),
+    collected,
+    // Put on khata, less what refunds took off it.
+    creditSales: netTotal - collected,
+    khataReceived,
+    earlierBillsVoided: oldVoids,
+    // The float the drawer opened with is not part of it.
+    cashInDrawer: cashSales + khataReceived - oldVoids,
+    voidItems: { count: voided[0]?.count ?? 0, amount: voided[0]?.amount ?? 0 },
+  };
+}
+
 module.exports = {
   salesSummary,
+  xReport,
   salesByDay,
   salesByMonth,
   topProducts,

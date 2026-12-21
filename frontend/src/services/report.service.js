@@ -8,6 +8,10 @@ export const reportService = {
       signal,
     }),
 
+  /** The till's X-Report: departments, totals, payments, khata, drawer cash and void items. */
+  xReport: ({ dateFrom, dateTo } = {}, { signal } = {}) =>
+    apiRequest(`/reports/x-report${toQueryString({ dateFrom, dateTo })}`, { signal }),
+
   /** Every day of the range (this month by default): `{ dateFrom, dateTo, days, hours, totals }`. */
   salesByDay: ({ dateFrom, dateTo } = {}, { signal } = {}) =>
     apiRequest(`/reports/sales-by-day${toQueryString({ dateFrom, dateTo })}`, { signal }),
@@ -52,11 +56,11 @@ export const reportService = {
 
   /** Stock value and sales per product: `{ summary, totals, products, pagination }`. */
   stockOverview: (
-    { search, categoryId, location, dateFrom, dateTo, sort, page, limit } = {},
+    { search, categoryId, location, stock, dateFrom, dateTo, sort, page, limit } = {},
     { signal } = {},
   ) =>
     apiRequest(
-      `/reports/stock-overview${toQueryString({ search, categoryId, location, dateFrom, dateTo, sort, page, limit })}`,
+      `/reports/stock-overview${toQueryString({ search, categoryId, location, stock, dateFrom, dateTo, sort, page, limit })}`,
       { signal },
     ),
 

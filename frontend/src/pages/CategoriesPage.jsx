@@ -59,7 +59,7 @@ function CategoryActions({ category }) {
         <DropdownMenuContent align="end">
           <DropdownMenuItem onSelect={() => setDialog('edit')}>
             <Pencil aria-hidden="true" />
-            Rename
+            Edit
           </DropdownMenuItem>
           <DropdownMenuItem
             variant={category.isActive ? 'destructive' : 'default'}
@@ -87,6 +87,7 @@ function CategoryActions({ category }) {
 
 const columns = [
   { id: 'name', header: 'Name', cell: (category) => <span className="font-medium">{category.name}</span> },
+  { id: 'department', header: 'Department', cell: (category) => category.department },
   {
     id: 'status',
     header: 'Status',

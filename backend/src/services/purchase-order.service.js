@@ -430,7 +430,7 @@ async function receivePurchaseOrder({
     const received = await PurchaseOrder.findOneAndUpdate(
       { _id: purchaseOrderId, status: { $in: RECEIVABLE_STATUSES } },
       { $set: { status: 'received', receivedAt: now, receivedBy: userId } },
-      { new: true, session },
+      { returnDocument: 'after', session },
     );
     if (!received) {
       throw await statusError(purchaseOrderId, 'PO_NOT_RECEIVABLE', session);

@@ -34,6 +34,8 @@ const settingsSchema = new Schema(
     currencyLabel: { type: String, required: true, trim: true, maxlength: 8, default: 'Rs' },
     timezone: { type: String, required: true, default: 'Asia/Karachi' },
     receiptFooter: { type: String, trim: true, maxlength: 200, default: 'Thank you for shopping!' },
+    // Terms and conditions on every receipt, one per line; empty prints none.
+    receiptTerms: { type: String, trim: true, maxlength: 600, default: '' },
     maxCashierDiscountPercent: { type: Number, min: 0, max: 100, default: 0 },
     reorderExtraPercent: { type: Number, min: 0, max: 200, default: DEFAULT_REORDER_EXTRA_PERCENT },
     scaleBarcode: {
@@ -66,6 +68,8 @@ function toPublicSettings(settings) {
     currencyLabel: settings.currencyLabel,
     timezone: settings.timezone,
     receiptFooter: settings.receiptFooter,
+    // Documents saved before receipt terms existed have none.
+    receiptTerms: settings.receiptTerms ?? '',
     maxCashierDiscountPercent: settings.maxCashierDiscountPercent,
     // Documents saved before the reorder percent existed have none.
     reorderExtraPercent: settings.reorderExtraPercent ?? DEFAULT_REORDER_EXTRA_PERCENT,

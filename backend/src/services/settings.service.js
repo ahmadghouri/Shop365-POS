@@ -17,7 +17,7 @@ async function getSettings() {
     SINGLETON,
     // Writes only when inserting, so reads never move `updatedAt`.
     { $setOnInsert: { createdAt: now, updatedAt: now } },
-    { upsert: true, new: true, setDefaultsOnInsert: true, timestamps: false, lean: true },
+    { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true, timestamps: false, lean: true },
   );
   return toPublicSettings(settings);
 }
@@ -61,7 +61,7 @@ async function updateSettings(changes, actorId) {
   }
   const settings = await Settings.findOneAndUpdate(SINGLETON, { $set: changes }, {
     upsert: true,
-    new: true,
+    returnDocument: 'after',
     setDefaultsOnInsert: true,
     runValidators: true,
     lean: true,

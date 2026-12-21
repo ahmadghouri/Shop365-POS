@@ -498,7 +498,8 @@ this when the reason is **Damage** or **Expired**.
 
 Open **Write-offs** to see your requests: **Waiting for approval**,
 **Approved** or **Rejected** (with the reason). You can **Cancel request**
-while it is still waiting.
+while it is still waiting. While a request for a product waits, a second one for
+the same product and place is refused, so the stock is not taken out twice.
 
 ### Count your cash before closing
 
@@ -566,9 +567,11 @@ same pages, as described here.
 ### Categories
 
 1. Open **Categories** and press **Add category**.
-2. Type the **Name** and press **Add category**.
+2. Type the **Name** and the **Department** (its line on the
+   [X-Report](#print-the-x-report-end-of-day), Grocery if you leave it) and
+   press **Add category**.
 
-The row menu has **Rename** and **Deactivate**. Products in a deactivated
+The row menu has **Edit** and **Deactivate**. Products in a deactivated
 category stay in the system, but the till hides them until you press
 **Activate**.
 
@@ -784,20 +787,24 @@ leaves only when it is approved.
 | Owner | Yes, approved at once | Yes |
 
 1. Open **Write-offs**. The number next to it in the menu shows how many wait
-   for approval.
+   for you to approve (a manager's own requests are not counted).
 2. Choose **Waiting for approval** in **Filter by status** and open a write-off.
 3. Check the items, the reason and the note, then:
    - **Approve**: the items leave the stock now, at the average cost of this
-     moment. This cannot be undone.
+     moment. Only the owner can undo it.
    - **Reject**: type the reason. The stock stays as it is and the person who
      asked sees the reason.
+
+**Approved by mistake?** The owner opens the write-off, presses **Reverse** and
+types the reason. The items go back into stock and the loss leaves the reports.
 
 If the stock was sold in the meantime and there is no longer enough, approval
 is refused and nothing changes; reject it and ask again with the right
 quantity. With the **Reports** permission you also see the **Loss at cost** of
 each approved write-off, and **Reports → Stock loss** totals them (see
-[Reports](#reports)). Every request, approval and rejection is in the
-**Audit log**.
+[Reports](#reports)). **No cost** means the product had no cost when it was
+approved, so the real loss is higher. Every request, approval, rejection,
+cancellation and reversal is in the **Audit log**.
 
 A write-off is a stock loss, not an expense: the money was already spent when
 the stock was bought, so nothing is added under **Finance**. It shows in
@@ -963,7 +970,8 @@ ordered order can also be **Cancelled**.
 **Create an order**
 
 1. Open **Purchase orders** and press **New purchase order**.
-2. Choose the **Supplier** and, if you like, the **Expected date (optional)**.
+2. Choose the **Supplier** (type part of the name to search) and, if you like, the
+   **Expected date (optional)**.
 3. Scan or search products and type the quantity and the cost (per kg, per L or
    per piece). Scanning a pack barcode adds a line for that pack (for example
    **Surf Excel · Offer**), and scanning it again adds one more pack. Typing
@@ -1150,6 +1158,33 @@ above the alert and falls again, or you press **Check low stock now**.
 The stock goes out and the total comes off what you owe. If that is more than
 you owe, the rest shows as an **Advance**. Press **Print** on the
 return to print the debit note for the supplier.
+
+### Print the X-Report (end of day)
+
+A short slip of the day's totals for the receipt printer (80 mm). Managers and
+the owner with reports switched on can print it:
+
+1. Open **Sales**. It shows today by default; for another day choose it in
+   **From** and **To**.
+2. Press **Print X-Report**.
+
+The slip shows, for all cashiers together:
+
+- **Sale detail** and **Refund detail** by department (for example Grocery,
+  Shop 365 Bakery, Shop 365 Meat) with gross value, discount and net value. A
+  category's department is set in **Categories**. The net total here is before
+  rounding, so it can differ by a few rupees from the summary.
+- **Summary**: gross sale, item and bill discounts, rounding, net sale, refunds
+  and returns without a receipt.
+- What was paid in cash, by card, bank, JazzCash and Easypaisa (after refunds),
+  the credit (khata) sale and the **Net sale**.
+- **Received from credit customers**: khata payments.
+- **Cash in drawer**: the cash that should have come in: cash sales + khata
+  payments, less cash given back. The cash you opened the drawer with is not
+  counted.
+- The value and number of canceled (void) items, and the number of receipts.
+
+For every bill one by one, print the day report below.
 
 ### Print the day report (end of day)
 
@@ -1397,12 +1432,19 @@ is worth and how each product sells.
 - **Written off** is the quantity taken out on
   write-offs (dead, damaged or expired; see **Write-offs** under
   [Stock](#stock)) approved in the chosen
-  days; waiting or rejected requests are not counted. **Loss** is that
+  days; waiting, rejected or reversed requests are not counted. With a location
+  chosen, only that location is counted. **Loss** is that
   quantity at the average cost on the day of approval, and **Profit after
   loss** = profit earned - loss (red when it is below zero), so you see which
   product sells but still loses money to wastage or expiry.
-- Search, choose a category or a location, sort **By stock value**, **By
-  revenue**, **By stock loss** or **By name**, and press **CSV** to download the list.
+- Search, or choose a category, a location or a kind of stock: **In stock**,
+  **Low stock** (at or below the low stock level), **Out of stock** (zero or
+  minus), **Minus stock**, **In stock, not sold** (nothing sold in the chosen
+  days), **No cost** or **Price below cost**. With a location chosen, the stock
+  filter looks at that location only.
+- Sort **By stock value**, **By retail value**, **By expected profit**, **By
+  margin** (highest or lowest first), **By revenue**, **By profit earned**, **By
+  stock loss** or **By name**, and press **CSV** to download the list.
 - Press **How it is calculated** to see how every card and column is worked
   out, with an example.
 
@@ -1687,6 +1729,8 @@ Open **Settings**, change what you need and press **Save settings**.
 - **Time zone**: for example Asia/Karachi. Decides when each day starts in
   reports.
 - **Receipt footer**: printed at the bottom of every receipt.
+- **Terms and conditions**: printed as a numbered list on every receipt, one
+  per line (for example your exchange rules). Leave it empty to print none.
 - **Cashier discount limit (%)**: the biggest bill discount a cashier can give.
   0 means cashiers cannot give a discount.
 - **Scale barcodes**: tick **Sell weighed items from scale labels** if you use

@@ -622,7 +622,7 @@ describe('PosPage other payment methods', () => {
     expect(within(receipt).getByText('Paid by').nextSibling).toHaveTextContent(
       'JazzCash (Ref TX-91)',
     );
-    expect(within(receipt).queryByText('Change')).not.toBeInTheDocument();
+    expect(within(receipt).queryByText('Balance')).not.toBeInTheDocument();
     expect(lastBody(fetchMock, 'POST', '/api/sales')).toEqual({
       clientRequestId: expect.any(String),
       items: expect.any(Array),

@@ -292,7 +292,7 @@ async function recordReceipt(
         receiveRequestId: clientRequestId,
       },
     },
-    { new: true, session },
+    { returnDocument: 'after', session },
   );
   if (!order) {
     // A replay of the receipt that already went through changes nothing.
@@ -402,7 +402,7 @@ async function cancelProcessingOrder({ userId, processingId, reason = '', includ
           cancelledAt: new Date(),
         },
       },
-      { new: true, session, lean: true },
+      { returnDocument: 'after', session, lean: true },
     );
     if (!order) {
       throw await statusError(processingId, 'PROCESSING_NOT_CANCELLABLE', session);

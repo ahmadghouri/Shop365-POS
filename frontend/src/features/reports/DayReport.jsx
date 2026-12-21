@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Printer } from 'lucide-react';
 import { toast } from 'sonner';
-import { PrintArea } from '@/components/PrintArea';
+import { PrintOnce } from '@/components/PrintOnce';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { PAYMENT_METHOD_LABELS } from '@/features/sales/payment-methods';
@@ -162,25 +162,6 @@ export function DayReport({
   );
 }
 
-/** Puts the day report in the print area and opens the print dialog once. */
-function PrintDayReport(props) {
-  // StrictMode runs effects twice in development; the ref keeps it to one print dialog.
-  const printed = useRef(false);
-
-  useEffect(() => {
-    if (!printed.current) {
-      printed.current = true;
-      window.print();
-    }
-  }, []);
-
-  return (
-    <PrintArea>
-      <DayReport {...props} />
-    </PrintArea>
-  );
-}
-
 /**
  * "Print day report" for management at the end of the day: the sales summary, every bill and
  * every void item of `range`, loaded fresh when pressed.
@@ -220,17 +201,18 @@ export function PrintDayReportButton({ range, settings, printedBy }) {
         Print day report
       </Button>
       {printing && (
-        <PrintDayReport
-          key={printing.key}
-          range={range}
-          report={printing.report}
-          sales={printing.sales}
-          voidItems={printing.voidItems}
-          voids={printing.voids}
-          settings={settings}
-          printedBy={printedBy}
-          printedAt={printing.printedAt}
-        />
+        <PrintOnce key={printing.key}>
+          <DayReport
+            range={range}
+            report={printing.report}
+            sales={printing.sales}
+            voidItems={printing.voidItems}
+            voids={printing.voids}
+            settings={settings}
+            printedBy={printedBy}
+            printedAt={printing.printedAt}
+          />
+        </PrintOnce>
       )}
     </>
   );

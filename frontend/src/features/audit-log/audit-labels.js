@@ -46,6 +46,8 @@ export const ACTION_LABELS = Object.freeze({
   'write_off.create': 'Write-off asked',
   'write_off.approve': 'Write-off approved',
   'write_off.reject': 'Write-off rejected',
+  'write_off.cancel': 'Write-off cancelled',
+  'write_off.reverse': 'Write-off reversed',
 });
 
 export const ENTITY_TYPE_LABELS = Object.freeze({
@@ -89,6 +91,7 @@ const FIELD_LABELS = Object.freeze({
   avgCost: 'Average cost',
   lastCost: 'Last cost',
   sku: 'SKU',
+  department: 'Department',
   isActive: 'Active',
   'stock.shop': 'Shop stock',
   'stock.warehouse': 'Warehouse stock',

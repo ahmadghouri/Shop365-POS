@@ -49,6 +49,7 @@ const STATUSES = Object.freeze({
   // Reviews, such as a cashier's cash count ('pending' there shows as awaiting_approval).
   awaiting_approval: { label: 'Waiting for approval', icon: Hourglass, variant: 'outline' },
   approved: { label: 'Approved', icon: CircleCheck, variant: 'outline', className: SUCCESS },
+  reversed: { label: 'Reversed', icon: Undo2, variant: 'secondary' },
   rejected: { label: 'Rejected', icon: CircleX, variant: 'destructive' },
 });
 

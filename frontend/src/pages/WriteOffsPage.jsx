@@ -22,6 +22,7 @@ const STATUS_OPTIONS = [
   { value: 'approved', label: 'Approved' },
   { value: 'rejected', label: 'Rejected' },
   { value: 'cancelled', label: 'Cancelled' },
+  { value: 'reversed', label: 'Reversed' },
 ];
 
 /** "Daal Mash 500 g, Soap 2 pcs" for the first items, with how many more. */
@@ -77,8 +78,9 @@ export function WriteOffsPage() {
             id: 'loss',
             header: 'Loss at cost',
             className: 'text-right tabular-nums',
+            // A reversed write-off is no longer a loss.
             cell: (writeOff) =>
-              Number.isFinite(writeOff.totalCost)
+              Number.isFinite(writeOff.totalCost) && writeOff.status !== 'reversed'
                 ? formatMoney(writeOff.totalCost, settings?.currencyLabel)
                 : '-',
           },

@@ -6,9 +6,10 @@ export const categoryService = {
   list: ({ status } = {}, { signal } = {}) =>
     apiRequest(`/categories${toQueryString({ status })}`, { signal }),
 
-  create: ({ name }) => apiRequest('/categories', { method: 'POST', body: { name } }),
+  create: ({ name, department }) =>
+    apiRequest('/categories', { method: 'POST', body: { name, department } }),
 
-  /** `changes` is `{ name }` and/or `{ isActive }`. */
+  /** `changes` is any of `{ name, department, isActive }`. */
   update: (categoryId, changes) =>
     apiRequest(`/categories/${encodeURIComponent(categoryId)}`, { method: 'PATCH', body: changes }),
 };

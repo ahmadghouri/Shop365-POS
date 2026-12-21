@@ -24,6 +24,8 @@ const kaatQuery = z.object(dateRange).strict().refine(...dateOrder);
 
 const profitQuery = kaatQuery;
 
+const xReportQuery = kaatQuery;
+
 const stockLossQuery = kaatQuery;
 
 const salesByDayQuery = kaatQuery;
@@ -51,7 +53,20 @@ const stockOverviewQuery = paginationQuery
     search: z.string().trim().max(80).optional(),
     categoryId: objectId('category id').optional(),
     location: z.enum(LOCATIONS).optional(),
-    sort: z.enum(['value', 'revenue', 'loss', 'name']).default('value'),
+    stock: z.enum(['in', 'low', 'out', 'minus', 'unsold', 'noCost', 'belowCost']).optional(),
+    sort: z
+      .enum([
+        'value',
+        'retail',
+        'expectedProfit',
+        'marginHigh',
+        'marginLow',
+        'revenue',
+        'earned',
+        'loss',
+        'name',
+      ])
+      .default('value'),
     limit: z.coerce.number().int().min(1).max(MAX_OVERVIEW_ROWS).default(50),
   })
   .strict()
@@ -62,6 +77,7 @@ const productReportQuery = kaatQuery;
 const productHistoryQuery = paginationQuery.strict();
 
 module.exports = {
+  xReportQuery,
   salesSummaryQuery,
   salesByDayQuery,
   salesByMonthQuery,

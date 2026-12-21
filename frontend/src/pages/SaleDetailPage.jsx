@@ -180,7 +180,7 @@ function SaleDetail({ sale }) {
               </Button>
             )}
             {!isReturn && (
-              <PrintReceiptButton sale={sale} settings={settings} variant="default" />
+              <PrintReceiptButton sale={sale} settings={settings} variant="default" duplicate />
             )}
           </>
         }

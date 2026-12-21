@@ -45,7 +45,7 @@ const listRoute = (writeOffs, query = 'page=1') => ({
   [`GET /api/write-offs?${query}`]: ok({ writeOffs, pagination: onePage(writeOffs.length) }),
 });
 const pendingCount = (total) => ({
-  'GET /api/write-offs?limit=1&status=pending': ok({ writeOffs: [], pagination: onePage(total) }),
+  'GET /api/write-offs?limit=1&toReview=true': ok({ writeOffs: [], pagination: onePage(total) }),
 });
 
 describe('WriteOffsPage', () => {
@@ -246,6 +246,90 @@ describe('WriteOffDetailPage', () => {
     expect(screen.getByText(/by Mona Manager/)).toBeInTheDocument();
     expect(screen.getByText('Rejected', { selector: 'dt' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Cancel request' })).not.toBeInTheDocument();
+  });
+});
+
+describe('reversing a write-off', () => {
+  const approved = (values) =>
+    writeOff({
+      status: 'approved',
+      reviewedBy: managerRef,
+      reviewedAt: '2026-12-02T07:00:00.000Z',
+      totalCost: 40_000,
+      items: [{ ...writeOff().items[0], unitCost: 40_000 }],
+      ...values,
+    });
+
+  it('lets the owner put the stock back, with a reason', async () => {
+    const fetchMock = mockApi({
+      ...signedInAs(superAdmin),
+      ...pendingCount(0),
+      'GET /api/write-offs/wo-1': ok({ writeOff: approved() }),
+      'POST /api/write-offs/wo-1/reverse': ok({ writeOff: approved({ status: 'reversed' }) }),
+    });
+    const { user } = renderApp('/inventory/write-offs/wo-1');
+
+    await user.click(await screen.findByRole('button', { name: 'Reverse' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Reverse WO-000001?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Reverse and put back' }));
+    expect(await within(dialog).findByText('Say why it is reversed.')).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText('Reason'), 'Wrong product');
+    await user.click(within(dialog).getByRole('button', { name: 'Reverse and put back' }));
+
+    expect(
+      await screen.findByText('WO-000001 is reversed and the stock is back.'),
+    ).toBeInTheDocument();
+    expect(lastBody(fetchMock, 'POST', '/api/write-offs/wo-1/reverse')).toEqual({
+      note: 'Wrong product',
+    });
+  });
+
+  it('does not offer it to a manager', async () => {
+    mockApi({
+      ...signedInAs(manager),
+      ...pendingCount(0),
+      'GET /api/write-offs/wo-1': ok({ writeOff: approved() }),
+    });
+    renderApp('/inventory/write-offs/wo-1');
+
+    expect(await screen.findByText('Bag torn')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reverse' })).not.toBeInTheDocument();
+  });
+
+  it('shows who reversed it and why, and no loss', async () => {
+    mockApi({
+      ...signedInAs(superAdmin),
+      ...pendingCount(0),
+      'GET /api/write-offs/wo-1': ok({
+        writeOff: approved({
+          status: 'reversed',
+          reversedBy: { id: superAdmin.id, name: 'Olive Owner' },
+          reversedAt: '2026-12-03T07:00:00.000Z',
+          reverseNote: 'Wrong product',
+        }),
+      }),
+    });
+    renderApp('/inventory/write-offs/wo-1');
+
+    expect(await screen.findByText('Wrong product')).toBeInTheDocument();
+    expect(screen.getByText(/by Olive Owner/)).toBeInTheDocument();
+    expect(screen.getByText('The stock is back and this no longer counts as a loss.')).toBeInTheDocument();
+    expect(screen.queryByText('Loss at cost')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reverse' })).not.toBeInTheDocument();
+  });
+
+  it('marks an item approved without a cost', async () => {
+    mockApi({
+      ...signedInAs(superAdmin),
+      ...pendingCount(0),
+      'GET /api/write-offs/wo-1': ok({
+        writeOff: approved({ totalCost: 0, items: [{ ...writeOff().items[0], unitCost: 0 }] }),
+      }),
+    });
+    renderApp('/inventory/write-offs/wo-1');
+
+    expect(await screen.findByText('No cost')).toBeInTheDocument();
+    expect(screen.getByText(/the real loss is higher than shown/)).toBeInTheDocument();
   });
 });
 

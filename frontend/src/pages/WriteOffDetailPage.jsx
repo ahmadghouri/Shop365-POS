@@ -18,11 +18,15 @@ import { LOCATION_LABELS } from '@/features/inventory/inventory-labels';
 import { useSettings } from '@/features/settings/use-settings';
 import { useWriteOff } from '@/features/write-offs/use-write-offs';
 import { WriteOffActions } from '@/features/write-offs/WriteOffActions';
-import { WRITE_OFF_REASON_LABELS, writeOffBadge } from '@/features/write-offs/write-off-labels';
+import {
+  WRITE_OFF_REASON_LABELS,
+  isNoCostItem,
+  writeOffBadge,
+} from '@/features/write-offs/write-off-labels';
 import { formatDate, formatDateTime, formatMoney, formatQuantity } from '@/lib/format';
 import { lineTotal } from '@/lib/pricing';
 
-const REVIEW_LABELS = { approved: 'Approved', rejected: 'Rejected' };
+const REVIEW_LABELS = { approved: 'Approved', rejected: 'Rejected', reversed: 'Approved' };
 
 function WriteOffDetail({ writeOff }) {
   const { user } = useAuth();
@@ -30,6 +34,7 @@ function WriteOffDetail({ writeOff }) {
   const timeZone = settings?.timezone;
   const money = (paisa) => formatMoney(paisa, settings?.currencyLabel);
   const showCost = can(user, 'reports') && writeOff.status === 'approved';
+  const hasNoCostItems = showCost && writeOff.items.some(isNoCostItem);
 
   return (
     <div className="grid gap-6">
@@ -51,6 +56,12 @@ function WriteOffDetail({ writeOff }) {
               `${formatDateTime(writeOff.reviewedAt, timeZone)} by ${writeOff.reviewedBy.name}`,
           ],
           ['Reason for rejecting', writeOff.reviewNote],
+          [
+            'Reversed',
+            writeOff.reversedBy &&
+              `${formatDateTime(writeOff.reversedAt, timeZone)} by ${writeOff.reversedBy.name}`,
+          ],
+          ['Reason for reversing', writeOff.reverseNote],
           ['Note', writeOff.note],
           ['Loss at cost', showCost && money(writeOff.totalCost)],
         ]}
@@ -84,7 +95,9 @@ function WriteOffDetail({ writeOff }) {
                 </TableCell>
                 {showCost && (
                   <TableCell className="text-right tabular-nums">
-                    {money(lineTotal(item.quantity, item.unitCost, item.unitType))}
+                    {isNoCostItem(item)
+                      ? 'No cost'
+                      : money(lineTotal(item.quantity, item.unitCost, item.unitType))}
                   </TableCell>
                 )}
               </TableRow>
@@ -92,6 +105,17 @@ function WriteOffDetail({ writeOff }) {
           </TableBody>
         </Table>
       </div>
+      {hasNoCostItems && (
+        <p className="text-sm text-muted-foreground">
+          Items marked No cost had no cost when this was approved, so the real loss is higher than
+          shown.
+        </p>
+      )}
+      {writeOff.status === 'reversed' && (
+        <p className="text-sm text-muted-foreground">
+          The stock is back and this no longer counts as a loss.
+        </p>
+      )}
       {writeOff.status === 'pending' && (
         <p className="text-sm text-muted-foreground">
           The stock has not changed yet. It goes out when this write-off is approved.

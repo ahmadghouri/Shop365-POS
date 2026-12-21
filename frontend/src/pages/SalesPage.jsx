@@ -9,6 +9,7 @@ import { useAuth } from '@/features/auth/auth-context';
 import { MANAGEMENT_ROLES, can, hasAccess } from '@/features/auth/roles';
 import { DateRangeFilter } from '@/features/reports/DateRangeFilter';
 import { PrintDayReportButton } from '@/features/reports/DayReport';
+import { PrintXReportButton } from '@/features/reports/XReport';
 import { useDateRangeParams } from '@/features/reports/use-date-range-params';
 import { toInvoiceNo } from '@/features/sales/invoice-number';
 import { PAYMENT_METHOD_LABELS } from '@/features/sales/payment-methods';
@@ -133,11 +134,18 @@ export function SalesPage() {
           // Without reports a manager's sales summary is only their own, not the shop's day.
           MANAGEMENT_ROLES.includes(user.role) &&
           can(user, 'reports') && (
-            <PrintDayReportButton
-              range={{ dateFrom, dateTo }}
-              settings={settings}
-              printedBy={user.name}
-            />
+            <>
+              <PrintXReportButton
+                range={{ dateFrom, dateTo }}
+                settings={settings}
+                printedBy={user.name}
+              />
+              <PrintDayReportButton
+                range={{ dateFrom, dateTo }}
+                settings={settings}
+                printedBy={user.name}
+              />
+            </>
           )
         }
       />

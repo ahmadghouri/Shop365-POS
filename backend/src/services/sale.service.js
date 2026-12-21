@@ -574,7 +574,7 @@ async function voidSale({ actor, saleId, reason }) {
           void: { at: new Date(), by: actor.userId, byName, reason },
         },
       },
-      { new: true, session, lean: true },
+      { returnDocument: 'after', session, lean: true },
     );
     if (!voided) {
       const exists = await Sale.exists({ _id: saleId }).session(session);
@@ -780,7 +780,7 @@ async function createReturn({ actor, saleId, items, reason }) {
       },
       {
         arrayFilters: returnItems.map((item, index) => ({ [`line${index}._id`]: item.lineId })),
-        new: true,
+        returnDocument: 'after',
         session,
         lean: true,
       },

@@ -6,6 +6,7 @@ import { renderApp } from '@/test/render';
 const daalCategory = {
   id: 'category-daal',
   name: 'Daal',
+  department: 'Grocery',
   isActive: true,
   createdAt: '2026-12-01T12:00:00.000Z',
 };
@@ -58,11 +59,18 @@ describe('CategoriesPage', () => {
     await user.click(screen.getByRole('button', { name: 'Add category' }));
     const dialog = await screen.findByRole('dialog', { name: 'Add category' });
     await user.type(within(dialog).getByLabelText('Name'), '  Masala ');
+    const department = within(dialog).getByLabelText('Department');
+    expect(department).toHaveValue('Grocery');
+    await user.clear(department);
+    await user.type(department, 'Spices');
     await user.click(within(dialog).getByRole('button', { name: 'Add category' }));
 
     expect(await within(table).findByText('Masala')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(lastBody(fetchMock, 'POST', '/api/categories')).toEqual({ name: 'Masala' });
+    expect(lastBody(fetchMock, 'POST', '/api/categories')).toEqual({
+      name: 'Masala',
+      department: 'Spices',
+    });
   });
 
   it('deactivates a category only after confirmation', async () => {

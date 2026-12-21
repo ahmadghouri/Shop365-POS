@@ -9,12 +9,13 @@ const {
   writeOffIdParams,
   emptyBody,
   rejectWriteOffBody,
+  reverseWriteOffBody,
 } = require('../validators/write-off.validators');
 
 /**
  * Wastage, damage and expiry write-offs, /api/write-offs: anyone signed in asks and sees their
  * own; managers with stock and the owner see all and approve or reject (a manager never their
- * own). Only approval takes the stock out.
+ * own). Only approval takes the stock out; the owner can reverse an approval.
  */
 function createWriteOffRouter() {
   const router = Router();
@@ -42,6 +43,14 @@ function createWriteOffRouter() {
     ...review,
     validate({ params: writeOffIdParams, body: rejectWriteOffBody }),
     controller.rejectWriteOff,
+  );
+
+  // Undoing an approval puts stock back, so only the owner does it.
+  router.post(
+    '/:writeOffId/reverse',
+    requireRole('super_admin'),
+    validate({ params: writeOffIdParams, body: reverseWriteOffBody }),
+    controller.reverseWriteOff,
   );
 
   return router;

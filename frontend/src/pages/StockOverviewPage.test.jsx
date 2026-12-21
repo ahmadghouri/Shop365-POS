@@ -311,6 +311,28 @@ describe('StockOverviewPage', () => {
     expect(within(table).getByText('Daal Mash')).toBeInTheDocument();
   });
 
+  it('filters by the kind of stock and sorts by margin', async () => {
+    mockApi({
+      ...routes,
+      [overviewUrl('stock=minus&')]: ok(overview([biscuitsRow])),
+      [`GET /api/reports/stock-overview?stock=minus&${RANGE}&sort=marginLow&page=1`]: ok(
+        overview([{ ...biscuitsRow, name: 'Lowest margin' }]),
+      ),
+    });
+    const { user } = renderApp(`/inventory/stock?${RANGE}`);
+    const table = await screen.findByRole('table', { name: 'Stock overview' });
+    await within(table).findByText('Daal Mash');
+
+    await user.click(screen.getByRole('combobox', { name: 'Filter by stock' }));
+    await user.click(await screen.findByRole('option', { name: 'Minus stock' }));
+    await waitFor(() => expect(within(table).queryByText('Daal Mash')).not.toBeInTheDocument());
+    expect(within(table).getByText('Biscuits')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('combobox', { name: 'Sort products' }));
+    await user.click(await screen.findByRole('option', { name: 'By margin, lowest first' }));
+    expect(await within(table).findByText('Lowest margin')).toBeInTheDocument();
+  });
+
   it('exports every product of the filters with the totals as CSV', async () => {
     const fetchMock = mockApi({
       ...routes,

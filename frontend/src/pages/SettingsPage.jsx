@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AccountSelect } from '@/features/money-accounts/AccountSelect';
@@ -24,6 +25,7 @@ const toFormValues = (settings) => ({
   currencyLabel: settings.currencyLabel,
   timezone: settings.timezone,
   receiptFooter: settings.receiptFooter,
+  receiptTerms: settings.receiptTerms ?? '',
   maxCashierDiscountPercent: String(settings.maxCashierDiscountPercent),
   scaleEnabled: settings.scaleBarcode.enabled,
   scalePrefix: settings.scaleBarcode.prefix,
@@ -251,6 +253,13 @@ function SettingsForm({ settings }) {
         error={form.errors.receiptFooter}
       >
         <Input maxLength={200} autoComplete="off" {...field('receiptFooter')} />
+      </FormField>
+      <FormField
+        label="Terms and conditions"
+        hint="Printed on every receipt, one per line. Leave empty to print none."
+        error={form.errors.receiptTerms}
+      >
+        <Textarea rows={4} maxLength={600} {...field('receiptTerms')} />
       </FormField>
       <FormField
         label="Cashier discount limit (%)"

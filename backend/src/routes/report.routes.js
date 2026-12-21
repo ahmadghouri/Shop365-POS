@@ -4,6 +4,7 @@ const { authenticate, requirePermission } = require('../middleware/authenticate'
 const { validate } = require('../middleware/validate');
 const {
   salesSummaryQuery,
+  xReportQuery,
   salesByDayQuery,
   salesByMonthQuery,
   topProductsQuery,
@@ -27,6 +28,7 @@ function createReportRouter() {
   router.use(authenticate);
 
   router.get('/sales-summary', validate({ query: salesSummaryQuery }), controller.salesSummary);
+  router.get('/x-report', fullReports, validate({ query: xReportQuery }), controller.xReport);
   router.get(
     '/sales-by-day',
     fullReports,

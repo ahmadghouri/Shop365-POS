@@ -28,6 +28,7 @@ can, and also manages staff accounts and shop settings, which the manager cannot
 | Approve or reject a cash count (sends the sales money to the accounts) | yes, also their own | yes, not their own | no |
 | Ask for a write-off (wastage, damage, expiry) | yes, approved at once | yes | yes (sees only their own) |
 | Approve or reject a write-off | yes | with `stock`, not their own | no |
+| Reverse an approved write-off (puts the stock back) | yes | no | no |
 | Void items (items taken off bills before payment) | yes | yes | with `reports` |
 | Print the day report (**Sales**) | yes | with `reports` | no |
 
@@ -216,9 +217,15 @@ locations is below zero.
   it is pending. The super_admin's own request is approved at once. Asking checks
   the stock now; approval checks it again and fails, changing nothing, with 409
   `INSUFFICIENT_STOCK` (or `BATCH_INSUFFICIENT`) if it is no longer there.
+  A second request for a product and location that already waits for approval is
+  refused with 409 `WRITE_OFF_ALREADY_PENDING` (batch lines are not), so the same
+  goods are not taken out twice. The super_admin can reverse an approved write-off
+  (status `reversed`): the stock goes back at the saved cost, a batch line with
+  its expiry date, and it leaves the loss reports.
   Management sees every write-off, others only their own; costs follow
   `reports`. API: `GET/POST /api/write-offs`, `GET /api/write-offs/:id`,
-  `POST /api/write-offs/:id/approve`, `.../reject` `{ note }` and `.../cancel`
+  `POST /api/write-offs/:id/approve`, `.../reject` `{ note }`, `.../reverse`
+  `{ note }` and `.../cancel`; `?toReview=true` lists what the caller may review
   (`clientRequestId` makes a create safe to retry). A write-off is a stock loss,
   not an expense: nothing is posted to Finance. Goods the supplier takes back
   are a supplier return instead; the form says so for damage and expiry.
@@ -597,13 +604,20 @@ unchanged.
   Each sale line keeps its `warehouseQuantity`, so a void puts the stock back where
   it came from (a return goes to the shop). **Cancel** keeps the cart with the
   short lines marked. A retried sale is never charged twice.
-- The receipt prints on 80 mm paper and can be reprinted from **Sales**.
+- The receipt prints on 80 mm paper and can be reprinted from **Sales**. The
+  shop's terms (`receiptTerms` in settings, up to 600 characters, one per line)
+  print as a numbered list above the barcode. It lists the items by number with
+  quantity, price and total, counts the units (a weighed item is one), and says
+  **Original** at the till and **Duplicate** when reprinted from **Sales**. The
+  Shop365 logo (`frontend/src/assets/shop365-receipt-logo.png`) prints when the
+  shop name is "Shop 365"; any other name prints as text.
   **Complete & print** completes the sale and opens the print dialog for its
   receipt in one click.
 - On **Sales**, clicking a sale's row opens it: the items sold, the time, the
   cashier, the totals, how it was paid (with the reference) and any returns. The
   list has a **Payment** column and a payment filter. The receipt shows "Paid by:
-  JazzCash (Ref ...)" instead of Cash and Change for a non-cash bill.
+  JazzCash (Ref ...)" instead of Cash paid in and Balance (the change) for a
+  non-cash bill.
 - The receipt ends with a barcode of its invoice number. On **Sales**, scanning
   it (or typing the number, such as `12` or `INV-000012`, or an offline slip
   number such as `OFF-K7Q2-000001`) and pressing Enter opens that sale: what was
@@ -661,7 +675,7 @@ The till then keeps selling for the whole day, cash only, and syncs later.
   server, and khata and other payment methods need it." and keeps the cart.
 - **Temporary slip.** An offline sale is numbered `OFF-XXXX-000000` (for example
   `OFF-K7Q2-000001`): 4 random letters or digits made once per browser, then a
-  counter of that till. The receipt shows **Slip** instead of **Invoice**,
+  counter of that till. The receipt shows **Slip** instead of **ID**,
   "Temporary slip. Your invoice number is given when the shop is back online."
   and a barcode of the slip number. The till's saved shop stock goes down at once.
 - **Refunds offline.** **Return (Alt+T)** refunds items without a receipt in
@@ -763,6 +777,19 @@ and sends them with `POST /api/void-items` (`sell`, up to 200 at once, a resent
 `clientId` is not recorded twice). `GET /api/void-items?dateFrom&dateTo&cashierId&page&limit`
 (management, or `reports`) lists them newest first with the receipt the bill
 became, and `byCashier` totals (count and amount) for the days.
+
+**X-Report.** Managers and the super_admin with `reports` press **Print
+X-Report** on **Sales** for a short 80 mm slip of the chosen days, all cashiers
+together. `GET /api/reports/x-report?dateFrom&dateTo` (`reports`) returns
+`departments` (`sales` and `refunds`: gross, discount and net each), `summary`
+(gross sale, item and bill discounts, round-off, net sale, refunds, returns
+without a receipt, net total), `payments` per method less refunds, `collected`,
+`creditSales` (put on khata, less khata refunds), `khataReceived`,
+`earlierBillsVoided`, `cashInDrawer` and `voidItems`. Cash in drawer = cash
+sales less refunds + khata payments - cash given back for bills of earlier days
+voided in the range; the opening float is not in it. A category's
+**Department** (default Grocery, at most 40 characters) decides its line, by the
+product's current category; letter case does not matter.
 
 There are no shifts: the till sells, voids, returns and takes khata payments
 without opening a shift, and there is no Z report. Instead, managers and the
@@ -1038,8 +1065,9 @@ the sales summary's gross profit. Products are grouped by their current category
 
 **Stock loss** (`GET /api/reports/stock-loss?dateFrom&dateTo`, `reports`) totals
 the write-offs approved in the range (by approval date) at their saved
-`unitCost`: `{ total, count, reasons, products, people }` (people are who
-asked). Reports shows it as a **Stock loss** section and, in Profit, "Gross
+`unitCost`: `{ total, count, noCostItems, reasons, products, people }` (people
+are who asked; `noCostItems` counts lines approved without a cost, which add 0).
+Reversed write-offs are left out. Reports shows it as a **Stock loss** section and, in Profit, "Gross
 profit - stock loss = profit after losses"; the Dashboard shows **Stock loss
 this month**.
 
@@ -1059,12 +1087,16 @@ Quantities (stock and sold) show one total in the product's base measure (for
 example "2.75 kg" or "80 pcs"), not split into units; the CSV does the same.
 Active products are listed, and inactive ones that still hold stock or sold in
 the range.
-`GET /api/reports/stock-overview?dateFrom&dateTo&search&categoryId&location&sort&page&limit`:
-`location` values one location only, `sort` is `value` (default), `revenue`,
-`loss` or `name`, `limit` 1 to 5000 (default 50). Each product also has the
+`GET /api/reports/stock-overview?dateFrom&dateTo&search&categoryId&location&stock&sort&page&limit`:
+`location` values one location only. `stock` keeps `in` (some stock), `low` (active, at or
+below its low stock level), `out` (zero or below), `minus` (below zero), `unsold` (in stock
+but not sold in the range), `noCost` or `belowCost` (sale price under the avg cost); with a
+`location` it looks at that location's stock only. `sort` is `value` (default), `retail`,
+`expectedProfit`, `marginHigh`, `marginLow` (expected margin; products without one come
+last), `revenue`, `earned` (profit earned), `loss` or `name`. `limit` 1 to 5000 (default 50). Each product also has the
 discount given on it (`sold.discount`: item discounts plus its share of bill
-discounts), `writtenOff` (`{ quantity, value }` on write-offs approved in the
-range) and `profitAfterLoss` (profit earned less that value). A product without
+discounts), `writtenOff` (`{ quantity, value, noCost }` on write-offs approved
+in the range, at the chosen `location` only) and `profitAfterLoss` (profit earned less that value). A product without
 a cost (`noCost`) has no expected profit or margin and is left out of the
 expected profit and margin totals (`summary.noCostProducts` counts those holding
 stock). `summary` (the cards: warehouse, shop and total stock value, retail

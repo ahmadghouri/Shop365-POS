@@ -512,6 +512,8 @@ export function ReportsPage() {
               </Link>{' '}
               approved in these days, at average cost. Total: {money(stockLoss.data.total)} on{' '}
               {stockLoss.data.count} write-off{stockLoss.data.count === 1 ? '' : 's'}.
+              {stockLoss.data.noCostItems > 0 &&
+                ` ${stockLoss.data.noCostItems} ${stockLoss.data.noCostItems === 1 ? 'item' : 'items'} approved without a cost counted as ${money(0)}, so the real loss is higher.`}
             </>
           )
         }
