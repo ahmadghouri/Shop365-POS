@@ -91,7 +91,7 @@ async function rotateSession(refreshToken, context) {
         ...normalizeContext(context),
       },
     },
-    { new: true },
+    { returnDocument: 'after' },
   );
 
   if (!rotated) {

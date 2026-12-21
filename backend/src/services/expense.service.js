@@ -260,7 +260,7 @@ async function voidExpense({ userId, expenseId, reason, includeCost }) {
     const expense = await Expense.findOneAndUpdate(
       { _id: expenseId, status: 'completed' },
       { $set: voidFields },
-      { new: true, session, lean: true },
+      { returnDocument: 'after', session, lean: true },
     );
     if (!expense) {
       const exists = await Expense.exists({ _id: expenseId }).session(session);

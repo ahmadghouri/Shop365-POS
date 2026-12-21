@@ -1,11 +1,16 @@
+const os = require('node:os');
 const mongoose = require('mongoose');
 const { config } = require('../../src/config/env');
+
+// The driver loads `os` with a dynamic import(), which Jest does not support; without it the
+// server refuses the connection ("Missing required sub-document 'driver'").
+const JEST_DRIVER_OPTIONS = Object.freeze({ runtimeAdapters: { os } });
 
 async function connectTestDatabase() {
   if (!config.isTest) {
     throw new Error('Refusing to use a non-test database in tests');
   }
-  await mongoose.connect(config.mongodbUri);
+  await mongoose.connect(config.mongodbUri, JEST_DRIVER_OPTIONS);
   await mongoose.connection.syncIndexes();
 }
 
@@ -27,4 +32,4 @@ function useTestDatabase() {
   afterAll(disconnectTestDatabase);
 }
 
-module.exports = { useTestDatabase };
+module.exports = { useTestDatabase, JEST_DRIVER_OPTIONS };

@@ -71,7 +71,7 @@ async function postAccountEntry(
   const account = await MoneyAccount.findOneAndUpdate(
     filter,
     { $inc: { balance: amount } },
-    { new: true, session, projection: 'balance', lean: true },
+    { returnDocument: 'after', session, projection: 'balance', lean: true },
   );
   if (!account) {
     const exists = await MoneyAccount.exists({ _id: accountId }).session(session);

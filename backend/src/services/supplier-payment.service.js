@@ -219,7 +219,7 @@ async function voidPayment({ userId, supplierId, paymentId, reason }) {
     const payment = await SupplierPayment.findOneAndUpdate(
       { _id: paymentId, supplier: supplierId, status: 'completed' },
       { $set: { status: 'voided', voidedAt: new Date(), voidedBy: userId, voidReason: reason } },
-      { new: true, session },
+      { returnDocument: 'after', session },
     );
     if (!payment) {
       const exists = await SupplierPayment.exists({ _id: paymentId, supplier: supplierId })

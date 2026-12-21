@@ -38,7 +38,7 @@ async function incrementStock({ productId, location, quantity, allowNegative = f
   const stock = await Stock.findOneAndUpdate(
     filter,
     { $inc: { quantity } },
-    { new: true, upsert: quantity > 0 || allowNegative, session },
+    { returnDocument: 'after', upsert: quantity > 0 || allowNegative, session },
   )
     .select('quantity lowStockThreshold')
     .lean();

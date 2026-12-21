@@ -138,7 +138,7 @@ async function chargeCredit({ customerId, amount }, session) {
   const customer = await Customer.findOneAndUpdate(
     filter,
     { $inc: { balance: amount } },
-    { new: true, session, lean: true },
+    { returnDocument: 'after', session, lean: true },
   );
   if (customer) {
     return customer;

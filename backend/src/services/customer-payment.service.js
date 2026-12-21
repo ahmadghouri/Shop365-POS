@@ -110,7 +110,7 @@ async function voidPayment({ userId, customerId, paymentId, reason }) {
     const payment = await CustomerPayment.findOneAndUpdate(
       { _id: paymentId, customer: customerId, status: 'completed' },
       { $set: { status: 'voided', voidedAt: new Date(), voidedBy: userId, voidReason: reason } },
-      { new: true, session },
+      { returnDocument: 'after', session },
     );
     if (!payment) {
       const exists = await CustomerPayment.exists({ _id: paymentId, customer: customerId })
