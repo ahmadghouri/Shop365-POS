@@ -948,12 +948,42 @@ const NO_STOCK = Object.freeze({
 // Nothing written off in the range.
 const NO_LOSS = Object.freeze({ quantity: 0, value: 0, noCost: false });
 
+/** Highest first (lowest first with `ascending`); rows without a value always come last. */
+const byFigure = (valueOf, { ascending = false } = {}) => (a, b) => {
+  const [first, second] = [valueOf(a), valueOf(b)];
+  if (first === null || second === null) {
+    return Number(first === null) - Number(second === null);
+  }
+  return ascending ? first - second : second - first;
+};
+
 const OVERVIEW_SORT = Object.freeze({
   value: (a, b) => b.stockValue - a.stockValue,
+  retail: (a, b) => b.retailValue - a.retailValue,
+  expectedProfit: byFigure((row) => row.expectedProfit),
+  marginHigh: byFigure((row) => row.margin),
+  marginLow: byFigure((row) => row.margin, { ascending: true }),
   revenue: (a, b) => b.sold.revenue - a.sold.revenue,
+  earned: (a, b) => b.sold.grossProfit - a.sold.grossProfit,
   loss: (a, b) => b.writtenOff.value - a.writtenOff.value,
   // Products come sorted by name.
   name: () => 0,
+});
+// Which rows each `stock` filter keeps, looking at the stock of `locations` only.
+const OVERVIEW_STOCK_FILTER = Object.freeze({
+  in: (row, locations) => locations.some((at) => row.quantity[at] > 0),
+  // At or below the low stock level, like the dashboard's low stock count.
+  low: (row, locations) =>
+    row.isActive &&
+    locations.some(
+      (at) => row.lowStockThreshold[at] > 0 && row.quantity[at] <= row.lowStockThreshold[at],
+    ),
+  out: (row, locations) => locations.every((at) => row.quantity[at] <= 0),
+  minus: (row, locations) => locations.some((at) => row.quantity[at] < 0),
+  unsold: (row, locations) =>
+    row.sold.quantity <= 0 && locations.some((at) => row.quantity[at] > 0),
+  noCost: (row) => row.noCost,
+  belowCost: (row) => !row.noCost && row.salePrice < row.avgCost,
 });
 // Product edits in the audit log that change what it sells or costs for.
 const PRICE_FIELDS = Object.freeze(['salePrice', 'avgCost', 'lastCost']);
@@ -1036,9 +1066,19 @@ function productStockRow(product, { quantity, lowStockThreshold }, locations) {
  * Each product's stock valued at average cost and at its sale price, with its sales in the date
  * range (profit report rules). Lists active products, and inactive ones still holding stock or
  * sold in the range. `summary` covers all of them at both locations, like the stock value report;
- * the rows and `totals` follow the search, category and location filters.
+ * the rows and `totals` follow the search, category, location and stock filters.
  */
-async function stockOverview({ search, categoryId, location, dateFrom, dateTo, sort, page, limit }) {
+async function stockOverview({
+  search,
+  categoryId,
+  location,
+  stock: stockFilter,
+  dateFrom,
+  dateTo,
+  sort,
+  page,
+  limit,
+}) {
   const { range } = await dateRangeFilter({ dateFrom, dateTo });
   const [products, stock, lines, writeOffs] = await Promise.all([
     Product.find({}, PRODUCT_FIELDS).populate('category', 'name').sort({ name: 1, _id: 1 }).lean(),
@@ -1081,6 +1121,8 @@ async function stockOverview({ search, categoryId, location, dateFrom, dateTo, s
   // Products holding stock without a cost yet, left out of the expected profit.
   let noCostProducts = 0;
   const listed = [];
+  const locations = location ? [location] : LOCATIONS;
+  const keepsRow = OVERVIEW_STOCK_FILTER[stockFilter] ?? (() => true);
   for (const product of products) {
     const id = String(product._id);
     const productStock = stock.get(id) ?? NO_STOCK;
@@ -1103,12 +1145,15 @@ async function stockOverview({ search, categoryId, location, dateFrom, dateTo, s
     if (inCategory && (!pattern || pattern.test(product.name))) {
       const soldRow = withProfit({ ...(sold.get(id) ?? NO_SALES), discount: discounts.get(id) ?? 0 });
       const lossRow = writtenOff.get(id) ?? NO_LOSS;
-      listed.push({
-        ...productStockRow(product, productStock, location ? [location] : LOCATIONS),
+      const row = {
+        ...productStockRow(product, productStock, locations),
         sold: soldRow,
         writtenOff: { ...lossRow },
         profitAfterLoss: soldRow.grossProfit - lossRow.value,
-      });
+      };
+      if (keepsRow(row, locations)) {
+        listed.push(row);
+      }
     }
   }
 

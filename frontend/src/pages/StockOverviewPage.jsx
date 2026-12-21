@@ -43,9 +43,24 @@ const LOCATION_OPTIONS = [
   { value: '', label: 'All locations' },
   ...Object.entries(LOCATION_LABELS).map(([value, label]) => ({ value, label })),
 ];
+const STOCK_OPTIONS = [
+  { value: '', label: 'All stock' },
+  { value: 'in', label: 'In stock' },
+  { value: 'low', label: 'Low stock' },
+  { value: 'out', label: 'Out of stock' },
+  { value: 'minus', label: 'Minus stock' },
+  { value: 'unsold', label: 'In stock, not sold' },
+  { value: 'noCost', label: 'No cost' },
+  { value: 'belowCost', label: 'Price below cost' },
+];
 const SORT_OPTIONS = [
   { value: 'value', label: 'By stock value' },
+  { value: 'retail', label: 'By retail value' },
+  { value: 'expectedProfit', label: 'By expected profit' },
+  { value: 'marginHigh', label: 'By margin, highest first' },
+  { value: 'marginLow', label: 'By margin, lowest first' },
   { value: 'revenue', label: 'By revenue' },
+  { value: 'earned', label: 'By profit earned' },
   { value: 'loss', label: 'By stock loss' },
   { value: 'name', label: 'By name' },
 ];
@@ -75,6 +90,7 @@ export function StockOverviewPage() {
     dateFrom: monthStart(todayIn(settings?.timezone)),
     categoryId: '',
     location: '',
+    stock: '',
     sort: 'value',
   });
   const overview = useStockOverview({ ...filters, page });
@@ -311,6 +327,12 @@ export function StockOverviewPage() {
           value={filters.location}
           options={LOCATION_OPTIONS}
           onChange={(location) => setFilters({ location })}
+        />
+        <FilterSelect
+          label="Filter by stock"
+          value={filters.stock}
+          options={STOCK_OPTIONS}
+          onChange={(stock) => setFilters({ stock })}
         />
         <FilterSelect
           label="Sort products"

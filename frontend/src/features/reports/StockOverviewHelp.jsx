@@ -189,7 +189,7 @@ const SECTIONS = [
       },
       {
         name: 'Totals row',
-        formula: 'Only the products in the list (search, category and location applied)',
+        formula: 'Only the products in the list (search, category, location and stock filter applied)',
         examples: [],
       },
     ],

@@ -51,7 +51,20 @@ const stockOverviewQuery = paginationQuery
     search: z.string().trim().max(80).optional(),
     categoryId: objectId('category id').optional(),
     location: z.enum(LOCATIONS).optional(),
-    sort: z.enum(['value', 'revenue', 'loss', 'name']).default('value'),
+    stock: z.enum(['in', 'low', 'out', 'minus', 'unsold', 'noCost', 'belowCost']).optional(),
+    sort: z
+      .enum([
+        'value',
+        'retail',
+        'expectedProfit',
+        'marginHigh',
+        'marginLow',
+        'revenue',
+        'earned',
+        'loss',
+        'name',
+      ])
+      .default('value'),
     limit: z.coerce.number().int().min(1).max(MAX_OVERVIEW_ROWS).default(50),
   })
   .strict()

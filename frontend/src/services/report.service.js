@@ -52,11 +52,11 @@ export const reportService = {
 
   /** Stock value and sales per product: `{ summary, totals, products, pagination }`. */
   stockOverview: (
-    { search, categoryId, location, dateFrom, dateTo, sort, page, limit } = {},
+    { search, categoryId, location, stock, dateFrom, dateTo, sort, page, limit } = {},
     { signal } = {},
   ) =>
     apiRequest(
-      `/reports/stock-overview${toQueryString({ search, categoryId, location, dateFrom, dateTo, sort, page, limit })}`,
+      `/reports/stock-overview${toQueryString({ search, categoryId, location, stock, dateFrom, dateTo, sort, page, limit })}`,
       { signal },
     ),
 

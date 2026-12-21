@@ -5,6 +5,7 @@ const { createApp } = require('../../src/app');
 const { recordAudit } = require('../../src/lib/audit');
 const { PurchaseOrder } = require('../../src/models/PurchaseOrder');
 const { Sale } = require('../../src/models/Sale');
+const { Stock } = require('../../src/models/Stock');
 const { User } = require('../../src/models/User');
 const { useTestDatabase } = require('../helpers/db');
 const { createUserAndLogin } = require('../helpers/auth');
@@ -257,6 +258,66 @@ describe('GET /api/reports/stock-overview', () => {
     const byName = await overview('sort=name&limit=2&page=2');
     expect(byName.products.map((row) => row.name)).toEqual(['Rice']);
     expect(byName.pagination).toEqual({ page: 2, limit: 2, total: 3, totalPages: 2 });
+  });
+
+  it('sorts by each value, with products without a margin last', async () => {
+    const { rice } = await createStock();
+    await createProduct({ name: 'Gift', unitType: 'piece', salePrice: 1_000, stock: { shop: 100 } });
+    const { accessToken } = await loginAs('manager');
+    // Only rice is sold: Rs 100 revenue, Rs 25 profit.
+    await sell(accessToken, [{ productId: String(rice._id), quantity: 500 }], {
+      expectedTotal: 10_000,
+    });
+    const names = (sort) =>
+      authed(`/api/reports/stock-overview?sort=${sort}`, accessToken)
+        .expect(200)
+        .then((response) => response.body.data.products.map((row) => row.name));
+
+    expect(await names('retail')).toEqual(['Excel Surf', 'Rice', 'Gift', 'Cooking Oil']);
+    expect(await names('expectedProfit')).toEqual(['Excel Surf', 'Rice', 'Cooking Oil', 'Gift']);
+    expect(await names('marginHigh')).toEqual(['Rice', 'Excel Surf', 'Cooking Oil', 'Gift']);
+    expect(await names('marginLow')).toEqual(['Cooking Oil', 'Excel Surf', 'Rice', 'Gift']);
+    expect((await names('earned'))[0]).toBe('Rice');
+    await authed('/api/reports/stock-overview?sort=other', accessToken).expect(400);
+  });
+
+  it('keeps one kind of stock, at the chosen location only', async () => {
+    const { rice } = await createStock();
+    await createProduct({ name: 'Gift', unitType: 'piece', salePrice: 1_000, stock: { shop: 5 } });
+    await createProduct({ name: 'Loss Leader', unitType: 'piece', salePrice: 900, avgCost: 1_000 });
+    await Stock.updateOne(
+      { product: rice._id, location: 'shop' },
+      { $set: { lowStockThreshold: 2_500 } },
+    );
+    const { accessToken } = await loginAs('manager');
+    await sell(accessToken, [{ productId: String(rice._id), quantity: 500 }], {
+      expectedTotal: 10_000,
+    });
+    const overview = (query) =>
+      authed(`/api/reports/stock-overview?sort=name&${query}`, accessToken)
+        .expect(200)
+        .then((response) => response.body.data);
+    const names = async (query) => (await overview(query)).products.map((row) => row.name);
+
+    expect(await names('stock=in')).toEqual(['Cooking Oil', 'Excel Surf', 'Gift', 'Rice']);
+    expect(await names('stock=in&location=shop')).toEqual(['Cooking Oil', 'Gift', 'Rice']);
+    expect(await names('stock=low')).toEqual(['Rice']);
+    expect(await names('stock=low&location=warehouse')).toEqual([]);
+    expect(await names('stock=out')).toEqual(['Loss Leader']);
+    expect(await names('stock=out&location=shop')).toEqual(['Excel Surf', 'Loss Leader']);
+    expect(await names('stock=minus')).toEqual(['Excel Surf']);
+    expect(await names('stock=minus&location=warehouse')).toEqual([]);
+    expect(await names('stock=unsold')).toEqual(['Cooking Oil', 'Excel Surf', 'Gift']);
+    expect(await names('stock=noCost')).toEqual(['Gift']);
+    expect(await names('stock=belowCost')).toEqual(['Loss Leader']);
+
+    // The totals and pages follow the filter; the summary does not.
+    const all = await overview('');
+    const minus = await overview('stock=minus');
+    expect(minus.totals.stockValue).toBe(500_000);
+    expect(minus.pagination.total).toBe(1);
+    expect(minus.summary).toEqual(all.summary);
+    await authed('/api/reports/stock-overview?stock=other', accessToken).expect(400);
   });
 
   it('matches the profit report: revenue after discounts and returns, cost less restocked returns', async () => {

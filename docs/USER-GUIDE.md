@@ -1408,8 +1408,14 @@ is worth and how each product sells.
   quantity at the average cost on the day of approval, and **Profit after
   loss** = profit earned - loss (red when it is below zero), so you see which
   product sells but still loses money to wastage or expiry.
-- Search, choose a category or a location, sort **By stock value**, **By
-  revenue**, **By stock loss** or **By name**, and press **CSV** to download the list.
+- Search, or choose a category, a location or a kind of stock: **In stock**,
+  **Low stock** (at or below the low stock level), **Out of stock** (zero or
+  minus), **Minus stock**, **In stock, not sold** (nothing sold in the chosen
+  days), **No cost** or **Price below cost**. With a location chosen, the stock
+  filter looks at that location only.
+- Sort **By stock value**, **By retail value**, **By expected profit**, **By
+  margin** (highest or lowest first), **By revenue**, **By profit earned**, **By
+  stock loss** or **By name**, and press **CSV** to download the list.
 - Press **How it is calculated** to see how every card and column is worked
   out, with an example.
 

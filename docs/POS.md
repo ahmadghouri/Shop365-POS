@@ -1067,9 +1067,13 @@ Quantities (stock and sold) show one total in the product's base measure (for
 example "2.75 kg" or "80 pcs"), not split into units; the CSV does the same.
 Active products are listed, and inactive ones that still hold stock or sold in
 the range.
-`GET /api/reports/stock-overview?dateFrom&dateTo&search&categoryId&location&sort&page&limit`:
-`location` values one location only, `sort` is `value` (default), `revenue`,
-`loss` or `name`, `limit` 1 to 5000 (default 50). Each product also has the
+`GET /api/reports/stock-overview?dateFrom&dateTo&search&categoryId&location&stock&sort&page&limit`:
+`location` values one location only. `stock` keeps `in` (some stock), `low` (active, at or
+below its low stock level), `out` (zero or below), `minus` (below zero), `unsold` (in stock
+but not sold in the range), `noCost` or `belowCost` (sale price under the avg cost); with a
+`location` it looks at that location's stock only. `sort` is `value` (default), `retail`,
+`expectedProfit`, `marginHigh`, `marginLow` (expected margin; products without one come
+last), `revenue`, `earned` (profit earned), `loss` or `name`. `limit` 1 to 5000 (default 50). Each product also has the
 discount given on it (`sold.discount`: item discounts plus its share of bill
 discounts), `writtenOff` (`{ quantity, value, noCost }` on write-offs approved
 in the range, at the chosen `location` only) and `profitAfterLoss` (profit earned less that value). A product without
