@@ -62,6 +62,8 @@ export function TillReturnDialog({
   function handlePick(product, unit) {
     if (unit) {
       add(cart.addUnit(product, unit));
+    } else if (product.unitType === 'piece' && product.units.length === 1) {
+      add(cart.addUnit(product, product.units[0]));
     } else if (product.units.length > 0 || product.unitType !== 'piece') {
       setPickedProduct(product);
     } else {

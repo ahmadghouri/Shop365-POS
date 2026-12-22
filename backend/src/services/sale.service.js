@@ -153,7 +153,7 @@ function stockChanges(lines, sign, type, location = 'shop') {
 /**
  * Splits each product's sold quantity: the shop stock first, then the warehouse (the shop for a
  * shop-only product), even below zero. Without `allowShortStock` a product short in the shop
- * throws INSUFFICIENT_STOCK with both locations' stock, so the till can ask first.
+ * throws INSUFFICIENT_STOCK with both locations' stock.
  * `shortBy` holds, per product, how much is sold beyond its total stock at both locations.
  */
 async function planSaleStock(lines, products, allowShortStock, session) {

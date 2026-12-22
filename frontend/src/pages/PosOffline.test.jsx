@@ -117,6 +117,26 @@ describe('PosPage offline', () => {
     expect(await screen.findByRole('button', { name: '1 to sync' })).toBeInTheDocument();
   });
 
+  it('sells offline even when the cached shop stock is short without asking', async () => {
+    await saveOfflineCopies({ products: [biscuits] });
+    const fetchMock = serverDown();
+    const { user } = renderApp('/pos');
+
+    const search = await screen.findByRole('combobox', { name: 'Search products' });
+    await user.type(search, `${BOX_BARCODE}{Enter}`);
+    await user.type(search, `${BOX_BARCODE}{Enter}`);
+    await user.type(search, `${BOX_BARCODE}{Enter}`);
+
+    const checkout = screen.getByRole('form', { name: 'Checkout' });
+    await user.click(within(checkout).getByRole('button', { name: 'Exact' }));
+    await user.click(within(checkout).getByRole('button', { name: /Complete sale/ }));
+
+    expect(await screen.findByRole('dialog', { name: 'Sale complete' })).toBeInTheDocument();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(await idb.getAll('queue')).toHaveLength(1);
+    expect(sentTo(fetchMock, '/api/sales')).toHaveLength(0);
+  });
+
   it('shows an offer saving on the temporary slip', async () => {
     // The box of 8 is on offer at Rs 360 instead of 8 × Rs 50.
     const offerBox = { ...biscuits.units[0], label: 'Offer box', price: 36000 };
@@ -237,18 +257,22 @@ describe('PosPage offline', () => {
       await screen.findByRole('combobox', { name: 'Search products' }),
       `${BOX_BARCODE}{Enter}`,
     );
+    const search = screen.getByRole('combobox', { name: 'Search products' });
+    await user.type(search, `${BOX_BARCODE}{Enter}`);
+    await user.type(search, `${BOX_BARCODE}{Enter}`);
     const checkout = screen.getByRole('form', { name: 'Checkout' });
-    await user.type(within(checkout).getByLabelText('Cash received (F4)'), '500');
+    await user.type(within(checkout).getByLabelText('Cash received (F4)'), '1500');
     await user.click(within(checkout).getByRole('button', { name: /Complete sale/ }));
 
     const receipt = await screen.findByRole('dialog', { name: 'Sale complete' });
-    expect(within(receipt).getByText('Balance').nextSibling).toHaveTextContent('100.00');
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(within(receipt).getByText('Balance').nextSibling).toHaveTextContent('300.00');
     const [item] = await idb.getAll('queue');
     expect(item.id).toBe(lastBody(fetchMock, 'POST', '/api/sales').clientRequestId);
     expect(item.body).toMatchObject({
-      items: [{ productId: biscuits.id, unitId: 'unit-box', count: 1, unitPrice: 40000 }],
-      cashReceived: 50000,
-      expectedTotal: 40000,
+      items: [{ productId: biscuits.id, unitId: 'unit-box', count: 3, unitPrice: 40000 }],
+      cashReceived: 150000,
+      expectedTotal: 120000,
     });
     expect(screen.getByText('Offline')).toBeInTheDocument();
   });
