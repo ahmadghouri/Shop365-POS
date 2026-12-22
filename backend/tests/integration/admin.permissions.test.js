@@ -43,7 +43,7 @@ const permissionsOf = async (token) =>
   (await authed('get', '/api/auth/me', token).expect(200)).body.data.user.permissions;
 
 describe('manager permissions', () => {
-  it('gives super_admins all, managers all but voidSupplierPayments and tillCost, cashiers sell', async () => {
+  it('gives super_admins all, managers all but voidSupplierPayments, tillCost and onlineOrders, cashiers sell', async () => {
     const manager = await loginAs('manager');
     const admin = await loginAs('super_admin');
     const cashier = await loginAs('cashier');

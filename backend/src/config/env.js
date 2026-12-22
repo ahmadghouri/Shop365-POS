@@ -58,6 +58,23 @@ const envSchema = z
     SMTP_SECURE: booleanString.default(false),
     SMTP_USER: z.string().optional(),
     SMTP_PASS: z.string().optional(),
+
+    // The Shop365 online store (docs/ONLINE-STORE-FLOW.md). Off: its API and sync job do not run.
+    ONLINE_STORE_ENABLED: booleanString.default(false),
+    // Encrypts the Shop365 key at rest. Unset: derived from JWT_ACCESS_SECRET.
+    ONLINE_KEY_ENCRYPTION_SECRET: z
+      .string()
+      .min(32, 'ONLINE_KEY_ENCRYPTION_SECRET must be at least 32 characters')
+      .optional(),
+    SHOP365_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60000).default(10000),
+    // How often linked stock is sent to Shop365. 0 switches the background push off.
+    SHOP365_SYNC_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .refine((value) => value === 0 || (value >= 5000 && value <= 600000), {
+        message: 'SHOP365_SYNC_INTERVAL_MS must be 0 or 5000 to 600000',
+      })
+      .default(30000),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV !== 'production') {
@@ -150,6 +167,12 @@ function loadConfig(source = process.env) {
         user: env.SMTP_USER,
         pass: env.SMTP_PASS,
       },
+    },
+    onlineStore: {
+      enabled: env.ONLINE_STORE_ENABLED,
+      keySecret: env.ONLINE_KEY_ENCRYPTION_SECRET ?? env.JWT_ACCESS_SECRET,
+      timeoutMs: env.SHOP365_TIMEOUT_MS,
+      syncIntervalMs: env.SHOP365_SYNC_INTERVAL_MS,
     },
   });
 }

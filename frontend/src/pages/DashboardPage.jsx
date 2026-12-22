@@ -27,6 +27,7 @@ import { CostPendingAlert } from '@/features/reports/CostPending';
 import { DateRangeFilter } from '@/features/reports/DateRangeFilter';
 import { SummaryCards } from '@/features/reports/SummaryCards';
 import { todayIn, useDateRangeParams } from '@/features/reports/use-date-range-params';
+import { ChannelSplit } from '@/features/reports/ChannelSplit';
 import { useSalesSummary } from '@/features/reports/use-reports';
 import { PAYMENT_METHOD_LABELS } from '@/features/sales/payment-methods';
 import { useSettings } from '@/features/settings/use-settings';
@@ -188,6 +189,7 @@ export function DashboardPage() {
           currencyLabel={settings?.currencyLabel}
         />
       )}
+      <ChannelSplit rows={summary.data?.byChannel} currencyLabel={settings?.currencyLabel} />
 
       {MANAGEMENT_ROLES.includes(user.role) && <StockAlerts />}
 

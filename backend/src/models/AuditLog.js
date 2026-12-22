@@ -45,6 +45,18 @@ const AUDIT_ACTIONS = Object.freeze([
   'write_off.reject',
   'write_off.cancel',
   'write_off.reverse',
+  'online_store.connect',
+  'online_store.disconnect',
+  'online_store.link',
+  'online_store.unlink',
+  'online_store.catalog',
+  'online_order.accept',
+  'online_order.packing',
+  'online_order.reject',
+  'online_order.rider',
+  'online_order.platform',
+  'online_order.sale',
+  'online_store.money_accounts',
 ]);
 
 const changeSchema = new Schema(

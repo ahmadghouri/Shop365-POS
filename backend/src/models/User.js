@@ -19,9 +19,10 @@ const PERMISSIONS = Object.freeze([
   'customers',
   'reports',
   'accounts',
+  'onlineOrders',
 ]);
 // Off for every manager until the owner turns them on.
-const OWNER_GRANTED = Object.freeze(['voidSupplierPayments', 'tillCost']);
+const OWNER_GRANTED = Object.freeze(['voidSupplierPayments', 'tillCost', 'onlineOrders']);
 // Each switchable role's permissions before any switch. A super_admin always has all.
 const ROLE_PERMISSIONS = Object.freeze({
   manager: Object.freeze(PERMISSIONS.filter((key) => !OWNER_GRANTED.includes(key))),

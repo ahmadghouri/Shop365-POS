@@ -13,6 +13,8 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AccountSelect } from '@/features/money-accounts/AccountSelect';
 import { useMoneyAccounts } from '@/features/money-accounts/use-money-accounts';
+import { env } from '@/config/env';
+import { OnlineStoreSection } from '@/features/online-store/OnlineStoreSection';
 import { PAYMENT_METHOD_LABELS } from '@/features/sales/payment-methods';
 import { useSettings, useUpdateSettings } from '@/features/settings/use-settings';
 import { useFormState } from '@/hooks/use-form-state';
@@ -369,13 +371,20 @@ export function SettingsPage() {
     <div className="grid gap-6">
       <PageHeader
         title="Settings"
-        description="Shop details for receipts, the time zone for reports, the cashier discount limit, expense categories and the accounts sales money goes to."
+        description={`Shop details for receipts, the time zone for reports, the cashier discount limit, expense categories, the accounts sales money goes to${env.onlineStoreEnabled ? ' and the Shop365 online store' : ''}.`}
       />
       <Card>
         <CardContent>
           <SettingsContent />
         </CardContent>
       </Card>
+      {env.onlineStoreEnabled && (
+        <Card>
+          <CardContent>
+            <OnlineStoreSection />
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

@@ -2,6 +2,12 @@
 
 This file is written for a coding agent (or developer) working in the **Shop365
 repository** who has **only the Shop365 code and this file**. It is self-contained.
+For the whole picture in plain words (connect, stock, orders, printing, money), see
+[ONLINE-STORE-FLOW.md](ONLINE-STORE-FLOW.md); hand both files to the Shop365 developer.
+
+The POS side of `GET /me` (Phase 1) is built and tested against a fake Shop365
+(`backend/scripts/fake-shop365.js` in the POS repo), so build `GET /me` first and connect a
+real POS to it.
 
 - It is the **single source of truth for the POS ↔ Shop365 API contract** (section 5).
   The Grocery POS is being built against exactly this contract right now. Do not rename,
@@ -18,8 +24,9 @@ repository** who has **only the Shop365 code and this file**. It is self-contain
 
 1. A grocery shop runs the Grocery POS on a PC in the shop and sells on Shop365 as a
    provider (`Business`).
-2. The Shop365 super admin decides which provider may connect a POS (Allow, Pause,
-   Resume, Revoke, Rotate key).
+2. The Shop365 super admin only switches POS on or off per provider. The provider
+   (`restaurant_admin`) makes, replaces and removes its own key on its own dashboard
+   (POS Connection page).
 3. The POS owns the stock: it pushes how many of each linked item Shop365 may sell, and
    Shop365 never sells more than that.
 4. Shop365 online orders for that provider appear in the POS, where the shop manager
@@ -47,6 +54,9 @@ PUT  /api/pos/v1/products/links   ───────────▶  link / u
 PUT  /api/pos/v1/stock            ───────────▶  set online stock of linked items
 GET  /api/pos/v1/orders           ───────────▶  orders changed since the cursor
 PUT  /api/pos/v1/orders/:id/status ──────────▶  Accept / Packing / Reject (cancel)
+GET  /api/pos/v1/riders           ───────────▶  the shop's own riders (online, busy)
+PUT  /api/pos/v1/orders/:id/rider ───────────▶  give a packing order to a shop rider
+PUT  /api/pos/v1/orders/:id/send-to-platform ▶  hand the order to Shop365 riders
 ```
 
 ## 3. Decisions D1-D7 (final)
@@ -56,7 +66,7 @@ The owner accepted these. They are final for v1; do not reopen them.
 | # | Question | Final decision |
 |---|---|---|
 | D1 | Online orders take stock from | the POS **shop** stock (not the warehouse). Shop365 only sees the number the POS pushes. |
-| D2 | Prices | Shop365 keeps its own online prices. The v1 API has **no price-write endpoint**; a later optional POS setting may push prices, which would need a new optional field in a later contract version. |
+| D2 | Prices | Changed 2026-12-17 by the owner: for products the POS sends with `PUT /products/catalog`, the **POS controls the name, sizes and prices**; Shop365 keeps photos, descriptions and discounts. Products the shop made by hand and only links keep their own prices, except linked sizes, whose price follows the POS once the POS sends that product. |
 | D3 | Walk-in buffer | handled in the POS (per product, default 0). Shop365 just receives the resulting number. |
 | D4 | Delivery | unchanged. Shop365 riders or the shop's own riders, exactly as today. |
 | D5 | Missing item | v1: the POS manager **rejects (cancels)** the order with a reason. Partial edits of an order are a later phase. |
@@ -79,7 +89,7 @@ The owner accepted these. They are final for v1; do not reopen them.
 | Business | `src/modules/businesses/business.model.js` | `name, type, category_id, image, opening_time, closing_time, discount, minimum_order, delivery_fee, delivery_time, status ('active'/'inactive'), parent_id, location, rider_radius_km`, timestamps. Public `GET /api/business` returns raw documents through an aggregation, and `users/admin.controller.js getAdmins` `$lookup`s businesses: **any field you put on Business is exposed** (aggregations ignore `select: false`). |
 | Product | `src/modules/products/product.model.js` | `title, description, type, price (rupees), image, business_id, discount, discount_type, status (Boolean, the provider's "In stock" switch), is_active (visible), sizes [{ name, price }], extras [{ name, price }], prescription_id, deleted_at`, timestamps. No SKU, barcode or stock. Sizes and extras get an `_id` from Mongoose. |
 | Size `_id` instability | `src/modules/products/product.controller.js` `update` (line 101) + `normalizeProductOptions` (line 12) | The provider edit screen sends sizes as `{ name, price }` without `_id` (`Frontend/src/pages/RestaurantAdmin/RestaurantAdminDashboard.vue` around lines 1024 and 1056-1075). `normalizeProductOptions` keeps only `{ name, price }` and `Object.assign(product, data)` replaces the array, so **every product edit gives every size a new `_id`**. Links by `size_id` would break. Fixed in 6.2. |
-| Order | `src/modules/orders/order.model.js` | `user_id, rider_id, total_price (rupees), delivery_fee, status, voucher_id, delivery_mode ('restaurant'/'platform'/null), rider_cancel, address_id, estimated_delivery_at, delivered_at, rider_stage, rider_accepted_at, cash_collected, rider_earning, rider_silent_at, status_history [{ status, at }]`, `timestamps: true`. **No `business_id`, no order number, no voucher discount amount, no cancel reason, no payment field** (always cash on delivery). |
+| Order | `src/modules/orders/order.model.js` | `user_id, rider_id, total_price (rupees), delivery_fee, status, voucher_id, delivery_mode ('restaurant'/'platform'/null), rider_cancel, address_id, estimated_delivery_at, delivered_at, rider_stage, rider_accepted_at, cash_collected, rider_earning, rider_silent_at, status_history [{ status, at }]`, `timestamps: true`. **No `business_id`, no order number, no voucher discount amount, no cancel reason.** Since commit `85f1350` it has `payment_method` (`cod`, `jazzcash`, `meezan`, default `cod`) and `payment_screenshot` (proof of an online transfer). |
 | OrderItem | `src/modules/orders/order-item.model.js` | `order_id, product_id, price (unit price after discount + extras), quantity, variant { id, name, price }, extras [{ id, name, price }]`. `variant.id` **already holds the chosen size `_id` as a string** (`pricing.js resolveOptions`, line 48). |
 | Statuses | `src/common/enums/index.js` | `pending, confirmed, preparing, picked_up, out_for_delivery, delivered, cancelled`. |
 | Place order | `src/modules/orders/order.service.js` `placeOrder` (line 101) | Loads cart, groups items by business (`groups[bid]`, lines 117-126), validates vouchers, prices lines from the product (lines 178-186), Pass 1 checks minimum order (190-200), Pass 2 creates **one Order per business** (203-273) with `voucherDiscount` computed but not stored, inserts OrderItems, notifies the shop (`notifyBusinessStaff`) and riders, deletes used cart rows, notifies the customer. No transactions. No quantity validation. |
@@ -90,7 +100,7 @@ The owner accepted these. They are final for v1; do not reopen them.
 | Background writes | `src/services/rider-watch.job.js` line 51, `riderUpdateLocation` (around line 1123) | Set/clear `rider_silent_at` with `updateOne`/`updateMany`, which also moves `updatedAt`. |
 | Notifications | `src/services/socket.service.js` | `notifyUser`, `notifyBusinessStaff(businessIds, payload)`, `emitToBusinessStaff(businessIds, event, payload)`, `refreshRider`, `alertRider`, `refreshPlatformPool`, `alertPlatformRiders`. |
 | Cart | `src/modules/cart/cart.controller.js` `addToCart` (line 10), `updateQuantity` (line 78) | Quantity is `Number(quantity) \|\| 1` with no integer or sign check; `updateQuantity` stores `req.body.quantity` as is. |
-| Existing "POS" module | `src/modules/pos-products/` | An unrelated legacy ERP product import (`POS_PRODUCTS_URL`). Do not reuse or rename it; the new module is `pos-integration`. |
+| Former "POS" module | `src/modules/pos-products/` (removed 2026-12-17) | An unrelated legacy ERP product import (`POS_PRODUCTS_URL`), with the admin "POS Products" page. Removed because it is not used; the POS module is `pos-integration`. |
 | CI | `.github/workflows/backend-node-ci.yml` | Only starts the server for 10 s against a `mongo:7` service (standalone, **no transactions**). It does not run tests. |
 | Deploy | `deploy.sh` | `npm install` + `pm2 restart shoptest` (one process) + nginx reload. |
 
@@ -114,12 +124,12 @@ production (plain HTTP is fine on localhost for testing).
 
 | HTTP | `error.code` | When |
 |---|---|---|
-| 401 | `POS_KEY_INVALID` | header missing, malformed, unknown prefix, hash mismatch, connection `none` or `revoked`, or an old key after Rotate |
-| 403 | `POS_CONNECTION_PAUSED` | the admin paused the connection |
+| 401 | `POS_KEY_INVALID` | header missing, malformed, unknown prefix, hash mismatch, no key (never connected or disconnected), or an old key after New key |
+| 403 | `POS_CONNECTION_PAUSED` | the admin switched POS off for this business (`allowed: false`); the key is kept and works again when switched on |
 | 403 | `BUSINESS_INACTIVE` | `Business.status` is `inactive` |
 | 429 | `RATE_LIMITED` | more than **120 requests per minute per key** (also send a `Retry-After` header in seconds) |
 
-- Order of checks: key valid (401) → connection paused (403) → business inactive (403).
+- Order of checks: key valid (401) → POS switched off (403) → business inactive (403).
 - Every successful request updates the connection's `last_seen_at`, **at most once a
   minute** (conditional update, so it is not a write per request).
 
@@ -151,9 +161,10 @@ production (plain HTTP is fine on localhost for testing).
 | 403 | `POS_CONNECTION_PAUSED` | any | `{}` |
 | 403 | `BUSINESS_INACTIVE` | any | `{}` |
 | 404 | `PRODUCT_NOT_FOUND` | `PUT /products/links`: a `product_id` or `size_id` that does not exist, is deleted, or belongs to another business | `{ "index": 3, "product_id": "…", "size_id": "…" }` |
-| 404 | `ORDER_NOT_FOUND` | `PUT /orders/:id/status`: unknown id, invalid id, or another business's order | `{}` |
+| 404 | `ORDER_NOT_FOUND` | `PUT /orders/:id/status`, `/rider`, `/send-to-platform`: unknown id, invalid id, or another business's order | `{}` |
 | 404 | `NOT_FOUND` | unknown path or method under `/api/pos/v1` | `{}` |
-| 409 | `ORDER_STATUS_NOT_ALLOWED` | `PUT /orders/:id/status`: move not allowed from the current status | `{ "current": "picked_up" }` |
+| 409 | `ORDER_STATUS_NOT_ALLOWED` | `PUT /orders/:id/status`: move not allowed from the current status; `PUT /orders/:id/send-to-platform`: order already with a rider or finished | `{ "current": "picked_up" }` (status only) |
+| 409 | `RIDER_NOT_ALLOWED` | `PUT /orders/:id/rider`: order not `preparing`, rider not of this shop, inactive, offline or on another delivery, or a platform rider already took it. `message` says which, in words the POS shows as is | `{}` |
 | 413 | `PAYLOAD_TOO_LARGE` | body over 1 MB | `{}` |
 | 429 | `RATE_LIMITED` | any | `{ "retry_after_seconds": 12 }` |
 | 500 | `INTERNAL_ERROR` | unexpected server error (log it; never leak stack traces) | `{}` |
@@ -170,8 +181,8 @@ Checks the key. Response **200**:
   "connection": { "status": "allowed", "allowed_at": "2026-12-06T10:00:00.000Z" },
   "server_time": "2026-12-06T10:05:00.000Z" }
 ```
-- `connection.status` is always `"allowed"` in a 200 (paused gives 403, revoked 401).
-- `allowed_at` is when the current allowed period began (Allow, or the last Resume).
+- `connection.status` is always `"allowed"` in a 200 (switched off gives 403, no key 401).
+- `allowed_at` is when the admin first switched POS on for this business.
 
 #### `GET /products?page=1&limit=200`
 
@@ -233,6 +244,87 @@ Effects:
   400 `VALIDATION_ERROR` with per-item `issues`; 404 `PRODUCT_NOT_FOUND` with the first bad
   item's `index`.
 
+#### `PUT /products/catalog`
+
+Added 2026-12-17. Creates or updates the shop's products from POS products the online
+manager ticked. Each item is handled on its own: one bad item never fails the others, so
+the answer is always **200** with one result per item, in order.
+
+Body:
+
+```json
+{
+  "items": [
+    {
+      "pos_product_ref": "6761...",
+      "product_id": null,
+      "title": "Atta",
+      "type": "Flour",
+      "is_active": true,
+      "sizes": [
+        { "pos_ref": "6761...:6762...", "name": "1 kg", "price_paisa": 15000, "barcode": "2000000000015" },
+        { "pos_ref": "6761...:6763...", "name": "500 g", "price_paisa": 7600 }
+      ]
+    }
+  ]
+}
+```
+
+- `pos_product_ref` (1-200): the POS product. One Shop365 product per value and business
+  (unique index on `business_id + pos_product_ref`).
+- `product_id` (optional, nullable): a product the shop made by hand that the POS already
+  links to. Used only when no product has this `pos_product_ref` yet.
+- `title` (1-200), `type` (1-100, the POS category name), `is_active` (false when the POS
+  stopped selling it online), `sizes` (1-20; `pos_ref` unique, `name` 1-60, `price_paisa`
+  0-1,000,000,000 whole paisa, `sku` / `barcode` optional, up to 64).
+
+What Shop365 does:
+
+1. **New product** (no product with this `pos_product_ref`, no `product_id`): creates it
+   with `title`, `description` = `title`, `type`, `price` (first size), `is_active: false`
+   (hidden until the shop adds a photo and switches it on), `pos_managed: true`. One size
+   becomes the product itself (`pos_ref` on the product, no sizes); more sizes become sizes.
+   Every POS item is linked (`track_stock: true`, `stock_quantity: 0` until the next
+   `PUT /stock`).
+2. **Product the POS manages** (`pos_managed`): sets `title`, `type`, `price` and the sizes.
+   Sizes are matched by `pos_ref` and keep their id and stock; new POS sizes are added out
+   of stock; POS sizes no longer sent are removed; sizes the shop added by hand (no
+   `pos_ref`) stay. Photo, description and discount are never touched.
+3. **Product made by hand** (`product_id`, `pos_managed: false`): takes the
+   `pos_product_ref`, sets `title`, and sets the price of each size (or the product) whose
+   `pos_ref` matches. Its type and sizes do not change.
+4. `is_active: false` hides the product and marks `pos_hidden: true`; `is_active: true`
+   shows it again only when the POS hid it (`pos_hidden`). A new product is never shown by
+   the POS.
+
+Response **200**:
+
+```json
+{
+  "items": [
+    {
+      "pos_product_ref": "6761...",
+      "product_id": "6764...",
+      "created": true,
+      "sizes": [
+        { "pos_ref": "6761...:6762...", "size_id": "6765...", "linked": true },
+        { "pos_ref": "6761...:6763...", "size_id": "6766...", "linked": true }
+      ]
+    },
+    {
+      "pos_product_ref": "6767...",
+      "error": { "code": "POS_REF_IN_USE", "message": "A size is linked to another product", "product_id": "6768..." }
+    }
+  ]
+}
+```
+
+`size_id` is null when the product itself is the item. `linked: false` means the size is
+not on that product (only for a product made by hand). Item error codes:
+`PRODUCT_NOT_FOUND` (`product_id` is not a product of this business), `PRODUCT_TAKEN`
+(that product already mirrors another POS product), `POS_REF_IN_USE` (a `pos_ref` is on
+another product of this business). A bad body is **400** `VALIDATION_ERROR` as everywhere.
+
 #### `PUT /stock`
 
 Set online stock. Body (**0 to 1000** items):
@@ -262,8 +354,8 @@ Effects:
   in **this business's orders that are not `cancelled` and were created at or after
   `orders_seen_until`**. When `orders_seen_until` is `null`, use "now minus 7 days" (the
   first-pull window). This way an order placed between the POS's last pull and this push is
-  never sold twice. (An order created exactly at `orders_seen_until` may be subtracted
-  twice for one cycle; that undersells briefly and never oversells.)
+  never sold twice. The POS sends a number that already holds only the orders placed
+  **before** `orders_seen_until`, so an order created exactly at it is not taken off twice.
 - **Idempotent by `sync_id`:** the same `sync_id` for the same business within 24 hours
   returns the first response without applying anything again.
 - Response **200**:
@@ -302,7 +394,8 @@ Response **200**:
           "unit_price_paisa": 48000, "extras": [ { "name": "…", "price_paisa": 0 } ],
           "line_total_paisa": 96000 } ],
       "status_history": [ { "status": "pending", "at": "…" } ],
-      "cancel_reason": null } ],
+      "cancel_reason": null,
+      "rider": null } ],
   "next_cursor": { "updated_since": "…", "after_id": "…" }, "has_more": false }
 ```
 Field mapping:
@@ -320,7 +413,10 @@ Field mapping:
   from it by rounding.
 - `voucher_discount_paisa`: from the new `Order.voucher_discount` (6.2); for old orders
   `max(0, sum of item lines + delivery_fee − total_price)`.
-- `payment.method`: always `"cash_on_delivery"` (the only method Shop365 has today).
+- `payment.method`: from `Order.payment_method`: `cod` (or no value, on old orders) →
+  `"cash_on_delivery"`, `jazzcash` → `"jazzcash"`, `meezan` → `"meezan_bank"`. The POS
+  uses it to choose the account the money goes to. A method added to Shop365 later needs a
+  new value here first; until then send it as its own lower-case name.
 - `items[]`: one per `OrderItem`. `id`: `OrderItem._id`. `product_id`. `size_id`:
   `variant.id` if it is a valid ObjectId, else `null`. `title`: the product's current
   title (or `""` if the product was deleted). `size_name`: `variant.name` or `null`.
@@ -330,6 +426,10 @@ Field mapping:
   `OrderItem.extras` (`[]` if none). `line_total_paisa`: `unit_price_paisa * quantity`.
 - `status_history`: `Order.status_history` as `[{ status, at }]`.
 - `cancel_reason`: the new `Order.cancel_reason` or `null`.
+- `rider` (added 2026-12-16): `null` when `Order.rider_id` is empty, else
+  `{ "id", "name", "phone", "stage" }` from the `Rider` (`name`, `phone_no`) and
+  `Order.rider_stage` (`accepted`, `at_shop` or `null`). The shop's own riders and platform
+  riders both show here. The POS treats a missing field as `null`.
 - `next_cursor`: the `(updated_at, id)` of the last order in this page. If the page is
   empty: `{ "updated_since": <now − 5 s>, "after_id": null }` when that is later than the
   request's `updated_since` (or there was none), otherwise the request's own cursor
@@ -367,6 +467,32 @@ Body:
 - Response **200**: the order in exactly the same shape as one element of `GET /orders`
   `orders`.
 
+#### `GET /riders` (added 2026-12-16)
+
+The shop's own riders (`Rider.business_id` = this business, `status: active`, not deleted),
+sorted by name. Response **200**:
+```json
+{ "riders": [ { "id": "…", "name": "Asif", "phone": "03xx…", "is_online": true, "busy": false } ] }
+```
+- `is_online`: `Rider.is_online` (`true` when not set).
+- `busy`: the rider is on another order whose status is `pending`, `confirmed`,
+  `preparing`, `picked_up` or `out_for_delivery`.
+
+#### `PUT /orders/:id/rider` (added 2026-12-16)
+
+Body: `{ "rider_id": "<Rider id>" }`. Gives a `preparing` order to one of the shop's own
+riders through the **existing** `orderService.assignRider` (same rules, notifications and
+rider alert as the provider panel). Refusals → **409 `RIDER_NOT_ALLOWED`** with the reason
+in `message` (for example `"Asif is offline right now. Assign another rider."`). Response
+**200**: the order, same shape as `GET /orders`.
+
+#### `PUT /orders/:id/send-to-platform` (added 2026-12-16)
+
+No body. Hands an order that is `pending`, `confirmed` or `preparing` to the Shop365
+platform riders through the existing `orderService.sendToPlatform` (`delivery_mode` becomes
+`platform`, the shop's own rider is taken off). Otherwise → **409
+`ORDER_STATUS_NOT_ALLOWED`**. Response **200**: the order, same shape as `GET /orders`.
+
 ### 5.5 What the POS will see in practice (not errors)
 
 - Statuses can arrive in any order the Shop365 flow allows: a rider may pick up a
@@ -384,6 +510,7 @@ Body:
 | Body size | 1 MB |
 | `GET /products` `limit` | 1-200, default 200 |
 | `PUT /products/links` | 1-500 links |
+| `PUT /products/catalog` | 1-100 items, 1-20 sizes each |
 | `PUT /stock` | 0-1000 items; `stock_quantity` 0-1,000,000 |
 | `GET /orders` `limit` | 1-100, default 100; first sync = last 7 days |
 | `reason` | 1-200 characters |
@@ -428,7 +555,6 @@ spoofable. Today several write routes have no authentication at all.
    | `products/product.routes.js` | `POST /products`, `PUT /products/:id`, `DELETE /products/:id`, `POST /product/:id/status` | `authenticate, requireRestaurantAdmin` + product's business owned by caller |
    | `products/product.routes.js` | `POST /update-grocery-business-id`, `DELETE /delete-products/:businessId` | `authenticate, requireAdmin` |
    | `restaurants/restaurant.routes.js` | `POST /products/:productId/apply-discount`, `PATCH /products/:product/toggle-active` | already authenticated, but add the ownership check (any provider can change any product today) |
-   | `pos-products/pos-product.routes.js` | `GET /pos-products`, `POST /pos-products/import` | `authenticate, requireAdmin` |
    | `grocery-products/grocery-product.routes.js` | `POST /import-grocery-products` | `authenticate, requireAdmin` |
    | `vouchers/voucher.routes.js` | `POST /vouchers`, `GET /vouchers`, `DELETE /vouchers/:id` | `authenticate, requireAdmin` |
    | `towns/town.routes.js` | `POST`, `PUT`, `DELETE /towns...` | `authenticate, requireAdmin` |
@@ -472,14 +598,17 @@ endpoints and `$lookup`s, which would leak the key hash.
 ```js
 {
   business_id: { type: ObjectId, ref: 'Business', required: true, unique: true },
-  status: { type: String, enum: ['none', 'allowed', 'paused', 'revoked'], default: 'none' },
+  // The admin's switch
+  allowed: { type: Boolean, default: false },
+  allowed_by: { type: ObjectId, ref: 'User' },
+  allowed_at: Date,      // first switched on
+  disallowed_at: Date,   // last switched off
+  // The provider's key (unset when not connected)
   key_prefix: { type: String, unique: true, sparse: true },
   key_hash: { type: String, select: false },          // sha256 hex of the full key
-  allowed_by: { type: ObjectId, ref: 'User' },
-  allowed_at: Date,      // start of the current allowed period (Allow or Resume)
-  paused_at: Date,
-  revoked_at: Date,
-  key_rotated_at: Date,
+  key_created_by: { type: ObjectId, ref: 'User' },
+  key_created_at: Date,
+  disconnected_at: Date,
   last_seen_at: Date,
 }, { timestamps: true }
 ```
@@ -642,14 +771,20 @@ In `placeOrder` (`order.service.js` line 101):
 
 | Route | Effect |
 |---|---|
-| `GET /api/admin/providers/:businessId/pos` | `{ status, key_prefix, allowed_by: { id, name }, allowed_at, paused_at, revoked_at, key_rotated_at, last_seen_at }` (`status: 'none'` if no record). Never the hash. |
-| `POST /api/admin/providers/:businessId/pos/allow` | from `none` or `revoked`: new key, status `allowed`, `allowed_by`, `allowed_at`. Returns `{ key }` **once**. From `allowed`/`paused`: 409 (use Rotate). |
-| `POST .../pos/pause` | `allowed → paused`, `paused_at`. Tracked items keep their stock and still sell down. |
-| `POST .../pos/resume` | `paused → allowed`, new `allowed_at`. |
-| `POST .../pos/revoke` | `allowed`/`paused → revoked`, clear `key_prefix` and `key_hash`, `revoked_at`. Also set `track_stock: false` and `stock_quantity: null` on all of the business's products and sizes (keep `pos_ref`, `sku`, `barcode`), so items do not sell down to 0 forever without a POS. |
-| `POST .../pos/rotate` | from `allowed`/`paused`: new key and prefix, old key stops at once, status unchanged, `key_rotated_at`. Returns `{ key }` **once**. |
+| `GET /api/admin/providers/:businessId/pos` | `{ allowed, allowed_by: { id, name }, allowed_at, disallowed_at, connected, key_prefix, key_created_at, disconnected_at, last_seen_at }` (all off / null if no record). Never the key or hash. |
+| `PUT /api/admin/providers/:businessId/pos` | body `{ allowed: true \| false }` (anything else 422). On: sets `allowed_by` and `allowed_at` the first time. Off: the POS gets 403 at once; the key is kept, so switching on again lets the same key work. Tracked items keep their stock and still sell down. |
 
-Log each admin action (who, which business, which action) with pino; never the key.
+**Provider API** (add to `src/modules/restaurants/restaurant.routes.js`; always the
+caller's own `business_id`; same view as above):
+
+| Route | Effect |
+|---|---|
+| `GET /api/restaurantAdmin/pos-connection` | the view above |
+| `POST .../pos-connection/connect` | needs `allowed` (else 403 "Shop365 has not switched on POS for your shop. Ask the Shop365 admin.") and no key (else 409). Makes a key; returns `{ connection, key }`, the key **once**, with `Cache-Control: no-store`. |
+| `POST .../pos-connection/new-key` | needs `allowed` (403) and a key (409 "Connect your POS first"). New key and prefix; the old key stops at once. Returns `{ connection, key }` once. |
+| `POST .../pos-connection/disconnect` | clears `key_prefix` and `key_hash`, sets `disconnected_at`; the POS gets 401. Works even while switched off. Phase 2: also set `track_stock: false` and `stock_quantity: null` on the business's products and sizes (keep `pos_ref`, `sku`, `barcode`), so items do not sell down to 0 forever without a POS. |
+
+Log each action (who, which business, which action) with pino; never the key.
 
 **Super admin screen** (`Frontend/`, Vue 3 + shadcn-vue in `src/components/ui/`, TanStack
 vue-query, toasts with `vue3-toastify`):
@@ -657,19 +792,19 @@ vue-query, toasts with `vue3-toastify`):
   Edit/Delete buttons around lines 126-140). Add a **POS** button that opens a new
   `Frontend/src/components/PosConnectionDialog.vue`. (`components/ViewAdmins.vue` is the
   vendor admin-user list, not the provider list.)
-- Panel: status badge (None / Allowed / Paused / Revoked), allowed by/at, last seen,
-  key prefix; buttons Allow, Pause, Resume, Revoke, Rotate key, each with a confirm dialog
-  (`AlertDialog`).
-- Allow and Rotate show the key once in a dialog with a Copy button and the text: "Give
-  this key to the shop owner. It will not be shown again." Clear it from component state
-  when the dialog closes; never put it in a store, localStorage or a query cache.
+- Panel: a **POS allowed** switch (confirm with `AlertDialog`), a "POS connected / not
+  connected" badge, switched on by/at, key made, last seen. The admin never sees a key.
 - API calls in a new `Frontend/src/api/modules/pos-connection.api.js` using
   `src/api/http.js`, endpoints in `src/api/endpoints.js`, keys in
   `src/api/queries/query-keys.js`.
 
 **Provider screens** (`Frontend/src/pages/RestaurantAdmin/`):
-- New `GET /api/restaurantAdmin/pos-connection` in `restaurants/restaurant.routes.js` →
-  `{ status, last_seen_at }` of the caller's business only.
+- New page `PosConnection.vue`, route `/admin/pos-connection`, sidebar link "POS
+  Connection". Switched off: "Ask the Shop365 admin". On without a key: **Connect POS**.
+  With a key: status, key made, last seen, **New key** and **Disconnect** (with confirms).
+- Connect and New key show the Shop365 address (`API_BASE_URL`) and the key once in a
+  dialog with Copy buttons. Clear the key from component state when the dialog closes;
+  never put it in a store, localStorage or a query cache.
 - "Connected to POS" badge (with last seen) on `RestaurantAdminDashboard.vue` and
   `ProviderSettings.vue`.
 - On products (`RestaurantAdminDashboard.vue`): for tracked items show "Stock (from POS):
@@ -694,8 +829,8 @@ vue-query, toasts with `vue3-toastify`):
   `npm test` step to `.github/workflows/backend-node-ci.yml` (the `mongo:7` service is
   already there).
 - Staging first with one test business; then one real shop for 1-2 weeks.
-- Rollback: Pause or Revoke the connection. Untracked products keep working as before;
-  Revoke also stops stock tracking (6.5).
+- Rollback: switch POS off for the business. Untracked products keep working as before;
+  the provider's Disconnect also stops stock tracking (6.5).
 
 ## 7. Coding conventions in Shop365
 
@@ -744,8 +879,9 @@ uses before each test. Set `NODE_ENV=test`, `JWT_SECRET`, `MONGODB_URI` before r
 **Key and auth**
 - Generated key matches `^s365pos_[0-9A-Za-z]{8}_[0-9A-Za-z]{32,}$`; only the hash is stored;
   `key_hash` never appears in any admin or public response.
-- Missing header, garbage header, wrong secret with a valid prefix, revoked key, old key
-  after rotate → 401 `POS_KEY_INVALID`; paused → 403 `POS_CONNECTION_PAUSED`; inactive
+- Missing header, garbage header, wrong secret with a valid prefix, disconnected key, old
+  key after New key → 401 `POS_KEY_INVALID`; switched off → 403 `POS_CONNECTION_PAUSED`
+  (and the same key works after switching on again); inactive
   business → 403 `BUSINESS_INACTIVE`; 121st request in a minute → 429 `RATE_LIMITED`.
 - `last_seen_at` changes at most once a minute.
 - Every error body has exactly `{ error: { code, message, details } }`.
@@ -786,8 +922,9 @@ uses before each test. Set `NODE_ENV=test`, `JWT_SECRET`, `MONGODB_URI` before r
 - [ ] `POST /api/update-password` needs proof of ownership.
 - [ ] Every write route requires auth and checks role and business ownership.
 - [ ] Cart and checkout accept only positive whole quantities.
-- [ ] Admin can Allow / Pause / Resume / Revoke / Rotate; key shown once; only the hash is
-      stored; the hash never leaves the server.
+- [ ] Admin can switch POS on/off; the provider can Connect / New key / Disconnect only
+      for its own business; key shown once; only the hash is stored; the hash never
+      leaves the server.
 - [ ] `GET /api/pos/v1/me` works with the key; 401/403/429 codes exactly as in 5.1.
 - [ ] `GET /products`, `PUT /products/links`, `PUT /stock`, `GET /orders`,
       `PUT /orders/:id/status` match section 5 field by field, including error codes.
@@ -814,7 +951,7 @@ committed `.env` and in Docker, 5000 if unset), so both can run on one PC.
 
 ```bash
 BASE=http://localhost:8000/api/pos/v1
-KEY='s365pos_XXXXXXXX_YYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYY'   # the key shown once by Allow
+KEY='s365pos_XXXXXXXX_YYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYY'   # the key shown once by Connect POS
 
 # Who am I
 curl -s "$BASE/me" -H "X-Pos-Key: $KEY"
@@ -854,8 +991,9 @@ On Windows PowerShell use `curl.exe` and put the JSON body in a file (`-d "@body
 
 ### 10.2 End-to-end check (do it in this order)
 
-1. **Allow.** Shop365 admin → Dashboard → the test provider → **POS** → Allow. Copy the
-   key from the dialog. Check the panel shows Allowed and the key prefix.
+1. **Switch on and connect.** Shop365 admin → Dashboard → the test provider → **POS** →
+   switch POS allowed on. Then sign in as that provider → **POS Connection** → Connect
+   POS, copy the address and key. The admin panel now shows "POS connected".
 2. **Key works.** `curl $BASE/me` with the key → 200 with the business name.
 3. **POS connect.** POS → Settings → Online store → Shop365 URL + key → Test connection →
    "Connected to <shop>". Shop365 panel: "last seen" is set.
@@ -878,9 +1016,10 @@ On Windows PowerShell use `curl.exe` and put the JSON body in a file (`-d "@body
 10. **Reject path.** Place another order, POS → Reject with a reason → Shop365 order is
     `cancelled` with `cancel_reason`, the customer is notified, stock goes back once, and
     the POS releases the reservation.
-11. **Admin controls.** Pause → the POS shows "Paused" on its next request (403);
-    Resume → works again; Rotate → the old key gets 401 at once, the new key works;
-    Revoke → 401 and the provider's items stop being stock-tracked.
+11. **Controls.** Admin switches POS off → the POS shows the reason on its next request
+    (403); on again → the same key works. Provider New key → the old key gets 401 at
+    once, the new key works; Disconnect → 401 and the provider's items stop being
+    stock-tracked.
 
 ## 11. Do not
 
@@ -906,5 +1045,5 @@ On Windows PowerShell use `curl.exe` and put the JSON body in a file (`-d "@body
 - Do not add `X-Pos-Key` to browser CORS headers.
 - Do not run backfills or destructive database scripts without the owner's OK.
 - Do not copy values from the committed `.env` into code, docs, tests or logs.
-- Do not touch the legacy `Backend/` (Laravel) or the unrelated `pos-products` module
-  beyond the Phase 0 auth fix.
+- Do not touch the legacy `Backend/` (Laravel). The unrelated `pos-products` module was
+  removed on 2026-12-17.

@@ -1,5 +1,5 @@
 const { z } = require('zod');
-const { SALE_STATUSES, PAYMENT_METHODS } = require('../models/Sale');
+const { SALE_STATUSES, PAYMENT_METHODS, SALE_CHANNELS } = require('../models/Sale');
 const { objectId, paginationQuery } = require('./common.validators');
 
 const MAX_ITEMS = 200;
@@ -131,6 +131,7 @@ const listSalesQuery = paginationQuery
     cashierId: objectId('cashier id').optional(),
     status: z.enum(SALE_STATUSES).optional(),
     paymentMethod: z.enum(PAYMENT_METHODS).optional(),
+    channel: z.enum(SALE_CHANNELS).optional(),
     search: z.string().trim().max(40).optional(),
   })
   .strict()

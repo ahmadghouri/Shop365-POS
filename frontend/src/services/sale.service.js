@@ -6,11 +6,11 @@ const salePath = (saleId) => `/sales/${encodeURIComponent(saleId)}`;
 /** Sales. Every role sells and reads them (cashiers their own); void and returns are manager+. */
 export const saleService = {
   list: (
-    { page, limit, dateFrom, dateTo, cashierId, status, paymentMethod, search } = {},
+    { page, limit, dateFrom, dateTo, cashierId, status, paymentMethod, channel, search } = {},
     { signal } = {},
   ) =>
     apiRequest(
-      `/sales${toQueryString({ page, limit, dateFrom, dateTo, cashierId, status, paymentMethod, search })}`,
+      `/sales${toQueryString({ page, limit, dateFrom, dateTo, cashierId, status, paymentMethod, channel, search })}`,
       { signal },
     ),
 

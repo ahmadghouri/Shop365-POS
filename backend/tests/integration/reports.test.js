@@ -22,6 +22,7 @@ const FULL_REPORTS = [
   'top-products',
   'stock-value',
   'supplier-payables',
+  'delivery-charges',
   'kaat',
   'profit',
   'dead-stock',
@@ -223,6 +224,10 @@ describe('GET /api/reports/sales-summary', () => {
         { date: '2026-03-01', saleCount: 1, netSales: 60_000 },
         { date: '2026-03-02', saleCount: 1, netSales: 170_000 },
       ],
+      byChannel: [
+        { channel: 'till', saleCount: 2, netSales: 230_000, refunds: 28_333, grossProfit: 39_167 },
+        { channel: 'online', saleCount: 0, netSales: 0, refunds: 0, grossProfit: 0 },
+      ],
       byPaymentMethod: paymentRows({
         cash: { saleCount: 2, received: 230_000, refunds: 28_333, net: 201_667 },
       }),
@@ -292,6 +297,10 @@ describe('GET /api/reports/sales-summary', () => {
         { cashier: { id: cashier.user.id, name: 'Test cashier' }, saleCount: 1, netSales: 60_000 },
       ],
       byDay: [{ date: today, saleCount: 1, netSales: 60_000 }],
+      byChannel: [
+        { channel: 'till', saleCount: 1, netSales: 60_000, refunds: 0 },
+        { channel: 'online', saleCount: 0, netSales: 0, refunds: 0 },
+      ],
       byPaymentMethod: paymentRows({
         cash: { saleCount: 1, received: 60_000, refunds: 0, net: 60_000 },
       }),
@@ -319,6 +328,10 @@ describe('GET /api/reports/sales-summary', () => {
       costPendingLines: 0,
       byCashier: [],
       byDay: [],
+      byChannel: [
+        { channel: 'till', saleCount: 0, netSales: 0, refunds: 0, grossProfit: 0 },
+        { channel: 'online', saleCount: 0, netSales: 0, refunds: 0, grossProfit: 0 },
+      ],
       byPaymentMethod: paymentRows(),
     });
 
@@ -1028,5 +1041,63 @@ describe('GET /api/reports/margins', () => {
       accessToken,
     ).expect(200);
     expect(byCategory.body.data.products).toHaveLength(1);
+  });
+});
+
+describe('GET /api/reports/delivery-charges', () => {
+  it('adds up delivery sold at the till, less refunds, without voids or other products', async () => {
+    const { accessToken } = await loginAs('manager');
+    const delivery = await createProduct({
+      name: 'DELIVERY CHARGES',
+      unitType: 'piece',
+      salePrice: 5000,
+      stock: { shop: 100 },
+    });
+    const soap = await createProduct({
+      name: 'Delivery soap',
+      unitType: 'piece',
+      salePrice: 10_000,
+      stock: { shop: 100 },
+    });
+    const line = (product, count) => ({ productId: product.id, quantity: count });
+    const bill = (items, expectedTotal) => sell(accessToken, { items, expectedTotal });
+
+    await bill([line(soap, 1)], 10_000);
+    const both = await bill([line(soap, 1), line(delivery, 2)], 20_000);
+    const refunded = await bill([line(delivery, 3)], 15_000);
+    await authed('post', `/api/sales/${refunded.id}/returns`, accessToken)
+      .send({
+        items: [{ lineId: refunded.items[0].id, quantity: 1, restock: true }],
+        reason: 'Came to the shop',
+      })
+      .expect(201);
+    const voided = await bill([line(delivery, 1)], 5000);
+    await authed('post', `/api/sales/${voided.id}/void`, accessToken)
+      .send({ reason: 'Mistake' })
+      .expect(200);
+
+    const get = async (query = '') =>
+      (await authed('get', `/api/reports/delivery-charges${query}`, accessToken).expect(200)).body
+        .data;
+    const report = await get();
+    expect(report.totals).toEqual({
+      all: { count: 2, amount: 20_000 },
+      till: { count: 2, amount: 20_000 },
+      shopRider: { count: 0, amount: 0 },
+      shop365Rider: { count: 0, amount: 0 },
+    });
+    expect(report.charges).toMatchObject([
+      { saleId: refunded.id, source: 'till', amount: 10_000, cashierName: 'Test manager' },
+      { saleId: both.id, source: 'till', amount: 10_000, onlineNumber: null, riderName: null },
+    ]);
+
+    const secondPage = await get('?source=till&page=2&limit=1');
+    expect(secondPage.charges.map((row) => row.saleId)).toEqual([both.id]);
+    expect(secondPage.pagination).toEqual({ page: 2, limit: 1, total: 2, totalPages: 2 });
+
+    const online = await get('?source=shopRider');
+    expect(online.charges).toEqual([]);
+    expect(online.totals.all.count).toBe(2);
+    await authed('get', '/api/reports/delivery-charges?source=bike', accessToken).expect(400);
   });
 });

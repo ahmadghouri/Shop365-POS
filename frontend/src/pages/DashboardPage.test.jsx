@@ -194,6 +194,25 @@ describe('DashboardPage', () => {
     ).toBeInTheDocument();
   });
 
+  it('shows shop and online sales side by side once there are online sales', async () => {
+    mockApi({
+      ...signedInRoutes,
+      ...salesToday(cashierSummary, {
+        byChannel: [
+          { channel: 'till', saleCount: 2, netSales: 100000, refunds: 0 },
+          { channel: 'online', saleCount: 1, netSales: 50000, refunds: 0 },
+        ],
+      }),
+    });
+    renderApp('/');
+
+    expect(await screen.findByRole('heading', { name: 'Shop and online' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Shop (till)' })).toHaveTextContent('Rs 1,000');
+    expect(screen.getByRole('group', { name: 'Online (Shop365)' })).toHaveTextContent(
+      'Rs 5001 sales',
+    );
+  });
+
   it('shows a manager the stock that needs attention', async () => {
     mockApi({
       ...signedInRoutes,

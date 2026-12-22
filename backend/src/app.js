@@ -30,6 +30,9 @@ const { createAttachmentRouter } = require('./routes/attachment.routes');
 const { createMoneyAccountRouter } = require('./routes/money-account.routes');
 const { createExpenseRouter } = require('./routes/expense.routes');
 const { createFinanceRouter } = require('./routes/finance.routes');
+const { createOnlineStoreRouter } = require('./routes/online-store.routes');
+const { createOnlineLinkRouter } = require('./routes/online-link.routes');
+const { createOnlineOrderRouter } = require('./routes/online-order.routes');
 const { healthRouter } = require('./routes/health.routes');
 
 const REQUEST_ID_PATTERN = /^[\w-]{1,64}$/;
@@ -53,7 +56,10 @@ function requestLogMessage(req, res) {
  * Builds the Express app without connecting to the database or listening,
  * so tests can use it with Supertest.
  */
-function createApp({ rateLimit = config.rateLimit } = {}) {
+function createApp({
+  rateLimit = config.rateLimit,
+  onlineStoreEnabled = config.onlineStore.enabled,
+} = {}) {
   const app = express();
   const limiters = createRateLimiters(rateLimit);
 
@@ -130,6 +136,12 @@ function createApp({ rateLimit = config.rateLimit } = {}) {
   app.use('/api/money-accounts', createMoneyAccountRouter());
   app.use('/api/expenses', createExpenseRouter());
   app.use('/api/finance', createFinanceRouter());
+  // Shop365 is switched on per install (ONLINE_STORE_ENABLED); off, these paths are 404.
+  if (onlineStoreEnabled) {
+    app.use('/api/online-store', createOnlineStoreRouter());
+    app.use('/api/online-links', createOnlineLinkRouter());
+    app.use('/api/online-orders', createOnlineOrderRouter());
+  }
 
   app.use(notFoundHandler);
   app.use(errorHandler);

@@ -30,9 +30,15 @@ export const ADJUSTMENT_REASON_LABELS = Object.freeze({
   other: 'Other',
 });
 
-/** "Adjustment: Wastage"; a reason that already names its type ("Opening stock") stands alone. */
-export function movementLabel({ type, reason }) {
+/**
+ * "Adjustment: Wastage"; a reason that already names its type ("Opening stock") stands alone.
+ * A movement of a Shop365 order says so: "Sale (Shop365 online)".
+ */
+export function movementLabel({ type, reason, onlineOrder }) {
   const typeLabel = MOVEMENT_TYPE_LABELS[type];
+  if (onlineOrder) {
+    return `${typeLabel} (Shop365 online)`;
+  }
   const reasonLabel = ADJUSTMENT_REASON_LABELS[reason];
   return reasonLabel?.startsWith(typeLabel)
     ? reasonLabel

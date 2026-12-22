@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { env } from '@/config/env';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -228,7 +229,17 @@ const PERMISSIONS = [
     'Accounts and expenses',
     'Add money accounts, record money in, moves between accounts and expenses.',
   ],
+  [
+    'onlineOrders',
+    'Online orders',
+    'Handle Shop365 orders, link products and set what sells online. Off until the owner turns it on.',
+  ],
 ];
+
+// The online orders switch is hidden while the Shop365 store is off; its value is still sent.
+const VISIBLE_PERMISSIONS = PERMISSIONS.filter(
+  ([key]) => key !== 'onlineOrders' || env.onlineStoreEnabled,
+);
 
 export function PermissionsDialog({ member, onClose }) {
   const updatePermissions = useUpdateStaffPermissions();
@@ -262,7 +273,7 @@ export function PermissionsDialog({ member, onClose }) {
       onSubmit={handleSubmit}
     >
       <ul className="grid gap-4">
-        {PERMISSIONS.map(([key, label, description]) => (
+        {VISIBLE_PERMISSIONS.map(([key, label, description]) => (
           <li key={key} className="flex items-start justify-between gap-4">
             <div className="grid gap-1">
               <Label htmlFor={`permission-${key}`}>{label}</Label>

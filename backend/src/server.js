@@ -2,6 +2,7 @@ const { config } = require('./config/env');
 const { logger } = require('./lib/logger');
 const { connectDatabase, disconnectDatabase } = require('./config/db');
 const { createApp } = require('./app');
+const { startOnlineSync, stopOnlineSync } = require('./services/online-sync.service');
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
 
@@ -12,6 +13,9 @@ async function start() {
   const server = app.listen(config.port, () => {
     logger.info({ port: config.port, env: config.env }, 'API server listening');
   });
+  if (config.onlineStore.enabled && config.onlineStore.syncIntervalMs > 0) {
+    startOnlineSync({ intervalMs: config.onlineStore.syncIntervalMs });
+  }
 
   let shuttingDown = false;
 
@@ -21,6 +25,7 @@ async function start() {
     }
     shuttingDown = true;
     logger.info({ signal }, 'Shutting down');
+    stopOnlineSync();
 
     const forceExit = setTimeout(() => {
       logger.error('Graceful shutdown timed out, forcing exit');

@@ -6,15 +6,17 @@ const { escapeRegex } = require('../lib/search');
 const { AuditLog } = require('../models/AuditLog');
 const { DEFAULT_DEPARTMENT } = require('../models/Category');
 const { DrawerEntry } = require('../models/DrawerEntry');
+const { OnlineOrder } = require('../models/OnlineOrder');
 const { Product } = require('../models/Product');
 const { PurchaseOrder } = require('../models/PurchaseOrder');
-const { Sale, PAYMENT_METHODS } = require('../models/Sale');
+const { Sale, PAYMENT_METHODS, SALE_CHANNELS } = require('../models/Sale');
 const { Stock, LOCATIONS } = require('../models/Stock');
 const { StockBatch } = require('../models/StockBatch');
 const { Supplier } = require('../models/Supplier');
 const { VoidedItem } = require('../models/VoidedItem');
 const { WriteOff } = require('../models/WriteOff');
 const { checkPermission, MANAGEMENT_ROLES } = require('../models/User');
+const { DELIVERY_SOURCES } = require('../validators/report.validators');
 const { getSettings } = require('./settings.service');
 
 const TOP_SUPPLIERS = 10;
@@ -27,6 +29,18 @@ const SALE_COST = { $add: [{ $sum: '$items.lineCost' }, { $sum: '$items.costAdju
 const COST_PENDING_LINES = {
   $size: { $filter: { input: '$items', cond: { $gt: ['$$this.costPending', 0] } } },
 };
+
+// Sales saved before channels existed are till sales.
+const CHANNEL = { $ifNull: ['$channel', 'till'] };
+const TILL_SALES = { channel: { $in: ['till', null] } };
+
+/** Match for one channel's sales, or every sale. */
+function channelMatch(channel) {
+  if (channel === 'till') {
+    return TILL_SALES;
+  }
+  return channel ? { channel } : {};
+}
 
 async function dateRangeFilter({ dateFrom, dateTo }) {
   const { timezone } = await getSettings();
@@ -55,7 +69,9 @@ function aggregateSales(match, timezone) {
             },
           },
         ],
+        // Online sales have no cashier: they are in `byChannel`.
         byCashier: [
+          { $match: TILL_SALES },
           {
             $group: {
               _id: '$cashier',
@@ -75,6 +91,16 @@ function aggregateSales(match, timezone) {
             },
           },
           { $sort: { _id: 1 } },
+        ],
+        byChannel: [
+          {
+            $group: {
+              _id: CHANNEL,
+              saleCount: { $sum: 1 },
+              netSales: { $sum: '$total' },
+              cost: { $sum: { $sum: '$items.lineCost' } },
+            },
+          },
         ],
         byPaymentMethod: [
           {
@@ -128,12 +154,18 @@ function aggregateReturns(scope, range, groupId = null) {
  * grossProfit = netSales - refunds - (cost of goods sold - cost of restocked returns).
  * With profit, `costPendingLines` counts sold lines still waiting for a cost, so it is not final.
  */
-async function salesSummary({ actor, dateFrom, dateTo, cashierId }) {
+async function salesSummary({ actor, dateFrom, dateTo, cashierId, channel }) {
   const fullReport = await checkPermission(actor, 'reports');
   const days = fullReport || MANAGEMENT_ROLES.includes(actor.role) ? { dateFrom, dateTo } : {};
   const { range, timezone } = await dateRangeFilter(days);
   const cashier = fullReport ? cashierId : actor.userId;
-  const scope = cashier ? { cashier: new Types.ObjectId(cashier) } : {};
+  // A cashier's own sales are till sales: online sales are only recorded under the owner's name.
+  const scope = cashier
+    ? { cashier: new Types.ObjectId(cashier), ...channelMatch(channel ?? 'till') }
+    : channelMatch(channel);
+  if (cashier && channel === 'online') {
+    scope.channel = { $in: [] };
+  }
 
   const [[sales], returnsByMethod] = await Promise.all([
     aggregateSales({ ...scope, status: 'completed', createdAt: range }, timezone),
@@ -178,8 +210,27 @@ async function salesSummary({ actor, dateFrom, dateTo, cashierId }) {
       saleCount: row.saleCount,
       netSales: row.netSales,
     })),
+    byChannel: channelRows(sales.byChannel, returns, fullReport),
     byPaymentMethod: paymentMethodRows(sales.byPaymentMethod, returnsByMethod),
   };
+}
+
+/**
+ * Shop (till) and Online side by side, zeros included. Returns are only taken at the till, so
+ * they come off the till row. Profit only with the `reports` permission.
+ */
+function channelRows(salesByChannel, returns, fullReport) {
+  return SALE_CHANNELS.map((channel) => {
+    const { saleCount = 0, netSales = 0, cost = 0 } =
+      salesByChannel.find((row) => row._id === channel) ?? {};
+    const isTill = channel === 'till';
+    const refunds = isTill ? returns.refunds : 0;
+    const row = { channel, saleCount, netSales, refunds };
+    if (fullReport) {
+      row.grossProfit = netSales - refunds - (cost - (isTill ? returns.restockedCost : 0));
+    }
+    return row;
+  });
 }
 
 /**
@@ -206,10 +257,10 @@ const TOP_PRODUCTS_SORT = {
 };
 
 /** Best sellers by line revenue or quantity sold (before the bill discount and returns). */
-async function topProducts({ dateFrom, dateTo, limit, sort = 'revenue' }) {
+async function topProducts({ dateFrom, dateTo, limit, sort = 'revenue', channel }) {
   const { range } = await dateRangeFilter({ dateFrom, dateTo });
   const rows = await Sale.aggregate([
-    { $match: { status: 'completed', createdAt: range } },
+    { $match: { status: 'completed', createdAt: range, ...channelMatch(channel) } },
     { $sort: { createdAt: 1 } },
     { $unwind: '$items' },
     {
@@ -602,13 +653,14 @@ function lineShares({ items, subtotal, total }) {
  * cost when restocked. `productId` keeps one product's lines. Entries: `{ line, at, returned,
  * quantity, revenue, cost, costPending, costPendingLines, discount }`, where `line` is the sold
  * line and `discount` its item discount plus its share of the bill discount (0 on a return).
+ * `channel` keeps the sales of one channel (returns are only taken at the till).
  */
-async function profitLines(range, productId) {
+async function profitLines(range, productId, channel) {
   const product = productId ? new Types.ObjectId(productId) : null;
   const ofProduct = product ? { 'items.product': product } : {};
   const [sales, returns] = await Promise.all([
     Sale.find(
-      { status: 'completed', createdAt: range, ...ofProduct },
+      { status: 'completed', createdAt: range, ...ofProduct, ...channelMatch(channel) },
       'items subtotal discount total createdAt',
     ).lean(),
     Sale.aggregate([
@@ -1394,15 +1446,16 @@ async function earlierBillsVoided(range) {
  * totals down to the net sale, what was paid by each method or put on khata, khata payments
  * received, the cash that should have come into the drawers and the items taken off bills.
  * Refunds count by return date, voided bills not at all. Department nets leave out the round-off.
+ * Shop365 sales never pass the till: only `online` counts them.
  */
 async function xReport({ dateFrom, dateTo }) {
   const { range, timezone } = await dateRangeFilter({ dateFrom, dateTo });
-  const [[sales], returnsByMethod, returnsByReceipt, lines, khata, oldVoids, voided] =
+  const [[sales], returnsByMethod, returnsByReceipt, lines, khata, oldVoids, voided, online] =
     await Promise.all([
-      aggregateSales({ status: 'completed', createdAt: range }, timezone),
+      aggregateSales({ ...TILL_SALES, status: 'completed', createdAt: range }, timezone),
       aggregateReturns({}, range, PAYMENT_METHOD),
       aggregateReturns({}, range, { $eq: ['$status', 'return'] }),
-      profitLines(range),
+      profitLines(range, null, 'till'),
       DrawerEntry.aggregate([
         {
           $match: { kind: { $in: ['khata_payment', 'khata_payment_void'] }, createdAt: range },
@@ -1413,6 +1466,10 @@ async function xReport({ dateFrom, dateTo }) {
       VoidedItem.aggregate([
         { $match: { voidedAt: range } },
         { $group: { _id: null, count: { $sum: 1 }, amount: { $sum: '$amount' } } },
+      ]),
+      Sale.aggregate([
+        { $match: { channel: 'online', status: 'completed', createdAt: range } },
+        { $group: { _id: null, count: { $sum: 1 }, amount: { $sum: '$total' } } },
       ]),
     ]);
 
@@ -1470,10 +1527,167 @@ async function xReport({ dateFrom, dateTo }) {
     // The float the drawer opened with is not part of it.
     cashInDrawer: cashSales + khataReceived - oldVoids,
     voidItems: { count: voided[0]?.count ?? 0, amount: voided[0]?.amount ?? 0 },
+    online: { count: online[0]?.count ?? 0, amount: online[0]?.amount ?? 0 },
+  };
+}
+
+// The till charges delivery by selling a product with one of these names.
+const DELIVERY_ITEM_NAME = /^\s*delivery\s+(charges?|fees?)\s*$/i;
+
+/**
+ * What a sale charged for delivery. Shop365: the order's fee, which is not in the sale's total.
+ * Till: its delivery lines after their discount, less what a return refunded of them.
+ */
+const DELIVERY_AMOUNT = {
+  $cond: [
+    { $eq: [CHANNEL, 'online'] },
+    '$online.deliveryFee',
+    {
+      $subtract: [
+        { $sum: '$lines.lineTotal' },
+        {
+          $sum: {
+            $map: {
+              input: { $ifNull: ['$returns', []] },
+              as: 'return',
+              in: {
+                $sum: {
+                  $map: {
+                    input: {
+                      $filter: {
+                        input: '$$return.items',
+                        as: 'returned',
+                        cond: { $in: ['$$returned.lineId', '$lines._id'] },
+                      },
+                    },
+                    as: 'returned',
+                    in: '$$returned.refund',
+                  },
+                },
+              },
+            },
+          },
+        },
+      ],
+    },
+  ],
+};
+
+/**
+ * Delivery charged on completed sales, newest first, with totals per source for the whole range:
+ * `till`, `shopRider` (a Shop365 order the shop's own rider took) and `shop365Rider`.
+ */
+async function deliveryCharges({ dateFrom, dateTo, source, page, limit }) {
+  const { range } = await dateRangeFilter({ dateFrom, dateTo });
+  const [{ rows, totals }] = await Sale.aggregate([
+    {
+      $match: {
+        status: 'completed',
+        createdAt: range,
+        $or: [
+          { channel: 'online', 'online.deliveryFee': { $gt: 0 } },
+          { ...TILL_SALES, 'items.name': DELIVERY_ITEM_NAME },
+        ],
+      },
+    },
+    {
+      $addFields: {
+        lines: {
+          $filter: {
+            input: '$items',
+            cond: {
+              $regexMatch: {
+                input: '$$this.name',
+                regex: DELIVERY_ITEM_NAME.source,
+                options: 'i',
+              },
+            },
+          },
+        },
+      },
+    },
+    { $addFields: { amount: DELIVERY_AMOUNT } },
+    { $match: { amount: { $gt: 0 } } },
+    {
+      $lookup: {
+        from: OnlineOrder.collection.name,
+        localField: 'online.order',
+        foreignField: '_id',
+        as: 'order',
+      },
+    },
+    { $addFields: { order: { $first: '$order' } } },
+    {
+      $addFields: {
+        source: {
+          $switch: {
+            branches: [
+              { case: { $ne: [CHANNEL, 'online'] }, then: 'till' },
+              { case: { $eq: ['$order.deliveryMode', 'restaurant'] }, then: 'shopRider' },
+            ],
+            default: 'shop365Rider',
+          },
+        },
+      },
+    },
+    {
+      $facet: {
+        totals: [{ $group: { _id: '$source', count: { $sum: 1 }, amount: { $sum: '$amount' } } }],
+        rows: [
+          ...(source ? [{ $match: { source } }] : []),
+          { $sort: { createdAt: -1, _id: -1 } },
+          { $skip: (page - 1) * limit },
+          { $limit: limit },
+          {
+            $project: {
+              invoiceNo: 1,
+              createdAt: 1,
+              source: 1,
+              amount: 1,
+              cashierName: 1,
+              customerName: { $ifNull: ['$customerName', '$order.customer.name'] },
+              onlineNumber: '$online.number',
+              riderName: '$order.rider.name',
+            },
+          },
+        ],
+      },
+    },
+  ]);
+
+  const bySource = Object.fromEntries(
+    DELIVERY_SOURCES.map((key) => {
+      const { count = 0, amount = 0 } = totals.find((row) => row._id === key) ?? {};
+      return [key, { count, amount }];
+    }),
+  );
+  const total = sumOf(Object.values(bySource), ['count', 'amount']);
+  const listed = source ? bySource[source].count : total.count;
+
+  return {
+    totals: { all: total, ...bySource },
+    charges: rows.map((row) => ({
+      saleId: String(row._id),
+      invoiceNo: row.invoiceNo,
+      createdAt: row.createdAt,
+      source: row.source,
+      amount: row.amount,
+      cashierName: row.source === 'till' ? row.cashierName : null,
+      customerName: row.customerName ?? null,
+      onlineNumber: row.onlineNumber ?? null,
+      riderName: row.riderName ?? null,
+    })),
+    pagination: {
+      page,
+      limit,
+      total: listed,
+      totalPages: Math.max(1, Math.ceil(listed / limit)),
+    },
   };
 }
 
 module.exports = {
+  deliveryCharges,
   salesSummary,
   xReport,
   salesByDay,

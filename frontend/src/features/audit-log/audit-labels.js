@@ -48,6 +48,17 @@ export const ACTION_LABELS = Object.freeze({
   'write_off.reject': 'Write-off rejected',
   'write_off.cancel': 'Write-off cancelled',
   'write_off.reverse': 'Write-off reversed',
+  'online_store.connect': 'Online store connected',
+  'online_store.disconnect': 'Online store disconnected',
+  'online_store.link': 'Product linked to Shop365',
+  'online_store.unlink': 'Product unlinked from Shop365',
+  'online_order.accept': 'Online order accepted',
+  'online_order.packing': 'Online order packing',
+  'online_order.reject': 'Online order rejected',
+  'online_order.rider': 'Online order given to a rider',
+  'online_order.platform': 'Online order sent to Shop365 riders',
+  'online_order.sale': 'Online order recorded as a sale',
+  'online_store.money_accounts': 'Online money accounts changed',
 });
 
 export const ENTITY_TYPE_LABELS = Object.freeze({
@@ -70,6 +81,8 @@ export const ENTITY_TYPE_LABELS = Object.freeze({
   expense: 'Expense',
   cash_count: 'Cash count',
   write_off: 'Write-off',
+  online_store: 'Online store',
+  online_order: 'Online order',
 });
 
 // Fields stored in paisa.
@@ -84,9 +97,22 @@ const MONEY_FIELDS = new Set([
   'payment',
   'openingBalance',
   'handedOver',
+  'total',
 ]);
 
 const FIELD_LABELS = Object.freeze({
+  url: 'Shop365 address',
+  keyHint: 'Shop365 key',
+  shop365Item: 'Shop365 item',
+  onlineSize: 'Size',
+  buffer: 'Kept for the shop',
+  fixedQuantity: 'Fixed online quantity',
+  cancelReason: 'Reject reason',
+  invoiceNo: 'Invoice',
+  account: 'Money account',
+  cash_on_delivery: 'Cash on delivery account',
+  jazzcash: 'JazzCash account',
+  meezan_bank: 'Meezan Bank account',
   salePrice: 'Price',
   avgCost: 'Average cost',
   lastCost: 'Last cost',

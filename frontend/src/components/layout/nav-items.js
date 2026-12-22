@@ -1,6 +1,7 @@
 import {
   ArrowRightLeft,
   BellRing,
+  Bike,
   BookUser,
   CalendarClock,
   ClipboardList,
@@ -19,6 +20,7 @@ import {
   Scale,
   ScrollText,
   Settings,
+  ShoppingBag,
   ShoppingCart,
   Shuffle,
   Tag,
@@ -31,6 +33,8 @@ import {
   Warehouse,
 } from 'lucide-react';
 import { PAGE_ACCESS, ROLES } from '@/features/auth/roles';
+import { env } from '@/config/env';
+import { useNewOnlineOrderCount } from '@/features/online-orders/use-online-orders';
 import { useAutoOrderCount } from '@/features/purchase-orders/use-purchase-orders';
 import { usePendingWriteOffCount } from '@/features/write-offs/use-write-offs';
 
@@ -61,8 +65,22 @@ export const NAV_ITEMS = [
     permission: 'sell',
     shortcut: 'Alt+4',
   },
+  // Only when the Shop365 online store is switched on (VITE_ONLINE_STORE_ENABLED).
+  ...(env.onlineStoreEnabled
+    ? [
+        {
+          to: '/online-orders',
+          label: 'Online orders',
+          icon: ShoppingBag,
+          roles: ['super_admin', 'manager'],
+          permission: 'onlineOrders',
+          badge: useNewOnlineOrderCount,
+        },
+      ]
+    : []),
   { to: '/reports', label: 'Reports', icon: TrendingUp, permission: 'reports', shortcut: 'Alt+5' },
   { to: '/cash-counts', label: 'Cash counts', icon: Coins, access: ['reports'] },
+  { to: '/delivery-charges', label: 'Delivery charges', icon: Bike, access: ['reports'] },
   { to: '/void-items', label: 'Void items', icon: ListX, access: ['reports'] },
   {
     to: '/products',

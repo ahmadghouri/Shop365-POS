@@ -138,6 +138,8 @@ export function ProductSearch({
               </span>
               <span className="text-muted-foreground tabular-nums">
                 {formatQuantity(product.shopQuantity, product.unitType)} in shop
+                {product.heldOnline > 0 &&
+                  `, ${formatQuantity(product.heldOnline, product.unitType)} held online`}
               </span>
               <span className="ml-auto w-28 text-right font-medium tabular-nums">
                 {formatRate(product.salePrice, product.unitType, currencyLabel)}

@@ -8,6 +8,7 @@ const { escapeRegex } = require('../lib/search');
 const { runInTransaction } = require('../lib/transaction');
 const { zonedDayRange } = require('../lib/dates');
 const { nextNumber } = require('../models/Counter');
+const { OnlineOrder } = require('../models/OnlineOrder');
 const { Product } = require('../models/Product');
 const { Sale, toPublicSale, toPublicReturn, toPublicSaleSummary } = require('../models/Sale');
 const { SaleCostAdjustment, toPublicCostAdjustment } = require('../models/SaleCostAdjustment');
@@ -17,6 +18,7 @@ const { applyStockChanges, getStockLevels } = require('./stock.service');
 const { getSettings } = require('./settings.service');
 const { chargeCredit, reverseCredit } = require('./customer.service');
 const { recordDrawerEntry } = require('./drawer.service');
+const { postAccountEntry } = require('./money-account.service');
 
 const MAX_LINE_QUANTITY = 1_000_000;
 const NO_RECEIPT_REASON = 'Returned without a receipt';
@@ -27,6 +29,11 @@ const isManagement = (actor) => MANAGEMENT_ROLES.includes(actor.role);
 const seesAllSales = (actor) => hasAccess(actor, ['voidsAndReturns', 'reports']);
 
 const saleNotFound = () => notFound('SALE_NOT_FOUND', 'Sale not found');
+// Shop365 owns an online order: a void or return happens there, never at the till.
+const onlineSaleLocked = () =>
+  conflict('ONLINE_SALE_LOCKED', 'An online sale cannot be voided or returned at the till');
+// The name an online sale shows where a till sale shows its cashier.
+const ONLINE_SELLER_NAME = 'Shop365 online';
 
 /** Whole local days `dateFrom`..`dateTo` (today when both are missing) as a `createdAt` filter. */
 async function daysFilter({ dateFrom, dateTo } = {}) {
@@ -493,6 +500,7 @@ async function listSales({
   cashierId,
   status,
   paymentMethod,
+  channel,
   search,
 }) {
   const filter = {};
@@ -508,11 +516,16 @@ async function listSales({
     // Older sales have no method and count as cash.
     filter.paymentMethod = paymentMethod === 'cash' ? { $in: ['cash', null] } : paymentMethod;
   }
+  if (channel) {
+    // Older sales have no channel and are till sales.
+    filter.channel = channel === 'till' ? { $in: ['till', null] } : channel;
+  }
   if (search) {
-    // An exact offline slip number (stored upper case) finds the invoice it became.
+    // An exact offline slip or Shop365 order number (both upper case) finds its invoice.
     filter.$or = [
       { invoiceNo: new RegExp(escapeRegex(search), 'i') },
       { offlineNo: search.toUpperCase() },
+      { 'online.number': search.toUpperCase() },
     ];
   }
   // Such a cashier sees only today's sales, whatever dates are asked for.
@@ -567,7 +580,12 @@ async function voidSale({ actor, saleId, reason }) {
     // Its pending costs end before its stock comes back; first, so the sale read below shows it.
     await cancelPendingCosts({ saleId, userId: actor.userId }, session);
     const voided = await Sale.findOneAndUpdate(
-      { _id: saleId, status: 'completed', 'returns.0': { $exists: false } },
+      {
+        _id: saleId,
+        status: 'completed',
+        'returns.0': { $exists: false },
+        channel: { $ne: 'online' },
+      },
       {
         $set: {
           status: 'voided',
@@ -577,9 +595,12 @@ async function voidSale({ actor, saleId, reason }) {
       { returnDocument: 'after', session, lean: true },
     );
     if (!voided) {
-      const exists = await Sale.exists({ _id: saleId }).session(session);
-      if (!exists) {
+      const existing = await Sale.findById(saleId, 'channel').session(session).lean();
+      if (!existing) {
         throw saleNotFound();
+      }
+      if (existing.channel === 'online') {
+        throw onlineSaleLocked();
       }
       throw conflict('SALE_NOT_VOIDABLE', 'Only a completed sale without returns can be voided');
     }
@@ -725,6 +746,9 @@ async function createReturn({ actor, saleId, items, reason }) {
     const current = await Sale.findById(saleId).session(session).lean();
     if (!current) {
       throw saleNotFound();
+    }
+    if (current.channel === 'online') {
+      throw onlineSaleLocked();
     }
     if (current.status !== 'completed') {
       throw conflict('SALE_NOT_RETURNABLE', 'Only a completed sale can take returns');
@@ -931,7 +955,172 @@ async function createReturnWithoutReceipt({ actor, clientRequestId, ...request }
   return { sale: toPublicSale(doc, { includeCost: await canSeeCost(actor) }), replayed };
 }
 
+// ---- Online sales (docs/ONLINE-STORE-FLOW.md 4.6) ----
+
+/**
+ * The sale lines of a delivered order's linked items, priced as Shop365 charged them and costed
+ * at today's average cost like a till sale. Items without a POS product (or whose size is gone)
+ * are `otherItems`: their money is in the bill, they take no stock.
+ */
+async function onlineSaleLines(order) {
+  const productIds = [
+    ...new Set(order.items.filter((item) => item.product).map((item) => String(item.product))),
+  ];
+  const products = await Product.find({ _id: { $in: productIds } }, PRODUCT_FIELDS).lean();
+  const byId = new Map(products.map((product) => [String(product._id), product]));
+
+  const lines = [];
+  const otherItems = [];
+  for (const item of order.items) {
+    const product = item.product && byId.get(String(item.product));
+    const unit = product && item.unit && product.units.find((u) => u._id.equals(item.unit));
+    if (!product || item.baseQuantity <= 0 || (item.unit && !unit)) {
+      const title = [item.title, item.sizeName].filter(Boolean).join(' ');
+      otherItems.push({ title, quantity: item.quantity, lineTotal: item.lineTotal });
+      continue;
+    }
+    lines.push({
+      product: product._id,
+      name: product.name,
+      unitType: product.unitType,
+      unitId: unit?._id ?? null,
+      unitLabel: unit?.label ?? null,
+      barcode: unit?.barcode ?? null,
+      count: unit ? item.quantity : null,
+      quantity: item.baseQuantity,
+      unitPrice: item.unitPrice,
+      lineTotal: item.lineTotal,
+      lineCost: lineTotal(item.baseQuantity, product.avgCost, product.unitType),
+    });
+  }
+  return { lines, otherItems, products: byId };
+}
+
+/** When the order was delivered: its last `delivered` step, or Shop365's last change. */
+function deliveredAt(order) {
+  const steps = order.statusHistory.filter((step) => step.status === 'delivered' && step.at);
+  return steps.at(-1)?.at ?? order.remoteUpdatedAt;
+}
+
+/**
+ * Turns a delivered Shop365 order into a sale on the Online channel, in one transaction: stock
+ * leaves the shop (then the warehouse, even below zero, like an offline sale), the money goes
+ * into `account`, and the order points at the sale so its items are no longer held. The
+ * delivery fee is not in the sale, so item profit stays right: when the shop's own rider
+ * delivered it goes into the account by itself, else it stays on Shop365. The shop's voucher is
+ * the bill discount. No drawer, no cash count.
+ */
+async function recordOnlineSale({ order, account, userId }) {
+  const { lines, otherItems, products } = await onlineSaleLines(order);
+  const subtotal = [...lines, ...otherItems].reduce((sum, line) => sum + line.lineTotal, 0);
+  const discount = Math.min(order.voucherDiscount ?? 0, subtotal);
+  const deliveryFee = order.deliveryFee ?? 0;
+  const deliveryIncome = order.deliveryMode === 'restaurant' ? deliveryFee : 0;
+  const total = Math.max(0, order.total - deliveryFee);
+  // Whatever Shop365 added that has no line here (for example extras) evens out the bill.
+  const roundOff = total - (subtotal - discount);
+  const soldAt = deliveredAt(order);
+  const saleId = new Types.ObjectId();
+  const clientRequestId = `online:${order.shop365Id}`;
+
+  return runInTransaction(async (session) => {
+    const invoiceNo = await nextNumber('sale', 'INV', { session });
+    const { changes, fromWarehouse, shortBy } = await planSaleStock(lines, products, true, session);
+    if (changes.length > 0) {
+      await applyStockChanges(changes, {
+        session,
+        userId,
+        ref: { kind: 'sale', id: saleId },
+        clientRequestId,
+      });
+    }
+    const [sale] = await Sale.create(
+      [
+        {
+          _id: saleId,
+          invoiceNo,
+          clientRequestId,
+          cashier: userId,
+          cashierName: ONLINE_SELLER_NAME,
+          // Like a till sale: the part taken from the warehouse, and a pending cost for what
+          // was sold beyond the stock.
+          items: withSharesFromLast(
+            withSharesFromLast(lines, fromWarehouse, 'warehouseQuantity'),
+            shortBy,
+            'costPending',
+          ),
+          subtotal,
+          discount,
+          roundOff,
+          total,
+          paymentMethod: 'online',
+          paymentReference: order.number,
+          cashReceived: 0,
+          change: 0,
+          channel: 'online',
+          online: {
+            order: order._id,
+            number: order.number,
+            paymentMethod: order.paymentMethod,
+            deliveryFee,
+            deliveryIncome,
+            account: account._id,
+            accountName: account.name,
+            otherItems,
+          },
+          createdAt: soldAt,
+        },
+      ],
+      { session },
+    );
+    await recordShortfall({ sale, products }, session);
+    const received = [
+      { amount: total, note: `Shop365 order ${order.number}` },
+      { amount: deliveryIncome, note: `Delivery of Shop365 order ${order.number}` },
+    ];
+    for (const { amount, note } of received.filter((entry) => entry.amount > 0)) {
+      await postAccountEntry(
+        {
+          accountId: account._id,
+          amount,
+          type: 'sales',
+          occurredAt: soldAt,
+          note,
+          ref: { kind: 'sale', id: saleId, label: invoiceNo },
+          userId,
+        },
+        session,
+      );
+    }
+    const linked = await OnlineOrder.updateOne(
+      { _id: order._id, sale: null },
+      { $set: { sale: saleId, saleInvoiceNo: invoiceNo, saleError: null } },
+      { session },
+    );
+    if (linked.modifiedCount !== 1) {
+      throw conflict('ONLINE_SALE_EXISTS', 'This online order is already a sale');
+    }
+    await recordAudit(
+      {
+        actorId: userId,
+        action: 'online_order.sale',
+        entityType: 'online_order',
+        entityId: order._id,
+        entityLabel: order.number,
+        changes: [
+          { field: 'invoiceNo', from: null, to: invoiceNo },
+          { field: 'total', from: null, to: total },
+          { field: 'account', from: null, to: account.name },
+        ],
+      },
+      { session },
+    );
+    return sale;
+  });
+}
+
 module.exports = {
+  recordOnlineSale,
   createSale,
   createOfflineSale,
   listSales,

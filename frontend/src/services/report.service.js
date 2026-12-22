@@ -21,8 +21,14 @@ export const reportService = {
     apiRequest(`/reports/sales-by-month${toQueryString({ year })}`, { signal }),
 
   /** Best sellers; `sort` is `revenue` (default) or `quantity`. */
-  topProducts: ({ dateFrom, dateTo, limit, sort } = {}, { signal } = {}) =>
-    apiRequest(`/reports/top-products${toQueryString({ dateFrom, dateTo, limit, sort })}`, {
+  topProducts: ({ dateFrom, dateTo, limit, sort, channel } = {}, { signal } = {}) =>
+    apiRequest(`/reports/top-products${toQueryString({ dateFrom, dateTo, limit, sort, channel })}`, {
+      signal,
+    }),
+
+  /** Delivery charged on sales: `{ totals, charges, pagination }`. */
+  deliveryCharges: ({ page, dateFrom, dateTo, source } = {}, { signal } = {}) =>
+    apiRequest(`/reports/delivery-charges${toQueryString({ page, dateFrom, dateTo, source })}`, {
       signal,
     }),
 

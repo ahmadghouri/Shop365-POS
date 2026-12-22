@@ -123,9 +123,11 @@ function toPublicProduct(product, { stock, includeCost = false }) {
   };
 }
 
-/** Till view for every role: effective unit prices and shop stock, never costs. */
 /** A product at the till; `includeCost` (the `tillCost` permission) adds its avgCost. */
-function toCatalogProduct(product, { shopQuantity, hasExpiredStock, includeCost = false }) {
+function toCatalogProduct(
+  product,
+  { shopQuantity, hasExpiredStock, includeCost = false, heldOnline = 0 },
+) {
   return {
     id: String(product._id),
     name: product.name,
@@ -145,6 +147,8 @@ function toCatalogProduct(product, { shopQuantity, hasExpiredStock, includeCost 
     scaleCode: product.scaleCode ?? null,
     processingRecipe: toPublicRecipe(product.processingRecipe),
     shopQuantity,
+    // Base units of the shop stock held for open online orders (docs/ONLINE-STORE-FLOW.md 4.4).
+    heldOnline,
     hasExpiredStock,
     ...(includeCost && { avgCost: product.avgCost }),
   };

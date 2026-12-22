@@ -6,11 +6,14 @@ import {
   CircleCheck,
   CircleMinus,
   CircleX,
+  Bike,
+  BellRing,
   Clock,
   Factory,
   FilePen,
   Hourglass,
   ListChecks,
+  Package,
   PackageCheck,
   Send,
   TriangleAlert,
@@ -51,6 +54,18 @@ const STATUSES = Object.freeze({
   approved: { label: 'Approved', icon: CircleCheck, variant: 'outline', className: SUCCESS },
   reversed: { label: 'Reversed', icon: Undo2, variant: 'secondary' },
   rejected: { label: 'Rejected', icon: CircleX, variant: 'destructive' },
+  // The Shop365 connection.
+  connected: { label: 'Connected', icon: CircleCheck, variant: 'outline', className: SUCCESS },
+  not_connected: { label: 'Not connected', icon: CircleMinus, variant: 'secondary' },
+  connection_error: { label: 'Not working', icon: TriangleAlert, variant: 'destructive' },
+  // Shop365 online orders (docs/ONLINE-STORE-FLOW.md section 5).
+  online_pending: { label: 'New', icon: BellRing, variant: 'destructive' },
+  online_confirmed: { label: 'Accepted', icon: CircleCheck, variant: 'outline' },
+  online_preparing: { label: 'Packing', icon: Package, variant: 'outline' },
+  online_picked_up: { label: 'With rider', icon: Bike, variant: 'outline' },
+  online_out_for_delivery: { label: 'On the way', icon: Bike, variant: 'outline' },
+  online_delivered: { label: 'Delivered', icon: PackageCheck, variant: 'outline', className: SUCCESS },
+  online_cancelled: { label: 'Cancelled', icon: CircleX, variant: 'secondary' },
 });
 
 /** One badge style per status (icon + text, so color is never the only signal). */

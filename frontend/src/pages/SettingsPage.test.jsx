@@ -41,6 +41,22 @@ const routes = {
     status: 200,
     body: { data: { accounts: [cashAccount, walletAccount] } },
   },
+  'GET /api/online-store': {
+    status: 200,
+    body: {
+      data: {
+        connection: {
+          status: 'not_connected',
+          url: '',
+          hasKey: false,
+          keyHint: '',
+          business: null,
+          connectedAt: null,
+          lastCheck: null,
+        },
+      },
+    },
+  },
 };
 
 async function replaceValue(user, label, value) {
