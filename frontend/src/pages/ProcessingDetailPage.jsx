@@ -26,7 +26,7 @@ function ProcessingDetail({ order }) {
   const timeZone = settings?.timezone;
   const money = (paisa) => (Number.isInteger(paisa) ? formatMoney(paisa, currencyLabel) : null);
   const rate = (paisa, unitType) =>
-    Number.isInteger(paisa) ? formatRate(paisa, unitType, currencyLabel) : null;
+    Number.isFinite(paisa) ? formatRate(paisa, unitType, currencyLabel) : null;
   // `'receive' | 'cancel'` while a dialog is open.
   const [dialog, setDialog] = useState(null);
   const { output, received, cancelled } = order;

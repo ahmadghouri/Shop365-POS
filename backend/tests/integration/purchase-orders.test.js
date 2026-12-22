@@ -626,9 +626,9 @@ describe('POST /api/purchase-orders/:purchaseOrderId/receive', () => {
     expect(await stockOf(daal)).toEqual({ warehouse: 14_600, shop: 1000 });
 
     // Rs 4600 over 9.6 kg = Rs 479.17 per kg; (6 kg x 400 + 9.6 kg x 479.17) / 15.6 kg = Rs 448.72
-    expect(await costsOf(daal)).toEqual({ avgCost: 44_872, lastCost: 47_917 });
+    expect(await costsOf(daal)).toEqual({ avgCost: 44_871.8, lastCost: 47_916.67 });
     const movement = await StockMovement.findOne({ product: daal._id }).lean();
-    expect(movement).toMatchObject({ quantity: 9600, unitCost: 47_917 });
+    expect(movement).toMatchObject({ quantity: 9600, unitCost: 47_916.67 });
   });
 
   it('matches a line id however the client typed its letter case', async () => {
@@ -922,7 +922,7 @@ describe('purchase taxes', () => {
     expect(await balanceOf(supplier)).toBe(409_999);
 
     // Daal: (Rs 2000 + Rs 733.34) over the 4.8 kg stocked = Rs 569.45/kg.
-    expect((await costsOf(daal)).lastCost).toBe(56_945);
+    expect((await costsOf(daal)).lastCost).toBe(56_944.58);
     // Oil: (Rs 999.99 + Rs 366.66) / 3 = Rs 455.55 each.
     expect((await costsOf(oil)).lastCost).toBe(45_555);
   });
@@ -1182,7 +1182,7 @@ describe('purchase order pack lines', () => {
     expect(lineOf(received, 'Offer')).toMatchObject({ receivedQuantity: 24, kaatQuantity: 4 });
     expect(await stockOf(surf)).toEqual({ warehouse: 10 + 12 + 20, shop: 0 });
     // (10 x Rs 400 + 12 x Rs 420 + 24 x Rs 360 billed for 20 stocked) / 42 = Rs 420.95
-    expect(await costsOf(surf)).toEqual({ avgCost: 42_095, lastCost: 43_200 });
+    expect(await costsOf(surf)).toEqual({ avgCost: 42_095.24, lastCost: 43_200 });
     const movements = await StockMovement.find({ product: surf._id }).sort({ _id: 1 }).lean();
     expect(movements.map(({ quantity, unitCost }) => ({ quantity, unitCost }))).toEqual([
       { quantity: 12, unitCost: 42_000 },
@@ -1263,7 +1263,7 @@ describe('purchase discount', () => {
     expect(received.items.map((item) => item.discountAmount)).toEqual([6_667, 3_333]);
     expect(await balanceOf(supplier)).toBe(289_999);
     // Daal: (Rs 2000 - Rs 66.67) / 5 kg = Rs 386.67/kg.
-    expect((await costsOf(daal)).lastCost).toBe(38_667);
+    expect((await costsOf(daal)).lastCost).toBe(38_666.6);
   });
 
   it('edits and removes the discount of a draft', async () => {

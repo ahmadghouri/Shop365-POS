@@ -210,6 +210,7 @@ export function AdjustStockDialog({ product, onClose }) {
           >
             <MoneyInput
               currencyLabel={settings?.currencyLabel}
+              decimals={4}
               value={values.unitCost}
               onChange={(unitCost) => set({ unitCost })}
             />

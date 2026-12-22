@@ -1,10 +1,9 @@
 const { z } = require('zod');
 const { LOCATIONS } = require('../models/Stock');
 const { MOVEMENT_TYPES, ADJUSTMENT_REASONS } = require('../models/StockMovement');
-const { objectId, paginationQuery } = require('./common.validators');
+const { objectId, paginationQuery, unitCostField } = require('./common.validators');
 
 const MAX_QUANTITY = 1_000_000;
-const MAX_COST = 10_000_000;
 const MAX_TRANSFER_ITEMS = 200;
 
 // Reasons that bring stock in: they need a positive change and may carry a cost and an expiry date.
@@ -52,11 +51,7 @@ const createAdjustmentBody = z
     reason: z.enum(ADJUSTMENT_REASONS, {
       error: `Reason must be one of: ${ADJUSTMENT_REASONS.join(', ')}`,
     }),
-    unitCost: z
-      .int('Cost must be in whole paisa')
-      .min(0, 'Cost cannot be negative')
-      .max(MAX_COST, 'Cost is too large')
-      .optional(),
+    unitCost: unitCostField().optional(),
     expiryDate: dateOnly.optional(),
     batchId: objectId('batch id').optional(),
     note: note.optional(),

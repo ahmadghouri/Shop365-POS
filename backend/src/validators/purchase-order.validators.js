@@ -1,7 +1,7 @@
 const { z } = require('zod');
 const { BASIS_POINTS } = require('../lib/pricing');
 const { PO_STATUSES, PURCHASE_TAX_TYPES } = require('../models/PurchaseOrder');
-const { objectId, paginationQuery } = require('./common.validators');
+const { objectId, paginationQuery, unitCostField } = require('./common.validators');
 const { amount, paymentDetails } = require('./supplier.validators');
 
 const MAX_ITEMS = 200;
@@ -15,10 +15,7 @@ const quantity = z
   .int('Quantity must be a whole number')
   .min(1, 'Quantity must be at least 1')
   .max(MAX_QUANTITY, 'Quantity is too large');
-const unitCost = z
-  .int('Cost must be in whole paisa')
-  .min(0, 'Cost cannot be negative')
-  .max(MAX_COST, 'Cost is too large');
+const unitCost = unitCostField();
 const dateOnly = z.iso.date('Use the format YYYY-MM-DD');
 const notes = z.string().trim().max(1000, 'Notes are too long');
 

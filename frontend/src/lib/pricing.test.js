@@ -24,6 +24,10 @@ const LINE_TOTAL_CASES = [
   [1, 1_500, 'volume', 2],
   [3, 5_000, 'piece', 15_000],
   [0, 5_000, 'piece', 0],
+  // Unit costs keep 2 decimals of a paisa; the amount rounds to whole paisa.
+  [3, 4_444.3, 'piece', 13_333],
+  [500, 4_444.35, 'weight', 2_222],
+  [1_000, 4_444.35, 'weight', 4_444],
 ];
 
 const UNIT_PRICE_CASES = [
@@ -75,7 +79,7 @@ const SPLIT_BY_WEIGHT_CASES = [
 
 const LANDED_UNIT_COST_CASES = [
   [{ quantity: 50_000, unitCost: 40_000, taxAmount: 400_000, unitType: 'weight', stockedQuantity: 50_000 }, 48_000],
-  [{ quantity: 5000, unitCost: 40_000, taxAmount: 73_334, unitType: 'weight', stockedQuantity: 4800 }, 56_945],
+  [{ quantity: 5000, unitCost: 40_000, taxAmount: 73_334, unitType: 'weight', stockedQuantity: 4800 }, 56_944.58],
   [{ quantity: 3, unitCost: 33_333, taxAmount: 36_666, unitType: 'piece', stockedQuantity: 3 }, 45_555],
   [{ quantity: 1000, unitCost: 42_000, taxAmount: 0, unitType: 'volume', stockedQuantity: 1000 }, 42_000],
 ];
@@ -139,7 +143,7 @@ describe('pricing', () => {
 
   it('landedUnitCost takes the discount off and never goes below 0', () => {
     const line = { quantity: 5000, unitCost: 40_000, taxAmount: 0, unitType: 'weight', stockedQuantity: 5000 };
-    expect(landedUnitCost({ ...line, discountAmount: 6_667 })).toBe(38_667);
+    expect(landedUnitCost({ ...line, discountAmount: 6_667 })).toBe(38_666.6);
     expect(landedUnitCost({ ...line, discountAmount: 300_000 })).toBe(0);
   });
 });

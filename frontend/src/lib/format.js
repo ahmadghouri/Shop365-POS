@@ -7,6 +7,11 @@ const moneyFormatter = new Intl.NumberFormat(LOCALE, {
   maximumFractionDigits: 2,
   trailingZeroDisplay: 'stripIfInteger',
 });
+// A unit cost can carry decimals of a paisa: up to 4 decimals of a rupee.
+const costFormatter = new Intl.NumberFormat(LOCALE, {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 4,
+});
 const quantityFormatter = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 3 });
 
 // Base unit, and the larger unit used from 1000 base units up.
@@ -36,12 +41,16 @@ function formatDateValue(value, options, timeZone) {
   return getDateFormatter(options, dateOnly ? 'UTC' : timeZone).format(date);
 }
 
-/** Integer paisa to text: 125050 -> "Rs 1,250.50", 125000 -> "Rs 1,250", -40 -> "-Rs 0.40". */
+/**
+ * Paisa to text: 125050 -> "Rs 1,250.50", 125000 -> "Rs 1,250", -40 -> "-Rs 0.40".
+ * A unit cost with decimals of a paisa keeps them: 4444.3 -> "Rs 44.443".
+ */
 export function formatMoney(paisa, currencyLabel = 'Rs') {
   if (!Number.isFinite(paisa)) return '';
 
   const sign = paisa < 0 ? '-' : '';
-  return `${sign}${currencyLabel} ${moneyFormatter.format(Math.abs(paisa) / 100)}`;
+  const formatter = Number.isInteger(paisa) ? moneyFormatter : costFormatter;
+  return `${sign}${currencyLabel} ${formatter.format(Math.abs(paisa) / 100)}`;
 }
 
 /** Integer base units to text: "750 g", "1.25 kg", "500 ml", "1.5 L", "1 pc", "3 pcs". */

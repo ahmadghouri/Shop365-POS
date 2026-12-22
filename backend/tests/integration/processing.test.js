@@ -358,7 +358,7 @@ describe('POST /api/inventory/processing/:processingId/receive', () => {
         kaat: 500,
         expiryDate: '2027-06-30T00:00:00.000Z',
         processingCost: 10_000,
-        unitCost: 22_105,
+        unitCost: 22_105.26,
         account: { id: String(account._id), name: 'Galla' },
         salePrice: null,
         note: 'Fine grind',
@@ -369,12 +369,12 @@ describe('POST /api/inventory/processing/:processingId/receive', () => {
     });
     expect(await stockAt(besan)).toBe(14_500);
     // (5 kg x Rs 250 + 9.5 kg x Rs 221.05) / 14.5 kg = Rs 231.03 per kg; this batch is the last cost.
-    expect(await productOf(besan)).toMatchObject({ avgCost: 23_103, lastCost: 22_105 });
+    expect(await productOf(besan)).toMatchObject({ avgCost: 23_103.45, lastCost: 22_105.26 });
     expect(await StockMovement.findOne({ type: 'processing_in' }).lean()).toMatchObject({
       location: 'warehouse',
       quantity: 9500,
       balanceAfter: 14_500,
-      unitCost: 22_105,
+      unitCost: 22_105.26,
     });
     expect(await StockBatch.find({ product: besan._id }).lean()).toMatchObject([
       { location: 'warehouse', quantity: 9500, expiryDate: new Date('2027-06-30') },
@@ -394,7 +394,7 @@ describe('POST /api/inventory/processing/:processingId/receive', () => {
     ).toEqual([
       { field: 'receivedQuantity', from: null, to: 9500, unitType: 'weight' },
       { field: 'kaat', from: null, to: 500, unitType: 'weight' },
-      { field: 'avgCost', from: 25_000, to: 23_103 },
+      { field: 'avgCost', from: 25_000, to: 23_103.45 },
     ]);
   });
 
@@ -421,11 +421,11 @@ describe('POST /api/inventory/processing/:processingId/receive', () => {
     expect(response.body.data.processingOrder.received).toMatchObject({
       kaat: null,
       processingCost: 0,
-      unitCost: 51_724,
+      unitCost: 51_724.14,
       account: null,
     });
     expect(await stockAt(powder, 'shop')).toBe(2900);
-    expect((await productOf(powder)).avgCost).toBe(51_724);
+    expect((await productOf(powder)).avgCost).toBe(51_724.14);
   });
 
   it('keeps the output costs when nothing sent had a cost and there is no charge', async () => {

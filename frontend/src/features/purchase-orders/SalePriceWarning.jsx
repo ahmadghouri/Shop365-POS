@@ -13,7 +13,7 @@ function linesAboveSalePrice(lines, unitCosts, products = []) {
   return lines.flatMap((line, index) => {
     const cost = unitCosts[index];
     const salePrice = byId.get(line.productId)?.salePrice;
-    return Number.isInteger(cost) && Number.isInteger(salePrice) && cost > salePrice
+    return Number.isFinite(cost) && Number.isInteger(salePrice) && cost > salePrice
       ? [{ line, cost, salePrice }]
       : [];
   });

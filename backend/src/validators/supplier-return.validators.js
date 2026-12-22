@@ -1,9 +1,8 @@
 const { z } = require('zod');
 const { LOCATIONS } = require('../models/Stock');
-const { objectId, paginationQuery } = require('./common.validators');
+const { objectId, paginationQuery, unitCostField } = require('./common.validators');
 
 const MAX_QUANTITY = 1_000_000;
-const MAX_COST = 10_000_000;
 const MAX_RETURN_ITEMS = 100;
 
 const returnItem = z
@@ -14,11 +13,7 @@ const returnItem = z
       .min(1, 'Quantity must be at least 1')
       .max(MAX_QUANTITY, 'Quantity is too large'),
     // Paisa per kg, per L or per piece. Left out: the last received cost from this supplier.
-    unitCost: z
-      .int('Cost must be in whole paisa')
-      .min(0, 'Cost cannot be negative')
-      .max(MAX_COST, 'Cost is too large')
-      .optional(),
+    unitCost: unitCostField().optional(),
   })
   .strict();
 

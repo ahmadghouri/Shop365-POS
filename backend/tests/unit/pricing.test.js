@@ -9,6 +9,7 @@ const {
   purchaseTaxAmounts,
   splitByWeight,
   landedUnitCost,
+  costPerPriceUnit,
 } = require('../../src/lib/pricing');
 
 // Same fixture table as frontend/src/lib/pricing.test.js.
@@ -25,6 +26,10 @@ const LINE_TOTAL_CASES = [
   [1, 1_500, 'volume', 2],
   [3, 5_000, 'piece', 15_000],
   [0, 5_000, 'piece', 0],
+  // Unit costs keep 2 decimals of a paisa; the amount rounds to whole paisa.
+  [3, 4_444.3, 'piece', 13_333],
+  [500, 4_444.35, 'weight', 2_222],
+  [1_000, 4_444.35, 'weight', 4_444],
 ];
 
 const UNIT_PRICE_CASES = [
@@ -76,7 +81,7 @@ const SPLIT_BY_WEIGHT_CASES = [
 
 const LANDED_UNIT_COST_CASES = [
   [{ quantity: 50_000, unitCost: 40_000, taxAmount: 400_000, unitType: 'weight', stockedQuantity: 50_000 }, 48_000],
-  [{ quantity: 5000, unitCost: 40_000, taxAmount: 73_334, unitType: 'weight', stockedQuantity: 4800 }, 56_945],
+  [{ quantity: 5000, unitCost: 40_000, taxAmount: 73_334, unitType: 'weight', stockedQuantity: 4800 }, 56_944.58],
   [{ quantity: 3, unitCost: 33_333, taxAmount: 36_666, unitType: 'piece', stockedQuantity: 3 }, 45_555],
   [{ quantity: 1000, unitCost: 42_000, taxAmount: 0, unitType: 'volume', stockedQuantity: 1000 }, 42_000],
 ];
@@ -122,10 +127,12 @@ describe('pricing', () => {
     [{ onHand: 1000, avgCost: 40000, quantity: 1000, unitCost: 50000 }, 45000],
     [{ onHand: 3000, avgCost: 50000, quantity: 1000, unitCost: 40000 }, 47500],
     [{ onHand: 0, avgCost: 0, quantity: 500, unitCost: 41000 }, 41000],
-    // 2 * 100 + 1 * 101 = 301 over 3 pieces: 100.33 rounds to 100.
-    [{ onHand: 2, avgCost: 100, quantity: 1, unitCost: 101 }, 100],
-    // 1 * 100 + 1 * 101 = 201 over 2 pieces: 100.5 rounds half up to 101.
-    [{ onHand: 1, avgCost: 100, quantity: 1, unitCost: 101 }, 101],
+    // 2 * 100 + 1 * 101 = 301 over 3 pieces: 100.333 keeps a hundredth of a paisa, 100.33.
+    [{ onHand: 2, avgCost: 100, quantity: 1, unitCost: 101 }, 100.33],
+    // 1 * 100 + 1 * 101 = 201 over 2 pieces: 100.5 stays 100.5.
+    [{ onHand: 1, avgCost: 100, quantity: 1, unitCost: 101 }, 100.5],
+    // 1 * 100 + 2 * 101 = 302 over 3 pieces: 100.6667 rounds half up to 100.67.
+    [{ onHand: 1, avgCost: 100, quantity: 2, unitCost: 101 }, 100.67],
     // Stock below zero is already sold: only the new stock counts, even when the sum is 0.
     [{ onHand: -3, avgCost: 100, quantity: 50, unitCost: 200 }, 200],
     [{ onHand: -50, avgCost: 100, quantity: 50, unitCost: 80 }, 80],
@@ -157,7 +164,20 @@ describe('pricing', () => {
 
   it('landedUnitCost takes the discount off and never goes below 0', () => {
     const line = { quantity: 5000, unitCost: 40_000, taxAmount: 0, unitType: 'weight', stockedQuantity: 5000 };
-    expect(landedUnitCost({ ...line, discountAmount: 6_667 })).toBe(38_667);
+    expect(landedUnitCost({ ...line, discountAmount: 6_667 })).toBe(38_666.6);
     expect(landedUnitCost({ ...line, discountAmount: 300_000 })).toBe(0);
+  });
+
+  it('keeps unit costs to a hundredth of a paisa (4 decimals of a rupee)', () => {
+    // 9 pcs for Rs 400: Rs 44.4444 each.
+    expect(costPerPriceUnit(40_000, 9, 'piece')).toBe(4_444.44);
+    expect(costPerPriceUnit(10_000, 750, 'weight')).toBe(13_333.33);
+    const line = { quantity: 3, unitCost: 4_444.3, taxAmount: 0, unitType: 'piece', stockedQuantity: 3 };
+    expect(landedUnitCost(line)).toBe(4_444.3);
+    expect(landedUnitCost({ ...line, taxAmount: 100 })).toBe(4_477.63);
+    expect(weightedAverageCost({ onHand: 3, avgCost: 4_444.3, quantity: 1, unitCost: 5_000 })).toBe(
+      4_583.23,
+    );
+    expect(weightedAverageCost({ onHand: 0, avgCost: 0, quantity: 5, unitCost: 4_444.3 })).toBe(4_444.3);
   });
 });

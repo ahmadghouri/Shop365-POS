@@ -57,6 +57,14 @@ what a user cannot use.
 ## Money and quantities
 
 - Money is stored as whole **paisa** (Rs 12.50 is `1250`). No floating point.
+- **Unit costs** (`avgCost`, `lastCost` and every `unitCost` per kg, L or piece)
+  may also carry 2 decimals of a paisa, so up to 4 decimals of a rupee: Rs 44.443
+  is `4444.3`. Sale prices, unit prices, bills, payments and supplier amounts stay
+  whole paisa. Cost maths runs on whole hundredths of a paisa (exact, no float
+  drift): weighted averages, landed costs (tax, discount, kaat), conversion and
+  processing costs keep that precision, and only an amount (a line cost, stock
+  value, profit) rounds half up to whole paisa. A cost with more decimals is
+  rejected with a message, in the API (400) and in the cost inputs.
 - Quantities are whole **base units**: grams (weight), millilitres (volume) or
   pieces.
 - A product's `salePrice` is per kg, per L or per piece. A line costs
