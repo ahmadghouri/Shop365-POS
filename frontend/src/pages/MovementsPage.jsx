@@ -74,13 +74,18 @@ export function MovementsPage() {
       id: 'by',
       header: 'By',
       className: 'hidden pl-6 lg:table-cell',
-      cell: (movement) => movement.createdBy.name ?? '-',
+      // The order sync makes an online sale by itself, in the name of the owner's account.
+      cell: (movement) =>
+        movement.onlineOrder && movement.type === 'sale'
+          ? 'Shop365'
+          : (movement.createdBy.name ?? '-'),
     },
     {
       id: 'note',
       header: 'Note',
       className: 'hidden max-w-60 truncate lg:table-cell',
-      cell: (movement) => movement.note || '-',
+      cell: (movement) =>
+        movement.note || (movement.onlineOrder ? `Order ${movement.onlineOrder}` : '-'),
     },
   ];
 

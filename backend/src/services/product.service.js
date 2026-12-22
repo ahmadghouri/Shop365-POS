@@ -16,6 +16,7 @@ const { StockCount } = require('../models/StockCount');
 const { StockMovement } = require('../models/StockMovement');
 const { getSettings } = require('./settings.service');
 const stockService = require('./stock.service');
+const { heldQuantities } = require('./online-order.service');
 
 const CATALOG_LIMIT = 5000;
 const NAME_ORDER = Object.freeze({ name: 1, _id: 1 });
@@ -251,15 +252,17 @@ async function getCatalog({ includeCost }) {
     .lean();
 
   const productIds = products.map((product) => product._id);
-  const [levels, expired] = await Promise.all([
+  const [levels, expired, held] = await Promise.all([
     stockService.getStockLevels(productIds),
     stockService.findProductsWithExpiredStock(productIds),
+    heldQuantities(productIds),
   ]);
 
   return products.map((product) => {
     const id = String(product._id);
     return toCatalogProduct(product, {
       shopQuantity: levels.get(id).shop.quantity,
+      heldOnline: held.get(id) ?? 0,
       hasExpiredStock: expired.has(id),
       includeCost,
     });

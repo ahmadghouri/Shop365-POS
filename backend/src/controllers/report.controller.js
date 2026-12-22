@@ -35,6 +35,11 @@ async function supplierPayables(req, res) {
   res.json({ data: report });
 }
 
+async function deliveryCharges(req, res) {
+  const report = await reportService.deliveryCharges(req.validated.query);
+  res.json({ data: report });
+}
+
 async function kaat(req, res) {
   const report = await reportService.kaat(req.validated.query);
   res.json({ data: report });
@@ -95,6 +100,7 @@ async function productPriceChanges(req, res) {
 }
 
 module.exports = {
+  deliveryCharges,
   salesSummary,
   xReport,
   salesByDay,

@@ -50,8 +50,23 @@ describe('MovementsPage', () => {
             createdBy: managerRef,
             createdAt: '2026-12-01T05:00:00.000Z',
           },
+          {
+            id: 'movement-3',
+            product: daalRef,
+            location: 'shop',
+            type: 'sale',
+            quantity: -500,
+            balanceAfter: 3000,
+            unitCost: null,
+            reason: null,
+            note: '',
+            ref: { kind: 'sale', id: 'sale-9' },
+            onlineOrder: 'S365-B90001',
+            createdBy: managerRef,
+            createdAt: '2026-12-01T04:00:00.000Z',
+          },
         ],
-        pagination: onePage(2),
+        pagination: onePage(3),
       }),
     });
     renderApp('/inventory/movements');
@@ -62,6 +77,10 @@ describe('MovementsPage', () => {
     const stockInRow = screen.getByText('+2 kg').closest('tr');
     expect(within(stockInRow).getByText('Adjustment: Stock in')).toBeInTheDocument();
     expect(within(stockInRow).getByText('22 kg')).toBeInTheDocument();
+    const onlineRow = screen.getByText('-500 g').closest('tr');
+    expect(within(onlineRow).getByText('Sale (Shop365 online)')).toBeInTheDocument();
+    expect(within(onlineRow).getByText('Shop365')).toBeInTheDocument();
+    expect(within(onlineRow).getByText('Order S365-B90001')).toBeInTheDocument();
   });
 });
 

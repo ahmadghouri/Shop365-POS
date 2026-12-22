@@ -310,6 +310,10 @@ describe('SalesPage day report', () => {
       },
       byCashier: [{ cashier: { id: 'u1', name: 'Ali' }, saleCount: 2, netSales: 195000 }],
       byDay: [],
+      byChannel: [
+        { channel: 'till', saleCount: 2, netSales: 195000, refunds: 15000 },
+        { channel: 'online', saleCount: 1, netSales: 70000, refunds: 0 },
+      ],
       byPaymentMethod: [
         { method: 'cash', saleCount: 1, received: 95000, refunds: 15000, net: 80000 },
         { method: 'card', saleCount: 1, received: 100000, refunds: 0, net: 100000 },
@@ -376,13 +380,14 @@ describe('SalesPage day report', () => {
     await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
     const printed = document.querySelector('.print-area');
     for (const text of [
-      'DAILY SALES REPORT',
+      'Daily Sales Report',
       'Bills2',
       'DiscountsRs 50',
       'RefundsRs 150',
       'After refundsRs 1,800',
       'CashRs 800',
       'CardRs 1,000',
+      'Shop365 online (1)Rs 700',
       'Ali (2)Rs 1,950',
       'All bills (3)',
       'INV-000003 VOIDRs 300',
@@ -393,7 +398,7 @@ describe('SalesPage day report', () => {
       'Ali · 2 pcs · Quantity lowered · not sold',
       'Total void (2 items)Rs 450',
       'Ali (2)Rs 450',
-      `By ${manager.name}`,
+      `Printed by:${manager.name}`,
     ]) {
       expect(printed).toHaveTextContent(text);
     }
@@ -438,6 +443,7 @@ describe('SalesPage day report', () => {
         earlierBillsVoided: 20_000,
         cashInDrawer: 8_030_000,
         voidItems: { count: 8, amount: 267_000 },
+        online: { count: 3, amount: 288_000 },
       }),
     });
     const { user } = renderApp('/sales');
@@ -463,6 +469,7 @@ describe('SalesPage day report', () => {
       'Cash in Drawer:80,300.00',
       'Canceled (Void) Count:8',
       'Receipt Count:136',
+      'Online Sale (3):2,880.00',
     ]) {
       expect(printed).toHaveTextContent(text);
     }
@@ -476,6 +483,81 @@ describe('SalesPage day report', () => {
 
     expect(await screen.findByRole('link', { name: 'INV-000001' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Print/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('online sales', () => {
+  const onlineRow = {
+    ...saleRow,
+    id: 'sale-9',
+    invoiceNo: 'INV-000009',
+    cashier: { id: superAdmin.id, name: 'Shop365 online' },
+    paymentMethod: 'online',
+    channel: 'online',
+    onlineNumber: 'S365-B90001',
+  };
+
+  it('filters by channel and shows the Shop365 order number', async () => {
+    const fetchMock = mockApi({
+      ...signedInAs(manager),
+      [`GET /api/sales?page=1&dateFrom=${today}&dateTo=${today}`]: ok({
+        sales: [saleRow],
+        pagination: onePage(1),
+      }),
+      [`GET /api/sales?page=1&dateFrom=${today}&dateTo=${today}&channel=online`]: ok({
+        sales: [onlineRow],
+        pagination: onePage(1),
+      }),
+    });
+    const { user } = renderApp('/sales');
+
+    await screen.findByRole('link', { name: 'INV-000001' });
+    await user.click(screen.getByRole('combobox', { name: 'Filter by channel' }));
+    await user.click(await screen.findByRole('option', { name: 'Online (Shop365)' }));
+
+    const link = await screen.findByRole('link', { name: 'INV-000009' });
+    const row = within(link.closest('tr'));
+    expect(row.getByText('Online S365-B90001')).toBeInTheDocument();
+    expect(row.getByText('Shop365')).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('channel=online'),
+      expect.anything(),
+    );
+  });
+
+  it('shows the Shop365 order and money account, with no void or return', async () => {
+    const onlineSale = {
+      ...sale,
+      id: 'sale-9',
+      invoiceNo: 'INV-000009',
+      cashier: onlineRow.cashier,
+      paymentMethod: 'online',
+      paymentReference: 'S365-B90001',
+      cashReceived: 0,
+      change: 0,
+      channel: 'online',
+      online: {
+        orderId: 'order-1',
+        number: 'S365-B90001',
+        paymentMethod: 'cash_on_delivery',
+        deliveryFee: 10000,
+        accountId: 'acc-1',
+        accountName: 'Shop365 online',
+        otherItems: [{ title: 'Gift wrap', quantity: 2, lineTotal: 1000 }],
+      },
+    };
+    mockApi({ ...signedInAs(superAdmin), 'GET /api/sales/sale-9': ok({ sale: onlineSale }) });
+    renderApp('/sales/sale-9');
+
+    // The receipt in the print area shows the order number too, instead of a cashier.
+    const [order] = await screen.findAllByText('Shop365 order');
+    expect(order.nextSibling).toHaveTextContent('S365-B90001');
+    expect(screen.getByText('Payment').nextSibling).toHaveTextContent('Shop365, Cash on delivery');
+    expect(screen.getByText('Money account').nextSibling).toHaveTextContent('Shop365 online');
+    expect(screen.queryByText('Cashier')).not.toBeInTheDocument();
+    expect(screen.getByText(/Gift wrap × 2/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Void sale' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Return items' })).not.toBeInTheDocument();
   });
 });
 

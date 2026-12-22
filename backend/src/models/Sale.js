@@ -8,6 +8,11 @@ const SALE_STATUSES = Object.freeze(['completed', 'voided', 'return']);
 const RECEIPT_NUMBER_PATTERN = /^(INV|OFF)-/i;
 // One method per bill. Sales saved before payment methods existed have none and count as cash.
 const PAYMENT_METHODS = Object.freeze(['cash', 'jazzcash', 'easypaisa', 'bank', 'card']);
+// Where a sale was made: the shop counter, or a delivered Shop365 order (docs/ONLINE-STORE-FLOW.md 4.6).
+// Sales saved before channels existed have none and count as till sales.
+const SALE_CHANNELS = Object.freeze(['till', 'online']);
+// An online sale is paid on Shop365, so it has no till method; `online.paymentMethod` names it.
+const SALE_PAYMENT_METHODS = Object.freeze([...PAYMENT_METHODS, 'online']);
 
 /** One sold line. Money is in paisa and quantities are in base units (g, ml, pcs). */
 const saleItemSchema = new Schema({
@@ -71,6 +76,32 @@ const saleVoidSchema = new Schema(
   { _id: false },
 );
 
+/** A Shop365 order line with no POS product: its money is in the bill, it takes no stock. */
+const otherItemSchema = new Schema(
+  {
+    title: { type: String, default: '' },
+    quantity: { type: Number, required: true },
+    lineTotal: { type: Number, required: true },
+  },
+  { _id: false },
+);
+
+/** The Shop365 order an online sale came from, and the account its money went to. */
+const saleOnlineSchema = new Schema(
+  {
+    order: { type: Schema.Types.ObjectId, ref: 'OnlineOrder', required: true },
+    number: { type: String, required: true },
+    paymentMethod: { type: String, required: true },
+    deliveryFee: { type: Number, default: 0 },
+    // The part of the fee the shop keeps, as its own rider delivered. In the account, not in `total`.
+    deliveryIncome: { type: Number, default: 0 },
+    account: { type: Schema.Types.ObjectId, ref: 'MoneyAccount', default: null },
+    accountName: { type: String, default: null },
+    otherItems: { type: [otherItemSchema], default: [] },
+  },
+  { _id: false },
+);
+
 /** A completed till sale. Returns are embedded because they always belong to one sale. */
 const saleSchema = new Schema(
   {
@@ -84,7 +115,7 @@ const saleSchema = new Schema(
     roundOff: { type: Number, default: 0 },
     total: { type: Number, required: true },
     // A non-cash bill records 0 cash received and 0 change; refunds go back by the same method.
-    paymentMethod: { type: String, enum: PAYMENT_METHODS, default: 'cash' },
+    paymentMethod: { type: String, enum: SALE_PAYMENT_METHODS, default: 'cash' },
     paymentReference: { type: String, default: null },
     cashReceived: { type: Number, required: true },
     change: { type: Number, required: true },
@@ -99,6 +130,9 @@ const saleSchema = new Schema(
     // A sale the till made offline: its temporary slip number (OFF-K7Q2-000001) and when it synced.
     offlineNo: { type: String },
     syncedAt: { type: Date },
+    channel: { type: String, enum: SALE_CHANNELS, default: 'till' },
+    // Set only on an online sale.
+    online: { type: saleOnlineSchema, default: null },
   },
   { timestamps: true },
 );
@@ -110,6 +144,12 @@ saleSchema.index({ status: 1, createdAt: -1 });
 saleSchema.index({ 'returns.createdAt': 1 }, { sparse: true });
 // Khata statements.
 saleSchema.index({ customer: 1, createdAt: 1 });
+// One online sale per Shop365 order; the Sales page filters by channel.
+saleSchema.index(
+  { 'online.order': 1 },
+  { unique: true, partialFilterExpression: { 'online.order': { $type: 'objectId' } } },
+);
+saleSchema.index({ channel: 1, createdAt: -1 });
 // One product's sales history and report.
 saleSchema.index({ 'items.product': 1, createdAt: -1 });
 // Only offline sales have a slip number.
@@ -119,6 +159,28 @@ saleSchema.index(
 );
 
 const toUserRef = (id, name) => ({ id: String(id), name });
+
+const channelOf = (sale) => sale.channel ?? 'till';
+
+function toPublicOnline(online) {
+  if (!online) {
+    return null;
+  }
+  return {
+    orderId: String(online.order),
+    number: online.number,
+    paymentMethod: online.paymentMethod,
+    deliveryFee: online.deliveryFee ?? 0,
+    deliveryIncome: online.deliveryIncome ?? 0,
+    accountId: online.account ? String(online.account) : null,
+    accountName: online.accountName ?? null,
+    otherItems: (online.otherItems ?? []).map((item) => ({
+      title: item.title,
+      quantity: item.quantity,
+      lineTotal: item.lineTotal,
+    })),
+  };
+}
 
 function toPublicSaleItem(item, includeCost) {
   return {
@@ -193,6 +255,8 @@ function toPublicSale(sale, { includeCost = false } = {}) {
     customerBalance: sale.customerBalance ?? null,
     offlineNo: sale.offlineNo ?? null,
     syncedAt: sale.syncedAt ?? null,
+    channel: channelOf(sale),
+    online: toPublicOnline(sale.online),
     createdAt: sale.createdAt,
   };
 }
@@ -208,6 +272,8 @@ function toPublicSaleSummary(sale) {
     paymentMethod: sale.paymentMethod ?? 'cash',
     status: sale.status,
     offlineNo: sale.offlineNo ?? null,
+    channel: channelOf(sale),
+    onlineNumber: sale.online?.number ?? null,
     createdAt: sale.createdAt,
   };
 }
@@ -219,6 +285,8 @@ module.exports = {
   SALE_STATUSES,
   RECEIPT_NUMBER_PATTERN,
   PAYMENT_METHODS,
+  SALE_CHANNELS,
+  SALE_PAYMENT_METHODS,
   toPublicSale,
   toPublicReturn,
   toPublicSaleSummary,

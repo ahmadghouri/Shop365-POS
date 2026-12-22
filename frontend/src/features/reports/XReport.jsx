@@ -5,8 +5,8 @@ import { PrintOnce } from '@/components/PrintOnce';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { PAYMENT_METHOD_LABELS } from '@/features/sales/payment-methods';
-import { formatDate, formatDateTime } from '@/lib/format';
 import { reportService } from '@/services/report.service';
+import { ReportSlip, Row, Rows } from './slip-parts';
 
 const AMOUNT_FORMAT = new Intl.NumberFormat('en-US', {
   minimumFractionDigits: 2,
@@ -16,27 +16,6 @@ const AMOUNT_FORMAT = new Intl.NumberFormat('en-US', {
 const amount = (paisa) => AMOUNT_FORMAT.format(paisa / 100);
 /** Money that goes out, in brackets. */
 const minus = (paisa) => (paisa === 0 ? amount(0) : `(${amount(paisa)})`);
-
-/** `strong`: a total, with a line above it. */
-function Row({ label, value, strong = false }) {
-  return (
-    <div
-      className={`flex justify-between gap-2${strong ? ' border-t border-black font-bold' : ''}`}
-    >
-      <dt>{label}</dt>
-      <dd className="tabular-nums">{value}</dd>
-    </div>
-  );
-}
-
-function Rows({ title, children }) {
-  return (
-    <section className="grid gap-0.5">
-      {title && <p className="border-y border-black text-center font-bold">{title}</p>}
-      <dl className="grid gap-0.5 px-1">{children}</dl>
-    </section>
-  );
-}
 
 const NUMBER = 'text-right tabular-nums';
 
@@ -80,34 +59,18 @@ const sumRows = (rows) =>
  * department, then the summary down to the cash in the drawer.
  */
 export function XReport({ range, report, settings, printedBy, printedAt }) {
-  const { departments, summary, payments, voidItems } = report;
+  const { departments, summary, payments, voidItems, online } = report;
   const sold = sumRows(departments.sales);
   const refunded = sumRows(departments.refunds);
 
   return (
-    <div className="mx-auto grid w-[72mm] gap-2 font-sans text-[11px] leading-tight text-black">
-      <div className="text-center">
-        <p className="border-b-4 border-double border-black text-base font-bold uppercase">
-          {settings?.shopName}
-        </p>
-        {settings?.address && <p>{settings.address}</p>}
-        {settings?.phone && <p>PH: {settings.phone}</p>}
-        <p className="pt-1 text-base font-bold">X-Report</p>
-      </div>
-
-      <dl className="grid grid-cols-[auto_1fr] gap-x-2">
-        <dt className="font-bold">FROM:</dt>
-        <dd>{formatDate(range.dateFrom)}</dd>
-        <dt className="font-bold">TO:</dt>
-        <dd>{formatDate(range.dateTo)}</dd>
-        <dt className="font-bold">Cashier:</dt>
-        <dd>All cashiers</dd>
-        <dt className="font-bold">Printed by:</dt>
-        <dd>{printedBy}</dd>
-        <dt className="font-bold">Printed at:</dt>
-        <dd>{formatDateTime(printedAt, settings?.timezone)}</dd>
-      </dl>
-
+    <ReportSlip
+      title="X-Report"
+      range={range}
+      settings={settings}
+      printedBy={printedBy}
+      printedAt={printedAt}
+    >
       <table className="w-full">
         <thead>
           <tr className="border border-black">
@@ -189,8 +152,12 @@ export function XReport({ range, report, settings, printedBy, printedAt }) {
         <Row label="Canceled (Void) Count:" value={voidItems.count} />
         <Row label="Receipt Count:" value={summary.saleCount} />
       </Rows>
-      <div className="border-t border-black" />
-    </div>
+      {online?.count > 0 && (
+        <Rows title="Shop365 online (not in the totals above)">
+          <Row label={`Online Sale (${online.count}):`} value={amount(online.amount)} />
+        </Rows>
+      )}
+    </ReportSlip>
   );
 }
 

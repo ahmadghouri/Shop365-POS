@@ -36,7 +36,9 @@ function SaleDetail({ sale }) {
   const signedMoney = (paisa) => `${paisa > 0 ? '+' : ''}${money(paisa)}`;
   const [dialog, setDialog] = useState(null);
   const Dialog = dialog && DIALOGS[dialog];
-  const canVoid = can(user, 'voidsAndReturns');
+  // Shop365 owns an online order: it is never voided or returned at the till.
+  const isOnline = sale.channel === 'online';
+  const canVoid = can(user, 'voidsAndReturns') && !isOnline;
   // Cost follows the reports permission, as on the server.
   const showCost = can(user, 'reports');
   const isCompleted = sale.status === 'completed';
@@ -190,7 +192,8 @@ function SaleDetail({ sale }) {
         items={[
           ['Date', formatDateTime(sale.createdAt, settings?.timezone)],
           ['Offline slip', sale.offlineNo],
-          ['Cashier', sale.cashier.name],
+          ['Shop365 order', sale.online?.number],
+          ['Cashier', !isOnline && sale.cashier.name],
           ['Customer', sale.customer?.name],
           ['On khata', sale.creditAmount > 0 && money(sale.creditAmount)],
           ['Subtotal', money(sale.subtotal)],
@@ -201,6 +204,16 @@ function SaleDetail({ sale }) {
           ['Payment', !isReturn && formatPaidBy(sale)],
           ['Cash received', isCash && !isReturn && money(sale.cashReceived)],
           ['Change', isCash && !isReturn && money(sale.change)],
+          ['Money account', sale.online?.accountName],
+          [
+            'Delivery fee',
+            sale.online?.deliveryFee > 0 &&
+              `${money(sale.online.deliveryFee)} (${
+                sale.online.deliveryIncome > 0
+                  ? 'your rider, added to the account'
+                  : 'stays with Shop365'
+              }, not in this sale)`,
+          ],
           [
             'Voided',
             sale.void &&
@@ -216,6 +229,24 @@ function SaleDetail({ sale }) {
         columns={columns}
         rows={sale.items}
       />
+
+      {sale.online?.otherItems.length > 0 && (
+        <section className="grid gap-2" aria-labelledby="sale-other-items">
+          <h2 id="sale-other-items" className="text-lg font-semibold">
+            Items not linked to a POS product
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Their money is in the total; they took no stock.
+          </p>
+          <ul className="grid gap-1 text-sm">
+            {sale.online.otherItems.map((item, index) => (
+              <li key={index}>
+                {item.title || 'Item'} × {item.quantity}: {money(item.lineTotal)}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {sale.returns.length > 0 && (
         <section className="grid gap-3" aria-labelledby="sale-returns">

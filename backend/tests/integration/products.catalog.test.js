@@ -95,6 +95,7 @@ describe('GET /api/products/catalog', () => {
       scaleCode: 101,
       processingRecipe: [],
       shopQuantity: 7250,
+      heldOnline: 0,
       hasExpiredStock: false,
     });
     expect(JSON.stringify(products)).not.toMatch(/avgCost|lastCost/);

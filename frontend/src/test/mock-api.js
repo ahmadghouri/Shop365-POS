@@ -52,6 +52,7 @@ const PERMISSION_KEYS = [
   'customers',
   'reports',
   'accounts',
+  'onlineOrders',
 ];
 
 /** Every permission key set to `on`, then `overrides`, like the backend's effective map. */

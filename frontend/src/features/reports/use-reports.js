@@ -8,6 +8,7 @@ export const reportKeys = {
   salesByDay: (params) => ['reports', 'sales-by-day', params],
   salesByMonth: (params) => ['reports', 'sales-by-month', params],
   topProducts: (params) => ['reports', 'top-products', params],
+  deliveryCharges: (params) => ['reports', 'delivery-charges', params],
   kaat: (params) => ['reports', 'kaat', params],
   stockLoss: (params) => ['reports', 'stock-loss', params],
   stockValue: ['reports', 'stock-value'],
@@ -44,6 +45,14 @@ export function useSalesByMonth(params) {
   return useQuery({
     queryKey: reportKeys.salesByMonth(params),
     queryFn: ({ signal }) => reportService.salesByMonth(params, { signal }),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useDeliveryCharges(params) {
+  return useQuery({
+    queryKey: reportKeys.deliveryCharges(params),
+    queryFn: ({ signal }) => reportService.deliveryCharges(params, { signal }),
     placeholderData: keepPreviousData,
   });
 }

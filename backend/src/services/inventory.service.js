@@ -8,6 +8,7 @@ const { weightedAverageCost } = require('../lib/pricing');
 const { runInTransaction } = require('../lib/transaction');
 const { nextNumber } = require('../models/Counter');
 const { Product } = require('../models/Product');
+const { Sale } = require('../models/Sale');
 const { Stock } = require('../models/Stock');
 const { StockBatch, toPublicBatch } = require('../models/StockBatch');
 const { StockMovement, toPublicMovement } = require('../models/StockMovement');
@@ -52,7 +53,17 @@ function assertDirection(reason, delta) {
   }
 }
 
-/** Ledger rows, newest first. */
+/** Shop365 order numbers by sale id, for the movements that came from an online sale. */
+async function onlineOrderNumbers(movements) {
+  const saleIds = movements.filter(({ ref }) => ref?.kind === 'sale').map(({ ref }) => ref.id);
+  if (saleIds.length === 0) {
+    return new Map();
+  }
+  const sales = await Sale.find({ _id: { $in: saleIds }, channel: 'online' }, 'online.number').lean();
+  return new Map(sales.map((sale) => [String(sale._id), sale.online?.number]));
+}
+
+/** Ledger rows, newest first. `onlineOrder` names the Shop365 order of an online sale. */
 async function listMovements({
   page,
   limit,
@@ -84,8 +95,12 @@ async function listMovements({
     sort: { createdAt: -1, _id: -1 },
   });
   await StockMovement.populate(items, [CREATED_BY, { path: 'product', select: 'unitType' }]);
+  const onlineOrders = await onlineOrderNumbers(items);
   return {
-    movements: items.map((movement) => toPublicMovement(movement, { includeCost })),
+    movements: items.map((movement) => ({
+      ...toPublicMovement(movement, { includeCost }),
+      onlineOrder: onlineOrders.get(String(movement.ref?.id)) ?? null,
+    })),
     pagination,
   };
 }

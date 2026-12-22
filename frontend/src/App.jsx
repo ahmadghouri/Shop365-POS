@@ -1,4 +1,5 @@
 import { Route, Routes } from 'react-router';
+import { env } from '@/config/env';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { PAGE_ACCESS } from '@/features/auth/roles';
 import { ProtectedRoute, PublicOnlyRoute, RoleRoute } from '@/features/auth/route-guards';
@@ -12,6 +13,7 @@ import { ConversionsPage } from '@/pages/ConversionsPage';
 import { CustomerDetailPage } from '@/pages/CustomerDetailPage';
 import { CustomersPage } from '@/pages/CustomersPage';
 import { DashboardPage } from '@/pages/DashboardPage';
+import { DeliveryChargesPage } from '@/pages/DeliveryChargesPage';
 import { ExpensesPage } from '@/pages/ExpensesPage';
 import { ExpiryPage } from '@/pages/ExpiryPage';
 import { FinancePage } from '@/pages/FinancePage';
@@ -22,6 +24,7 @@ import { MoneyAccountsPage } from '@/pages/MoneyAccountsPage';
 import { MovementsPage } from '@/pages/MovementsPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { PosPage } from '@/pages/PosPage';
+import { OnlineOrdersPage } from '@/pages/OnlineOrdersPage';
 import { PriceChangePage } from '@/pages/PriceChangePage';
 import { ProcessingDetailPage } from '@/pages/ProcessingDetailPage';
 import { ProcessingPage } from '@/pages/ProcessingPage';
@@ -87,8 +90,16 @@ export function AppRoutes() {
             {/* Management reviews the counts, so it always gets in. */}
             <Route element={<RoleRoute access={['reports']} />}>
               <Route path="/cash-counts" element={<CashCountsPage />} />
+              <Route path="/delivery-charges" element={<DeliveryChargesPage />} />
               <Route path="/void-items" element={<VoidItemsPage />} />
             </Route>
+            {env.onlineStoreEnabled && (
+              <Route
+                element={<RoleRoute roles={['super_admin', 'manager']} permission="onlineOrders" />}
+              >
+                <Route path="/online-orders" element={<OnlineOrdersPage />} />
+              </Route>
+            )}
             <Route element={<RoleRoute access={PAGE_ACCESS.products} />}>
               <Route path="/products" element={<ProductsPage />} />
             </Route>

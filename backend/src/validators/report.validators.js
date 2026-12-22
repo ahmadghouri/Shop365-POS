@@ -1,13 +1,20 @@
 const { z } = require('zod');
+const { SALE_CHANNELS } = require('../models/Sale');
 const { LOCATIONS } = require('../models/Stock');
 const { objectId, paginationQuery } = require('./common.validators');
 const { dateRange, dateOrder } = require('./sale.validators');
 
 // A CSV export asks for every row of the stock overview at once.
 const MAX_OVERVIEW_ROWS = 5000;
+// Where a delivery charge came from: the shop counter, or a Shop365 order by whose rider took it.
+const DELIVERY_SOURCES = Object.freeze(['till', 'shopRider', 'shop365Rider']);
 
 const salesSummaryQuery = z
-  .object({ ...dateRange, cashierId: objectId('cashier id').optional() })
+  .object({
+    ...dateRange,
+    cashierId: objectId('cashier id').optional(),
+    channel: z.enum(SALE_CHANNELS).optional(),
+  })
   .strict()
   .refine(...dateOrder);
 
@@ -16,6 +23,7 @@ const topProductsQuery = z
     ...dateRange,
     limit: z.coerce.number().int().min(1).max(50).default(10),
     sort: z.enum(['revenue', 'quantity']).default('revenue'),
+    channel: z.enum(SALE_CHANNELS).optional(),
   })
   .strict()
   .refine(...dateOrder);
@@ -74,9 +82,16 @@ const stockOverviewQuery = paginationQuery
 
 const productReportQuery = kaatQuery;
 
+const deliveryChargesQuery = paginationQuery
+  .extend({ ...dateRange, source: z.enum(DELIVERY_SOURCES).optional() })
+  .strict()
+  .refine(...dateOrder);
+
 const productHistoryQuery = paginationQuery.strict();
 
 module.exports = {
+  DELIVERY_SOURCES,
+  deliveryChargesQuery,
   xReportQuery,
   salesSummaryQuery,
   salesByDayQuery,

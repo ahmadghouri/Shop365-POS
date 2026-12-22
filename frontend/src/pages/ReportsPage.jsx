@@ -16,6 +16,7 @@ import { DateRangeFilter } from '@/features/reports/DateRangeFilter';
 import { MarginsReport } from '@/features/reports/MarginsReport';
 import { PrintReportButton, ReportSection, ReportTable } from '@/features/reports/ReportTable';
 import { SalesBarChart } from '@/features/reports/LazyCharts';
+import { ChannelSplit } from '@/features/reports/ChannelSplit';
 import { SummaryCards } from '@/features/reports/SummaryCards';
 import { monthStart, todayIn, useDateRangeParams } from '@/features/reports/use-date-range-params';
 import { useDaysInput } from '@/features/reports/use-days-input';
@@ -362,6 +363,7 @@ export function ReportsPage() {
       {summary.isError && <FormAlert message={summary.error.message} />}
       <SummaryCards summary={summary.data?.summary} currencyLabel={settings?.currencyLabel} />
       <CostPendingAlert lines={totals?.costPendingLines} />
+      <ChannelSplit rows={summary.data?.byChannel} currencyLabel={settings?.currencyLabel} />
 
       <ReportSection
         title="Sales by day"

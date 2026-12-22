@@ -145,6 +145,8 @@ describe('GET /api/sales', () => {
           paymentMethod: 'cash',
           status: 'completed',
           offlineNo: null,
+          channel: 'till',
+          onlineNumber: null,
           createdAt: own.createdAt,
         },
       ],

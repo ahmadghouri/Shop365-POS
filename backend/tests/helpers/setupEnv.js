@@ -28,4 +28,6 @@ Object.assign(process.env, {
   RATE_LIMIT_API_MAX: '10000',
   RATE_LIMIT_AUTH_MAX: '10000',
   RATE_LIMIT_REFRESH_MAX: '10000',
+  // The online store tests need its API; it is off by default.
+  ONLINE_STORE_ENABLED: 'true',
 });

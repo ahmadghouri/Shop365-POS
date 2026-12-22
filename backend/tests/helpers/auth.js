@@ -25,11 +25,13 @@ const ALL_PERMISSIONS = Object.freeze({
   customers: true,
   reports: true,
   accounts: true,
+  onlineOrders: true,
 });
 const MANAGER_PERMISSIONS = Object.freeze({
   ...ALL_PERMISSIONS,
   voidSupplierPayments: false,
   tillCost: false,
+  onlineOrders: false,
 });
 const CASHIER_PERMISSIONS = Object.freeze({
   catalog: false,
@@ -46,6 +48,7 @@ const CASHIER_PERMISSIONS = Object.freeze({
   customers: false,
   reports: false,
   accounts: false,
+  onlineOrders: false,
 });
 
 /** Returns the raw `name=value` pair of the refresh cookie, if set. */

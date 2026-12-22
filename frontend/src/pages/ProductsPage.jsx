@@ -1,3 +1,4 @@
+import { toast } from 'sonner';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import {
@@ -10,6 +11,7 @@ import {
   Pencil,
   Plus,
   Shuffle,
+  Store,
   Tag,
   Trash2,
 } from 'lucide-react';
@@ -29,10 +31,13 @@ import { FilterSelect } from '@/components/data-table/FilterSelect';
 import { PageHeader } from '@/components/PageHeader';
 import { StatusBadge } from '@/components/StatusBadge';
 import { useAuth } from '@/features/auth/auth-context';
-import { can } from '@/features/auth/roles';
+import { can, MANAGEMENT_ROLES } from '@/features/auth/roles';
 import { useCategories } from '@/features/categories/use-categories';
 import { AdjustStockDialog } from '@/features/inventory/AdjustStockDialog';
 import { ConvertStockDialog } from '@/features/inventory/ConvertStockDialog';
+import { canHandleOnlineOrders } from '@/features/online-orders/use-online-orders';
+import { OnlineLinksDialog } from '@/features/online-store/OnlineLinksDialog';
+import { useSetCatalog } from '@/features/online-store/use-online-links';
 import { formatRate } from '@/features/pos/pos-format';
 import { BarcodeLabelsDialog } from '@/features/products/BarcodeLabelsDialog';
 import { DeleteProductDialog } from '@/features/products/DeleteProductDialog';
@@ -62,6 +67,7 @@ const DIALOGS = {
   convert: ConvertStockDialog,
   labels: BarcodeLabelsDialog,
   packs: PacksDialog,
+  online: OnlineLinksDialog,
   delete: DeleteProductDialog,
 };
 
@@ -118,6 +124,12 @@ function ProductActions({ product, onOpen }) {
             Packs
           </DropdownMenuItem>
         )}
+        {canHandleOnlineOrders(user) && (
+          <DropdownMenuItem onSelect={() => onOpen('online')}>
+            <Store aria-hidden="true" />
+            Sell online
+          </DropdownMenuItem>
+        )}
         {can(user, 'catalog') && (
           <>
             <DropdownMenuSeparator />
@@ -146,6 +158,20 @@ export function ProductsPage() {
   // Products picked for printing labels together, by id. Kept across pages and filters.
   const [selected, setSelected] = useState({});
   const selectedProducts = Object.values(selected);
+  const setCatalog = useSetCatalog();
+
+  function sendToShop365(products) {
+    setCatalog.mutate(
+      { productIds: products.map((product) => product.id), enabled: true },
+      {
+        onSuccess: () =>
+          toast.success(
+            `${products.length === 1 ? '1 product goes' : `${products.length} products go`} to Shop365 within a minute, hidden until a photo is added there.`,
+          ),
+        onError: (error) => toast.error(error.message),
+      },
+    );
+  }
   const pageProducts = productsQuery.data?.products ?? [];
   const allOnPageSelected =
     pageProducts.length > 0 && pageProducts.every((product) => selected[product.id]);
@@ -316,6 +342,16 @@ export function ProductsPage() {
               <Barcode aria-hidden="true" />
               Print labels ({selectedProducts.length})
             </Button>
+            {canHandleOnlineOrders(user) && (
+              <Button
+                variant="outline"
+                disabled={setCatalog.isPending}
+                onClick={() => sendToShop365(selectedProducts)}
+              >
+                <Store aria-hidden="true" />
+                Sell on Shop365 ({selectedProducts.length})
+              </Button>
+            )}
             <Button variant="ghost" onClick={() => setSelected({})}>
               Clear selection
             </Button>

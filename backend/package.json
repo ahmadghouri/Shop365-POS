@@ -23,7 +23,8 @@
     "migrate:roles": "node --env-file-if-exists=.env scripts/migrate-roles.js",
     "backfill:pending-costs": "node --env-file-if-exists=.env scripts/backfill-pending-costs.js",
     "backup": "node --env-file-if-exists=.env scripts/backup.js",
-    "restore": "node --env-file-if-exists=.env scripts/restore.js"
+    "restore": "node --env-file-if-exists=.env scripts/restore.js",
+    "fake:shop365": "node scripts/fake-shop365.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

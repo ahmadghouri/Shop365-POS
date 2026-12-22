@@ -3,6 +3,7 @@ const controller = require('../controllers/report.controller');
 const { authenticate, requirePermission } = require('../middleware/authenticate');
 const { validate } = require('../middleware/validate');
 const {
+  deliveryChargesQuery,
   salesSummaryQuery,
   xReportQuery,
   salesByDayQuery,
@@ -49,6 +50,12 @@ function createReportRouter() {
   );
   router.get('/stock-value', fullReports, controller.stockValue);
   router.get('/supplier-payables', fullReports, controller.supplierPayables);
+  router.get(
+    '/delivery-charges',
+    fullReports,
+    validate({ query: deliveryChargesQuery }),
+    controller.deliveryCharges,
+  );
   router.get('/kaat', fullReports, validate({ query: kaatQuery }), controller.kaat);
   router.get(
     '/stock-loss',

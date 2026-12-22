@@ -1,9 +1,11 @@
 # Grocery POS ↔ Shop365 integration: flow, plan and Shop365 work list
 
-Status: **on hold** (owner decision, 2026-12-07). The POS side is not built; the code started
-for it was removed. **Shop365 side: see
-[SHOP365-AGENT-GUIDE.md](SHOP365-AGENT-GUIDE.md)** (not started; handed to the Shop365
-developer or agent).
+Status: **in progress** (restarted 2026-12-09). POS Phase 1 (Settings → Online store,
+connect with `GET /me`) is built. The whole flow in plain words, the POS-only decisions
+D8-D11 (Online channel and money accounts, online manager, ring for new orders, one POS per vendor)
+and the phase status: **[ONLINE-STORE-FLOW.md](ONLINE-STORE-FLOW.md)**. **Shop365 side:
+see [SHOP365-AGENT-GUIDE.md](SHOP365-AGENT-GUIDE.md)** (not started; handed to the
+Shop365 developer or agent).
 
 This file has two audiences:
 
@@ -52,20 +54,21 @@ with bad internet simply catches up when the line comes back.
 ### 3.1 Connecting (one time)
 
 ```
-Shop365 super admin                          POS super_admin (shop owner)
-───────────────────                          ────────────────────────────
-1. Admin → Providers → <shop> →
-   "POS connection" → Allow
-2. Shop365 generates a key, shows it ONCE
-   (stores only its hash)
-3. Gives the key to the shop owner ───────▶  4. POS: Settings → Online store
-                                                 Shop365 URL + key → Test connection
-                                              5. POS calls GET /api/pos/v1/me
-                                                 → "Connected to <shop name>"
-6. Admin can Pause / Revoke / Rotate key.
-   POS shows "Paused" / "Disconnected"
-   on its next request (403 / 401).
+Shop365 super admin          Shop owner on Shop365            POS super_admin (shop owner)
+───────────────────          ─────────────────────            ────────────────────────────
+1. Providers → <shop> →
+   POS → switch on
+                             2. POS Connection → Connect POS
+                                Shop365 shows address + key
+                                ONCE (stores only its hash) ─▶ 3. POS: Settings → Online store
+                                                                  address + key → Save and connect
+                                                               4. POS calls GET /api/pos/v1/me
+                                                                  → "Connected, Shop on Shop365: <name>"
+5. Admin can switch POS off (POS stops, key kept) or on again.
+   The shop owner can make a New key or Disconnect on Shop365.
 ```
+
+The full flow, with every message the POS shows: [ONLINE-STORE-FLOW.md](ONLINE-STORE-FLOW.md) 4.1.
 
 ### 3.2 Linking products (one time per product, then as needed)
 
@@ -187,7 +190,7 @@ customer screens, Phase 5 tests and rollout. The guide also holds the Shop365 te
 | Step | Shop365 | POS | Done when |
 |---|---|---|---|
 | 1 | Phase 0 security fixes (guide 6.1) | none | Shop365 write routes need auth; secrets rotated |
-| 2 | Phase 1 models (guide 6.2), `GET /me` (6.3), admin Allow/Revoke (6.5) | Settings → Online store, Test | POS shows "Connected to <shop>" |
+| 2 | Phase 1 models (guide 6.2), `GET /me` (6.3), admin on/off switch and provider POS Connection page (6.5) | Settings → Online store, Test | POS shows "Connected to <shop>" |
 | 3 | `GET /products`, `PUT /products/links`, stable size ids (6.2) | Online tab, linking | linked products listed on both sides |
 | 4 | `PUT /stock`, Phase 3 atomic stock (guide 6.4), out-of-stock UI (6.5) | stock queue + push | a till sale lowers Shop365 stock within 30 s |
 | 5 | `GET /orders`, `PUT /orders/:id/status` | Online orders page, reservations | an online order appears in the POS; Accept updates Shop365 |

@@ -1,5 +1,6 @@
 import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';
+import { env } from '@/config/env';
 import { Input } from '@/components/ui/input';
 import { DataTable } from '@/components/data-table/DataTable';
 import { FilterSelect } from '@/components/data-table/FilterSelect';
@@ -12,7 +13,7 @@ import { PrintDayReportButton } from '@/features/reports/DayReport';
 import { PrintXReportButton } from '@/features/reports/XReport';
 import { useDateRangeParams } from '@/features/reports/use-date-range-params';
 import { toInvoiceNo } from '@/features/sales/invoice-number';
-import { PAYMENT_METHOD_LABELS } from '@/features/sales/payment-methods';
+import { PAYMENT_METHOD_LABELS, salePaymentLabel } from '@/features/sales/payment-methods';
 import { useFindSaleByInvoice, useSales } from '@/features/sales/use-sales';
 import { useSettings } from '@/features/settings/use-settings';
 import { formatDateTime, formatMoney } from '@/lib/format';
@@ -22,6 +23,12 @@ const STATUS_OPTIONS = [
   { value: 'completed', label: 'Completed' },
   { value: 'voided', label: 'Voided' },
   { value: 'return', label: 'Returns (no receipt)' },
+];
+
+const CHANNEL_OPTIONS = [
+  { value: '', label: 'Shop and online' },
+  { value: 'till', label: 'Shop (till)' },
+  { value: 'online', label: 'Online (Shop365)' },
 ];
 
 const PAYMENT_OPTIONS = [
@@ -36,6 +43,7 @@ export function SalesPage() {
   const { page, filters, searchInput, setSearchInput, setPage, setFilters } = useDateRangeParams({
     status: '',
     paymentMethod: '',
+    channel: '',
   });
   const ownToday = !hasAccess(user, ['voidsAndReturns', 'reports']);
   // An invoice search covers every day, so an older sale can still be found for a return.
@@ -80,6 +88,12 @@ export function SalesPage() {
           {sale.offlineNo && (
             <span className="block text-xs text-muted-foreground">{sale.offlineNo}</span>
           )}
+          {/* An online sale shows the Shop365 order it came from. */}
+          {sale.onlineNumber && (
+            <span className="block text-xs text-muted-foreground">
+              Online {sale.onlineNumber}
+            </span>
+          )}
         </>
       ),
     },
@@ -111,7 +125,7 @@ export function SalesPage() {
       id: 'payment',
       header: 'Payment',
       className: 'hidden sm:table-cell',
-      cell: (sale) => PAYMENT_METHOD_LABELS[sale.paymentMethod],
+      cell: (sale) => salePaymentLabel(sale.paymentMethod),
     },
     {
       id: 'status',
@@ -154,7 +168,7 @@ export function SalesPage() {
         <Input
           type="search"
           className="min-w-48 flex-1"
-          placeholder="Scan a receipt or type its invoice or slip number"
+          placeholder="Scan a receipt or type its invoice, slip or Shop365 order number"
           aria-label="Search sales"
           maxLength={40}
           value={searchInput}
@@ -167,6 +181,14 @@ export function SalesPage() {
           options={STATUS_OPTIONS}
           onChange={(status) => setFilters({ status })}
         />
+        {!ownToday && env.onlineStoreEnabled && (
+          <FilterSelect
+            label="Filter by channel"
+            value={filters.channel}
+            options={CHANNEL_OPTIONS}
+            onChange={(channel) => setFilters({ channel })}
+          />
+        )}
         <FilterSelect
           label="Filter by payment"
           value={filters.paymentMethod}

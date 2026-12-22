@@ -167,7 +167,8 @@ company barcode, sharing one stock and one cost.
 
 There are exactly two locations: **warehouse** and **shop**. Every change writes
 a row in the stock ledger (**Inventory → Stock movements**) with the balance
-after it. Stock goes below zero only through a sale the cashier allowed past the
+after it. A sale from a Shop365 order shows **Sale (Shop365 online)** and its order
+number; its location is still where the item left from. Stock goes below zero only through a sale the cashier allowed past the
 stock (see Selling); any other change that would do so is rejected as a whole.
 The next stock in (receive, transfer, adjustment) fills a minus first: a new
 expiry batch gets only what is left above zero, and the average cost ignores the
@@ -789,15 +790,26 @@ without a receipt, net total), `payments` per method less refunds, `collected`,
 `creditSales` (put on khata, less khata refunds), `khataReceived`,
 `earlierBillsVoided`, `cashInDrawer` and `voidItems`. Cash in drawer = cash
 sales less refunds + khata payments - cash given back for bills of earlier days
-voided in the range; the opening float is not in it. A category's
+voided in the range; the opening float is not in it. Shop365 sales never pass
+the till, so they are left out of all of these and only counted in `online`
+(`{ count, amount }`), printed as a line of its own. A category's
 **Department** (default Grocery, at most 40 characters) decides its line, by the
 product's current category; letter case does not matter.
+
+**Delivery charges** (needs `reports`, this month by default) lists the delivery
+charged on completed sales, with totals per source: at the **shop counter** (a
+bill line of a product named "Delivery charges", less what a return refunded),
+and on delivered Shop365 orders by whether **your rider** or a **Shop365 rider**
+took them. The Shop365 fee is never in the sale or its profit. With
+the shop's own rider it is a separate entry in the online money account; with a
+Shop365 rider it stays there (`GET /api/reports/delivery-charges`).
 
 There are no shifts: the till sells, voids, returns and takes khata payments
 without opening a shift, and there is no Z report. Instead, managers and the
 super_admin with `reports` press **Print day report** on **Sales**: an 80 mm
-slip of the chosen days (today by default) with the sales summary, payments per
-method and each cashier's sales (`/api/reports/sales-summary`), every bill oldest
+slip, laid out like the X-Report, of the chosen days (today by default) with the sales summary, payments per
+method, Shop365 online sales and each cashier's sales (`/api/reports/sales-summary`),
+every bill oldest
 first with VOID and RETURN marked (`/api/sales`, 100 a page), and every void item
 oldest first with the total and per cashier (`/api/void-items`, 100 a page), all
 loaded fresh when pressed. Shift data saved by older
