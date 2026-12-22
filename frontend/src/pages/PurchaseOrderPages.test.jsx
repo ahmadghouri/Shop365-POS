@@ -904,3 +904,99 @@ describe('purchase order pack lines', () => {
     ]);
   });
 });
+
+describe('retail price on the order form', () => {
+  it('shows each line\'s sale price and the chosen pack\'s price', async () => {
+    mockApi(routes);
+    const { user } = renderApp('/purchase-orders/new');
+
+    const search = await screen.findByRole('combobox', { name: 'Search products' });
+    await user.type(search, '8964000000017{Enter}');
+    await user.type(search, '2000000000015{Enter}');
+    expect(screen.getByRole('columnheader', { name: 'Retail price' })).toBeInTheDocument();
+
+    const rows = screen.getAllByRole('row');
+    const boxRow = rows.find((row) => within(row).queryByLabelText('Quantity of Biscuits · Box of 8'));
+    const daalRow = rows.find((row) => within(row).queryByLabelText('Quantity of Daal Mash · 500 g'));
+    // Biscuits sell at Rs 50 a packet, the box of 8 at Rs 400; daal at Rs 500/kg, 500 g at Rs 250.
+    expect(boxRow).toHaveTextContent('Rs 50Box of 8: Rs 400');
+    expect(daalRow).toHaveTextContent('Rs 500/kg500 g: Rs 250');
+  });
+});
+
+describe('unit cost with 4 decimals', () => {
+  it('takes a cost like 44.443 and explains a cost with too many decimals', async () => {
+    mockApi(routes);
+    const { user } = renderApp('/purchase-orders/new');
+
+    await user.type(await screen.findByRole('combobox', { name: 'Search products' }), '8964000000017{Enter}');
+    const cost = screen.getByLabelText('Cost of Biscuits · Box of 8 per piece');
+    // 8 packets at Rs 44.443 is Rs 355.544, shown to the paisa.
+    await user.type(cost, '44.443');
+    expect(screen.getByText('Total: Rs 355.54')).toBeInTheDocument();
+    expect(screen.queryByText(/up to 4 decimals/)).not.toBeInTheDocument();
+
+    await user.clear(cost);
+    await user.type(cost, '44.44431');
+    expect(screen.getByText('Use a number with up to 4 decimals, like 44.4430.')).toBeInTheDocument();
+    expect(cost).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText('Total: Rs 0')).toBeInTheDocument();
+  });
+});
+
+describe('order lines from the keyboard', () => {
+  it('focuses a new line and moves between quantity, cost and the search', async () => {
+    mockApi(routes);
+    const { user } = renderApp('/purchase-orders/new');
+
+    const search = await screen.findByRole('combobox', { name: 'Search products' });
+    await user.type(search, 'Biscuits');
+    await user.click(await screen.findByRole('option', { name: /Biscuits/ }));
+    const quantity = screen.getByLabelText('Quantity of Biscuits');
+    const cost = screen.getByLabelText('Cost of Biscuits per piece');
+    await waitFor(() => expect(quantity).toHaveFocus());
+
+    await user.keyboard('12{ArrowRight}');
+    expect(cost).toHaveFocus();
+    await user.keyboard('44.443{ArrowLeft}');
+    // The caret is not at the start yet, so Left moves inside the text.
+    expect(cost).toHaveFocus();
+    await user.keyboard('{Home}{ArrowLeft}');
+    expect(quantity).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(cost).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(search).toHaveFocus();
+    // Enter moved on instead of sending the half-filled order.
+    expect(quantity).toHaveValue('12');
+    expect(screen.getByText('Total: Rs 533.32')).toBeInTheDocument();
+  });
+
+  it('focuses the cost of a scanned pack, whose quantity is already set', async () => {
+    mockApi(routes);
+    const { user } = renderApp('/purchase-orders/new');
+
+    await user.type(await screen.findByRole('combobox', { name: 'Search products' }), '8964000000017{Enter}');
+    await waitFor(() => expect(screen.getByLabelText('Cost of Biscuits · Box of 8 per piece')).toHaveFocus());
+  });
+
+  it('names the plain choice and hides the pack picker when there is nothing to choose', async () => {
+    const cola = {
+      ...biscuits,
+      id: 'product-cola',
+      name: 'Cola',
+      units: [{ id: 'unit-cola', label: '1 pc', quantity: 1, barcode: '8961000000035', price: 11_000 }],
+    };
+    mockApi({ ...routes, ...catalogRoute([daal, biscuits, cola]) });
+    const { user } = renderApp('/purchase-orders/new');
+
+    const search = await screen.findByRole('combobox', { name: 'Search products' });
+    await user.type(search, '8961000000035{Enter}');
+    expect(screen.getByLabelText('Quantity of Cola')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Pack of Cola' })).not.toBeInTheDocument();
+
+    await user.type(search, 'Biscuits');
+    await user.click(await screen.findByRole('option', { name: /Biscuits/ }));
+    expect(screen.getByRole('combobox', { name: 'Pack of Biscuits' })).toHaveTextContent('Single piece');
+  });
+});

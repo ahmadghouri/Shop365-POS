@@ -2,7 +2,7 @@ const { recordAudit } = require('../lib/audit');
 const { badRequest, conflict, notFound } = require('../lib/errors');
 const { withIdempotency } = require('../lib/idempotency');
 const { paginate } = require('../lib/pagination');
-const { PRICE_UNIT_SIZE, lineTotal, mulDivRound, weightedAverageCost } = require('../lib/pricing');
+const { costPerPriceUnit, lineTotal, weightedAverageCost } = require('../lib/pricing');
 const { runInTransaction } = require('../lib/transaction');
 const { nextNumber } = require('../models/Counter');
 const { ProcessingOrder, toPublicProcessingOrder } = require('../models/ProcessingOrder');
@@ -248,7 +248,7 @@ async function receivedCost({ order, product, processingCost, receivedQuantity }
   if (totalCost === 0) {
     return { unitCost: 0, avgCost: product.avgCost };
   }
-  const unitCost = mulDivRound(totalCost, PRICE_UNIT_SIZE[product.unitType], receivedQuantity);
+  const unitCost = costPerPriceUnit(totalCost, receivedQuantity, product.unitType);
   const rows = await Stock.find({ product: product._id }, 'quantity').session(session).lean();
   const avgCost = weightedAverageCost({
     onHand: rows.reduce((total, row) => total + row.quantity, 0),

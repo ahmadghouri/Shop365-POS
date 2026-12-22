@@ -399,6 +399,7 @@ export function PriceChangePage() {
                         aria-invalid={hasError(row) || undefined}
                         aria-describedby={hasError(row) ? `${inputId(key)}-error` : undefined}
                         currencyLabel={currencyLabel}
+                        showInvalid={false}
                         value={row.newPrice}
                         onChange={(newPrice, text) =>
                           updateRow(key, {

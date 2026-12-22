@@ -221,6 +221,7 @@ export function ReceiveDialog({ order, onClose }) {
                 <TableCell>
                   <MoneyInput
                     aria-label={`Cost of ${lineLabel(line)} ${PRICE_UNIT_LABELS[line.unitType]}`}
+                    decimals={4}
                     currencyLabel={currencyLabel}
                     value={line.unitCost}
                     onChange={(unitCost) => updateLine(line.id, { unitCost })}

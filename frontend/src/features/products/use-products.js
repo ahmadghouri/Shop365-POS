@@ -39,7 +39,7 @@ export function useProductCosts(productIds, { enabled = true } = {}) {
     combine: (results) =>
       new Map(
         results.flatMap(({ data }) =>
-          Number.isInteger(data?.product.avgCost) ? [[data.product.id, data.product.avgCost]] : [],
+          Number.isFinite(data?.product.avgCost) ? [[data.product.id, data.product.avgCost]] : [],
         ),
       ),
   });

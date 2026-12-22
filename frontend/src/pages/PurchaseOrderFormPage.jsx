@@ -158,6 +158,7 @@ function PurchaseOrderForm({ order }) {
         onChange={setLines}
         withCost
         withPacks
+        withRetail
         currencyLabel={currencyLabel}
         costNote={(line) =>
           showBill &&

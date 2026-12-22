@@ -1,11 +1,17 @@
 // Integer money maths. backend/src/lib/pricing.js must behave exactly the same.
 // Money is in paisa; quantities are in base units (g, ml, pcs).
+// Unit costs may carry 2 decimals of a paisa (4 decimals of a rupee); maths runs on them as
+// whole hundredths of a paisa, and amounts round to whole paisa.
 
 /** Base units per price unit: prices are per kg, per L or per piece. */
 export const PRICE_UNIT_SIZE = Object.freeze({ weight: 1000, volume: 1000, piece: 1 });
 const CASH_ROUNDING = 100;
 // Percent purchase taxes are stored in basis points: 1750 is 17.5%.
 const BASIS_POINTS = 10_000;
+// Hundredths of a paisa per paisa: the precision of a unit cost.
+const COST_SCALE = 100;
+const toCostUnits = (cost) => Math.round(cost * COST_SCALE);
+const fromCostUnits = (units) => units / COST_SCALE;
 
 /** `a * b / c` rounded half up, exact for any integers (BigInt). Needs a, b >= 0 and c > 0. */
 export function mulDivRound(a, b, c) {
@@ -16,12 +22,15 @@ export function mulDivRound(a, b, c) {
   return Number((2n * BigInt(a) * BigInt(b) + divisor) / (2n * divisor));
 }
 
-/** Price of `quantity` base units at `price` per price unit, rounded half up. */
+/**
+ * Amount of `quantity` base units at `price` per price unit, rounded half up to whole paisa.
+ * `price` may be a unit cost with decimals of a paisa.
+ */
 export function lineTotal(quantity, price, unitType) {
   if (!Object.hasOwn(PRICE_UNIT_SIZE, unitType)) {
     throw new RangeError(`Unknown unit type: ${unitType}`);
   }
-  return mulDivRound(quantity, price, PRICE_UNIT_SIZE[unitType]);
+  return mulDivRound(quantity, toCostUnits(price), PRICE_UNIT_SIZE[unitType] * COST_SCALE);
 }
 
 /** Price of one product unit: its override, otherwise derived from the product's sale price. */
@@ -72,6 +81,8 @@ export function splitByWeight(total, weights) {
  * `discountAmount`, becomes `stockedQuantity`. Never below 0.
  */
 export function landedUnitCost({ quantity, unitCost, taxAmount, discountAmount = 0, unitType, stockedQuantity }) {
-  const total = quantity * unitCost + (taxAmount - discountAmount) * PRICE_UNIT_SIZE[unitType];
-  return mulDivRound(Math.max(total, 0), 1, stockedQuantity);
+  const total =
+    quantity * toCostUnits(unitCost) +
+    (taxAmount - discountAmount) * PRICE_UNIT_SIZE[unitType] * COST_SCALE;
+  return fromCostUnits(mulDivRound(Math.max(total, 0), 1, stockedQuantity));
 }

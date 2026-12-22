@@ -93,8 +93,8 @@ describe('POST /api/inventory/conversions', () => {
 
     expect(await stockAt(bag, 'warehouse')).toBe(3);
     expect(await stockAt(atta, 'warehouse')).toBe(60_000);
-    // (10 kg x Rs 120 + 50 kg x Rs 100) / 60 kg = Rs 103.33 per kg, last cost Rs 100; the bag's cost stays.
-    expect(await Product.findById(atta._id).lean()).toMatchObject({ avgCost: 10_333, lastCost: 10_000 });
+    // (10 kg x Rs 120 + 50 kg x Rs 100) / 60 kg = Rs 103.3333 per kg, last cost Rs 100; the bag's cost stays.
+    expect(await Product.findById(atta._id).lean()).toMatchObject({ avgCost: 10_333.33, lastCost: 10_000 });
     expect((await Product.findById(bag._id).lean()).avgCost).toBe(500_000);
 
     const movements = await StockMovement.find().sort({ type: 1 }).lean();
@@ -106,14 +106,14 @@ describe('POST /api/inventory/conversions', () => {
     expect(await AuditLog.countDocuments({ action: 'stock.convert' })).toBe(1);
   });
 
-  it('rounds the carried cost half up', async () => {
+  it('keeps the carried cost to a hundredth of a paisa', async () => {
     const { accessToken } = await loginAs('manager');
     const { bag, atta } = await attaProducts({ loose: 0 });
 
-    // Rs 5,000 over 49.5 kg = Rs 101.0101 per kg -> 10,101 paisa.
+    // Rs 5,000 over 49.5 kg = Rs 101.0101 per kg -> 10,101.01 paisa.
     await convert(accessToken, bagToLoose(bag, atta, 1, 49_500)).expect(201);
 
-    expect((await Product.findById(atta._id).lean()).avgCost).toBe(10_101);
+    expect((await Product.findById(atta._id).lean()).avgCost).toBe(10_101.01);
   });
 
   it('gives B the earliest expiry taken from A', async () => {

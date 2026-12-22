@@ -51,6 +51,7 @@ export function ItemDiscountDialog({ line, name, rules, currencyLabel, onSave, o
         hint={limitHint({ grossTotal: line.grossTotal, ...rules }, money)}
       >
         <MoneyInput
+          showInvalid={false}
           autoFocus
           value={discount}
           onChange={(paisa, text) => {

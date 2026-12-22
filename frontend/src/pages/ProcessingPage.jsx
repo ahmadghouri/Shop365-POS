@@ -86,7 +86,7 @@ export function ProcessingPage() {
             header: 'New cost',
             className: 'hidden text-right tabular-nums md:table-cell',
             cell: ({ output, received }) =>
-              Number.isInteger(received?.unitCost)
+              Number.isFinite(received?.unitCost)
                 ? formatRate(received.unitCost, output.unitType, currencyLabel)
                 : '-',
           },

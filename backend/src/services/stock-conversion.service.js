@@ -3,7 +3,7 @@ const { recordAudit } = require('../lib/audit');
 const { badRequest } = require('../lib/errors');
 const { withIdempotency } = require('../lib/idempotency');
 const { paginate } = require('../lib/pagination');
-const { PRICE_UNIT_SIZE, lineTotal, mulDivRound, weightedAverageCost } = require('../lib/pricing');
+const { costPerPriceUnit, lineTotal, weightedAverageCost } = require('../lib/pricing');
 const { runInTransaction } = require('../lib/transaction');
 const { nextNumber } = require('../models/Counter');
 const { Product } = require('../models/Product');
@@ -67,7 +67,7 @@ async function carryCost({ source, target, from, to }, session) {
     return { value: 0, unitCost: 0, avgCost: target.avgCost };
   }
   const value = lineTotal(from.quantity, source.avgCost, source.unitType);
-  const unitCost = mulDivRound(value, PRICE_UNIT_SIZE[target.unitType], to.quantity);
+  const unitCost = costPerPriceUnit(value, to.quantity, target.unitType);
   const rows = await Stock.find({ product: target._id }, 'quantity').session(session).lean();
   const avgCost = weightedAverageCost({
     onHand: rows.reduce((total, row) => total + row.quantity, 0),

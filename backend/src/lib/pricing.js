@@ -1,12 +1,26 @@
 // Integer money maths. frontend/src/lib/pricing.js must behave exactly the same
 // (weightedAverageCost is backend-only: the frontend never computes costs).
 // Money is in paisa; quantities are in base units (g, ml, pcs).
+// Unit costs (avgCost, lastCost, unitCost) may carry 2 decimals of a paisa (4 decimals of a
+// rupee); maths runs on them as whole hundredths of a paisa, and amounts round to whole paisa.
 
 /** Base units per price unit: prices are per kg, per L or per piece. */
 const PRICE_UNIT_SIZE = Object.freeze({ weight: 1000, volume: 1000, piece: 1 });
 const CASH_ROUNDING = 100;
 // Percent purchase taxes are stored in basis points: 1750 is 17.5%.
 const BASIS_POINTS = 10_000;
+// Hundredths of a paisa per paisa: the precision of a unit cost.
+const COST_SCALE = 100;
+
+/** A unit cost in paisa (up to 2 decimals) as whole hundredths of a paisa: 4444.3 -> 444430. */
+function toCostUnits(cost) {
+  return Math.round(cost * COST_SCALE);
+}
+
+/** Whole hundredths of a paisa back to paisa: 444430 -> 4444.3. */
+function fromCostUnits(units) {
+  return units / COST_SCALE;
+}
 
 /** `a * b / c` rounded half up, exact for any integers (BigInt). Needs a, b >= 0 and c > 0. */
 function mulDivRound(a, b, c) {
@@ -17,12 +31,20 @@ function mulDivRound(a, b, c) {
   return Number((2n * BigInt(a) * BigInt(b) + divisor) / (2n * divisor));
 }
 
-/** Price of `quantity` base units at `price` per price unit, rounded half up. */
+/**
+ * Amount of `quantity` base units at `price` per price unit, rounded half up to whole paisa.
+ * `price` may be a unit cost with decimals of a paisa.
+ */
 function lineTotal(quantity, price, unitType) {
   if (!Object.hasOwn(PRICE_UNIT_SIZE, unitType)) {
     throw new RangeError(`Unknown unit type: ${unitType}`);
   }
-  return mulDivRound(quantity, price, PRICE_UNIT_SIZE[unitType]);
+  return mulDivRound(quantity, toCostUnits(price), PRICE_UNIT_SIZE[unitType] * COST_SCALE);
+}
+
+/** Cost per price unit of `quantity` base units worth `total` paisa, kept to a hundredth of a paisa. */
+function costPerPriceUnit(total, quantity, unitType) {
+  return fromCostUnits(mulDivRound(total * COST_SCALE, PRICE_UNIT_SIZE[unitType], quantity));
 }
 
 /** Price of one product unit: its override, otherwise derived from the product's sale price. */
@@ -73,8 +95,10 @@ function splitByWeight(total, weights) {
  * `discountAmount`, becomes `stockedQuantity`. Never below 0.
  */
 function landedUnitCost({ quantity, unitCost, taxAmount, discountAmount = 0, unitType, stockedQuantity }) {
-  const total = quantity * unitCost + (taxAmount - discountAmount) * PRICE_UNIT_SIZE[unitType];
-  return mulDivRound(Math.max(total, 0), 1, stockedQuantity);
+  const total =
+    quantity * toCostUnits(unitCost) +
+    (taxAmount - discountAmount) * PRICE_UNIT_SIZE[unitType] * COST_SCALE;
+  return fromCostUnits(mulDivRound(Math.max(total, 0), 1, stockedQuantity));
 }
 
 /** Weighted average cost of the stock on hand and the added stock, rounded half up. */
@@ -82,9 +106,13 @@ function weightedAverageCost({ onHand, avgCost, quantity, unitCost }) {
   // Stock below zero was already sold at the old cost, so only stock on hand is averaged.
   const held = Math.max(onHand, 0);
   const total = held + quantity;
-  return unitCost >= avgCost
-    ? avgCost + mulDivRound(quantity, unitCost - avgCost, total)
-    : unitCost + mulDivRound(held, avgCost - unitCost, total);
+  const average = toCostUnits(avgCost);
+  const incoming = toCostUnits(unitCost);
+  return fromCostUnits(
+    incoming >= average
+      ? average + mulDivRound(quantity, incoming - average, total)
+      : incoming + mulDivRound(held, average - incoming, total),
+  );
 }
 
 module.exports = {
@@ -94,6 +122,10 @@ module.exports = {
   roundToCash,
   mulDivRound,
   weightedAverageCost,
+  COST_SCALE,
+  toCostUnits,
+  fromCostUnits,
+  costPerPriceUnit,
   BASIS_POINTS,
   purchaseTaxAmounts,
   purchaseDiscountAmount,

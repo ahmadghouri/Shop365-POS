@@ -175,6 +175,22 @@ describe('POST /api/inventory/adjustments', () => {
     expect(await costsOf(product)).toMatchObject({ avgCost: 40_000, lastCost: 40_000 });
   });
 
+  it('keeps a unit cost with 4 decimals in rupees', async () => {
+    const { accessToken } = await loginAs('manager');
+    const product = await createProduct({ unitType: 'piece', salePrice: 5_000 });
+
+    // Rs 44.443 a piece.
+    await adjust(accessToken, {
+      productId: String(product._id),
+      location: 'shop',
+      quantity: 3,
+      reason: 'opening_stock',
+      unitCost: 4_444.3,
+    }).expect(201);
+
+    expect(await costsOf(product)).toMatchObject({ avgCost: 4_444.3, lastCost: 4_444.3 });
+  });
+
   it('weights the average cost over the stock on hand at both locations', async () => {
     const { accessToken } = await loginAs('manager');
     const product = await createProduct({ avgCost: 40_000, stock: { warehouse: 3000, shop: 1000 } });
@@ -192,9 +208,9 @@ describe('POST /api/inventory/adjustments', () => {
   });
 
   it.each([
-    ['a higher cost', { avgCost: 100, unitCost: 101 }, 101],
-    ['a lower cost', { avgCost: 101, unitCost: 100 }, 101],
-  ])('rounds a half-paisa average up with %s', async (_, { avgCost, unitCost }, expected) => {
+    ['a higher cost', { avgCost: 100, unitCost: 101 }, 100.5],
+    ['a lower cost', { avgCost: 101, unitCost: 100 }, 100.5],
+  ])('keeps a half-paisa average with %s', async (_, { avgCost, unitCost }, expected) => {
     const { accessToken } = await loginAs('manager');
     const product = await createProduct({ unitType: 'piece', avgCost, stock: { warehouse: 1 } });
 
@@ -342,6 +358,7 @@ describe('POST /api/inventory/adjustments', () => {
     ['an unknown reason', { reason: 'theft' }, 'reason'],
     ['a negative unit cost', { unitCost: -1 }, 'unitCost'],
     ['a unit cost over the limit', { unitCost: 10_000_001 }, 'unitCost'],
+    ['a unit cost with more than 4 decimals in rupees', { unitCost: 4_444.333 }, 'unitCost'],
     ['a unit cost on wastage', { reason: 'wastage', quantity: -1, unitCost: 100 }, 'unitCost'],
     ['an invalid expiry date', { expiryDate: '2030-02-30' }, 'expiryDate'],
     ['an expiry date on a correction', { reason: 'other', expiryDate: '2030-01-01' }, 'expiryDate'],

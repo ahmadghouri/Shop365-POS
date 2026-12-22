@@ -2,7 +2,7 @@ const { z } = require('zod');
 const { UNIT_TYPES, MAX_UNITS, MAX_SCALE_CODE } = require('../models/Product');
 const { RECEIPT_NUMBER_PATTERN } = require('../models/Sale');
 const { LOCATIONS } = require('../models/Stock');
-const { objectId, paginationQuery } = require('./common.validators');
+const { objectId, paginationQuery, unitCostField } = require('./common.validators');
 
 const MAX_PRICE = 10_000_000;
 const MAX_QUANTITY = 1_000_000;
@@ -88,7 +88,7 @@ const editableFields = {
   categoryId: objectId('category id'),
   shopOnly,
   salePrice: money('Sale price'),
-  avgCost: money('Average cost'),
+  avgCost: unitCostField('Average cost'),
   lowStockThreshold,
   isActive,
   scaleCode: z
