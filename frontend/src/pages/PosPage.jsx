@@ -25,7 +25,6 @@ import { ProductSearch } from '@/features/pos/ProductSearch';
 import { QuantityDialog } from '@/features/pos/QuantityDialog';
 import { PrintReceiptButton, Receipt } from '@/features/pos/Receipt';
 import { saleErrorMessage, saleLineIssues } from '@/features/pos/sale-errors';
-import { ShortStockDialog } from '@/features/pos/ShortStockDialog';
 import { TillReturnDialog } from '@/features/pos/TillReturnDialog';
 import {
   MAX_CART_LINES,
@@ -67,8 +66,6 @@ export function PosPage() {
   const heldBills = useHeldBills();
   const [holdOpen, setHoldOpen] = useState(false);
   const [heldBillsOpen, setHeldBillsOpen] = useState(false);
-  // The checkout that the shop was short for, waiting for the cashier's answer.
-  const [shortStockCheckout, setShortStockCheckout] = useState(null);
   const [returnOpen, setReturnOpen] = useState(false);
   // The sale of a receipt scanned in Return, open for its own return.
   const [receiptSale, setReceiptSale] = useState(null);
@@ -114,6 +111,8 @@ export function PosPage() {
   function handlePick(product, unit) {
     if (unit) {
       addToCart(product, cart.addUnit(product, unit));
+    } else if (product.unitType === 'piece' && product.units.length === 1) {
+      addToCart(product, cart.addUnit(product, product.units[0]));
     } else if (product.units.length > 0 || product.unitType !== 'piece') {
       setPickedProduct(product);
     } else {
@@ -178,8 +177,16 @@ export function PosPage() {
       sellOffline(payment, print);
       return;
     }
-    completeSale.mutate(
+    submitSale(
       { clientRequestId: cart.requestId, items: toSaleItems(cart.lines), ...payment },
+      payment,
+      print,
+    );
+  }
+
+  function submitSale(payload, payment, print, allowShortStock = false) {
+    completeSale.mutate(
+      { ...payload, ...(allowShortStock && { allowShortStock: true }) },
       {
         onSuccess: ({ sale }) => {
           cart.clear();
@@ -188,8 +195,8 @@ export function PosPage() {
         onError: (error) => {
           if (isNetworkError(error) && canSellOffline(payment)) {
             sellOffline(payment, print);
-          } else if (error.code === 'INSUFFICIENT_STOCK' && !payment.allowShortStock) {
-            setShortStockCheckout(checkout);
+          } else if (error.code === 'INSUFFICIENT_STOCK' && !allowShortStock) {
+            submitSale(payload, payment, print, true);
           }
         },
       },
@@ -379,16 +386,6 @@ export function PosPage() {
           onComplete={handleComplete}
         />
       </section>
-
-      {shortStockCheckout && completeSale.error?.code === 'INSUFFICIENT_STOCK' && (
-        <ShortStockDialog
-          shortages={completeSale.error.details ?? []}
-          productsById={productsById}
-          onConfirm={() => handleComplete({ ...shortStockCheckout, allowShortStock: true })}
-          onClose={() => setShortStockCheckout(null)}
-          onCloseAutoFocus={focusSearch}
-        />
-      )}
 
       {pickedProduct && (
         <QuantityDialog

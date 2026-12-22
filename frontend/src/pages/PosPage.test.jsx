@@ -190,6 +190,30 @@ describe('PosPage', () => {
     expect(await screen.findByRole('dialog', { name: 'Excel Surf' })).toBeInTheDocument();
   });
 
+  it('adds a single-pack piece product directly without opening the unit dialog', async () => {
+    const attaBag = {
+      ...surf,
+      id: 'product-atta-bag',
+      name: 'Atta 50 kg bag',
+      units: [{ id: 'unit-bag', label: 'Bag', quantity: 1, price: 560000 }],
+      stock: { warehouse: { quantity: 0 }, shop: { quantity: 0 } },
+    };
+    mockApi({
+      ...routes,
+      'GET /api/products/catalog': ok({ products: [toCatalogProduct(attaBag)] }),
+    });
+    const { user } = renderApp('/pos');
+    const search = await screen.findByRole('combobox', { name: 'Search products' });
+
+    await user.type(search, 'Atta 50 kg bag');
+    await user.click(await screen.findByRole('option', { name: /Atta 50 kg bag/ }));
+
+    expect(screen.queryByRole('dialog', { name: 'Atta 50 kg bag' })).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole('list', { name: 'Cart' })).getByText('Bag · Rs 5,600'),
+    ).toBeInTheDocument();
+  });
+
   it('takes the exact amount when cash is empty, and F8 completes and prints', async () => {
     let printedText = null;
     const print = jest.spyOn(window, 'print').mockImplementation(() => {
@@ -248,7 +272,7 @@ describe('PosPage', () => {
     return checkout;
   }
 
-  it('asks before taking from the warehouse, and sells once the cashier allows it', async () => {
+  it('sells from the warehouse without asking when shop stock is short', async () => {
     const fetchMock = mockApi({
       ...routes,
       'POST /api/sales': (request) =>
@@ -257,44 +281,31 @@ describe('PosPage', () => {
     const { user } = renderApp('/pos');
 
     await completeShortSale(user);
-    const dialog = await screen.findByRole('alertdialog', { name: 'Take from the warehouse?' });
-    expect(
-      within(dialog).getByText('Daal Mash: 1 kg from the shop, 1 kg from the warehouse.'),
-    ).toBeInTheDocument();
-    await user.click(within(dialog).getByRole('button', { name: 'Take from warehouse' }));
-
     expect(await screen.findByRole('dialog', { name: 'Sale complete' })).toBeInTheDocument();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(fetchMock.mock.calls.filter(([url]) => url === '/api/sales')).toHaveLength(2);
     expect(lastBody(fetchMock, 'POST', '/api/sales')).toMatchObject({
       allowShortStock: true,
       expectedTotal: 145000,
     });
   });
 
-  it('warns when even the warehouse is short, and keeps the cart on Cancel', async () => {
-    const fetchMock = mockApi({ ...routes, 'POST /api/sales': daalShortage(400) });
+  it('sells even when total stock is short, without asking', async () => {
+    const fetchMock = mockApi({
+      ...routes,
+      'POST /api/sales': (request) =>
+        request.body.allowShortStock ? saleCreated : daalShortage(400),
+    });
     const { user } = renderApp('/pos');
 
-    const checkout = await completeShortSale(user);
-    const dialog = await screen.findByRole('alertdialog', {
-      name: 'Not enough stock, even in the warehouse',
-    });
-    expect(
-      within(dialog).getByText(
-        'Daal Mash: 1 kg from the shop, 1 kg from the warehouse, which has only 400 g. The warehouse stock goes to -600 g.',
-      ),
-    ).toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: 'Sell anyway' })).toBeInTheDocument();
-    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-
+    await completeShortSale(user);
+    expect(await screen.findByRole('dialog', { name: 'Sale complete' })).toBeInTheDocument();
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
-    expect(
-      within(checkout).getByText(
-        'Not enough stock in the shop for the highlighted items. Change or remove them, or complete the sale again to take them from the warehouse.',
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getAllByText('Only 1 kg in the shop')).not.toHaveLength(0);
-    expect(within(screen.getByRole('list', { name: 'Cart' })).getAllByRole('listitem')).toHaveLength(3);
-    expect(fetchMock.mock.calls.filter(([url]) => url === '/api/sales')).toHaveLength(1);
+    expect(fetchMock.mock.calls.filter(([url]) => url === '/api/sales')).toHaveLength(2);
+    expect(lastBody(fetchMock, 'POST', '/api/sales')).toMatchObject({
+      allowShortStock: true,
+      expectedTotal: 145000,
+    });
   });
 
   it('checks a price with F6 without adding anything to the cart', async () => {

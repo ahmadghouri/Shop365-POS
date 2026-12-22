@@ -20,7 +20,7 @@ export const saleService = {
    * `items` are `{ productId, unitId, count }` or `{ productId, quantity }`. `customerId` and
    * `creditAmount` (khata) are left out for a walk-in sale. A non-cash sale sends `paymentMethod`
    * (and an optional `paymentReference`) instead of `cashReceived`. `allowShortStock` sells past
-   * the shop stock (from the warehouse, then below zero) once the cashier agreed.
+   * the shop stock, taking from the warehouse and then below zero when needed.
    */
   create: ({
     clientRequestId,

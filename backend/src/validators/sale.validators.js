@@ -93,7 +93,7 @@ const createSaleBody = z
     // Khata: the part of the total the customer will owe.
     customerId: objectId('customer id').optional(),
     creditAmount: amount.default(0),
-    // The cashier agreed to sell past the shop stock: from the warehouse, then below zero.
+    // Sell past the shop stock: from the warehouse, then below zero when needed.
     allowShortStock: z.boolean({ error: 'allowShortStock must be true or false' }).default(false),
   })
   .strict()

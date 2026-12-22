@@ -137,6 +137,23 @@ describe('PosPage returns', () => {
     );
   });
 
+  it('adds a single-pack product directly to the return cart when picked by name', async () => {
+    mockApi(routes);
+    const { user } = renderApp('/pos');
+    const { dialog, search } = await openReturn(user);
+
+    await user.type(search, 'biscuits');
+    await user.click(await screen.findByRole('option', { name: /Biscuits/ }));
+
+    expect(screen.queryByRole('dialog', { name: 'Biscuits' })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('listitem', { name: 'Biscuits' })).toHaveTextContent(
+      'Box of 8 · Rs 400',
+    );
+    expect(within(dialog).getByRole('status', { name: 'Refund in cash' })).toHaveTextContent(
+      'Rs 400',
+    );
+  });
+
   it('keeps the items and shows why when the refund is refused', async () => {
     mockApi({
       ...routes,

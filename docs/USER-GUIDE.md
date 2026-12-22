@@ -205,8 +205,9 @@ shop.
 
 **Choose a unit or a custom weight**
 
-When the product has sizes (units) or is sold by weight or volume, a window
-opens:
+When a piece product has one fixed unit (for example, one bag), it goes straight
+into the cart. Change the count there if needed. When the product has multiple
+units or is sold by weight or volume, a window opens:
 
 - Click a unit button (for example **250 g**, **1 kg**, **Box of 8**). It shows
   its price and how many of it the shop stock makes: with 15 kg of atta in the
@@ -360,11 +361,13 @@ and receipt. Press **Print receipt** if you need a paper copy, then
 The cart is always kept, so you can fix it and press complete again. A sale is
 never charged twice.
 
+When shop stock is short, a sale completes without a confirmation. It uses shop
+stock first, then warehouse stock; if both are short, the warehouse stock goes
+below zero (shop-only products go below zero in the shop). The next stock that
+comes in fills the minus first. Ask the manager to restock or transfer items.
+
 | Message | What it means | What to do |
 |---|---|---|
-| A window "Take from the warehouse?" | The shop (in the system) has less than you are selling, but the warehouse has enough. The window shows how much comes from each. | Press **Take from warehouse** to complete the sale, or **Cancel** to change the cart. Tell the manager to transfer stock to the shop. |
-| A window "Not enough stock, even in the warehouse" | The warehouse is short too. The red line says which stock goes into minus, for example "The warehouse stock goes to -600 g". | Press **Sell anyway** to complete the sale, or **Cancel**. The next stock that comes in fills the minus first. Tell the manager. |
-| "Not enough stock in the shop for the highlighted items" | You pressed **Cancel** in one of the windows above. The line shows "Only ... in the shop". | Lower the quantity or remove the line, or complete again to get the window back. |
 | "Prices changed (the new total is ...)" | A manager changed a price after the till loaded. | The cart now shows the new prices. Tell the customer the new total and complete again. |
 | "Some items are no longer for sale" | A product was switched off. | Remove the highlighted lines. |
 | "Could not reach the server, and khata and other payment methods need it" | There is no internet, and this is a khata, JazzCash, Easypaisa, bank or card sale. (A cash sale is saved on the till instead, see below.) | Take the bill in cash, or complete again when the internet is back. |
@@ -1250,9 +1253,10 @@ the till.
    `INV-000012`, or the number of a synced slip such as `OFF-K7Q2-000001`, and
    press Enter). That sale's **Return items** window opens. Carry on as in
    **Return some items** above.
-3. Without the receipt: scan each item, or type its name and pick it (a loose
-   item asks how much came back). Typing a pack's barcode and clicking it adds
-   that pack. The window shows **Refund in cash**.
+3. Without the receipt: scan each item, or type its name and pick it. A single
+   fixed pack goes straight into returned items; multiple packs or a loose item
+   open the picker. Typing a pack's barcode and clicking it adds that pack. The
+   window shows **Refund in cash**.
 4. Type a **Reason (optional)** and press **Refund Rs ...**. Give the customer
    that cash.
 

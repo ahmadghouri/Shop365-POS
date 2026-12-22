@@ -531,7 +531,8 @@ unchanged.
   barcode without Enter and clicking the search result also adds that unit
   (a promo pack or a box) straight to the cart, with no units dialog.
 - Picking a product found by name opens its units and a **custom quantity** (for example 1.5 kg
-  priced from the rate). Each unit button also shows how many of that unit the
+  priced from the rate), except a piece product with one unit: that pack goes
+  straight to the cart. Each unit button also shows how many of that unit the
   shop stock makes, "Enough for N" (with 15 kg of atta in the shop, a 5 kg bag
   shows "Enough for 3" and a 10 kg bag "Enough for 1"), or "Not enough in shop"
   below one unit (minus stock counts as none).
@@ -752,9 +753,10 @@ The till then keeps selling for the whole day, cash only, and syncs later.
     window, as from the sale page. A voided sale, an unknown number or a fully
     returned sale is explained in the window. Offline, see Offline till.
   - Without a receipt, items are scanned or searched like at the till (a unit
-    barcode, scanned or typed and clicked, adds that unit; a loose item asks
-    how much) and priced at today's
-    prices. `POST /api/sales/returns` `{ clientRequestId, items, expectedTotal,
+    barcode, scanned or typed and clicked, adds that unit; a single-pack piece
+    product picked by name adds its only unit; multiple units or loose
+    weight/volume ask for a quantity) and priced at today's prices.
+    `POST /api/sales/returns` `{ clientRequestId, items, expectedTotal,
     reason? }` (items as in a sale) refunds the cash-rounded total in cash, puts
     every item back on the shop stock (`sale_return` movements) and saves a
     return bill `RFD-000001` (status `return`, its one return holding every
