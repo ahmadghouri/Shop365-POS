@@ -152,8 +152,11 @@ in a box) to see every shortcut you can use.
 | **F4** | Pay by cash and go to the **Cash received** box |
 | **F6** | Open **Price check** |
 | **F7** (hold) | In **Price check**: see the cost while held |
-| **F8** | **Complete & print** |
+| **F8** | **Product list**: every product with its price and shop stock; pick one to add it |
+| **Alt+Enter** | **Complete & print** |
 | **F9** | **Complete sale** |
+| **F10** | Change the quantity of the last item: type it and press **Enter** |
+| **Ctrl+P** | **Previous bill**: see the last bill and print it again |
 | **Esc** | Clear the cart (asks first) |
 | **Alt+H** | **Hold** this bill |
 | **Alt+R** | Open **Held bills** |
@@ -167,8 +170,8 @@ in a box) to see every shortcut you can use.
 | **Alt+B** | **Back to app** (managers) |
 
 These keys work even while the cursor is in the search box, but not while
-another window is open on the screen. When the **Sale complete** window is
-open, **Alt+P** prints the receipt and **Alt+N** starts a new sale.
+another window is open on the screen. After a sale, **Alt+P** prints its
+receipt again.
 
 On the other pages, **Alt+1** to **Alt+8** open a page from the menu:
 **1** Dashboard, **2** Point of sale, **3** Sales, **4** Customers, **5**
@@ -179,8 +182,9 @@ nothing while you are typing in a box.
 
 **Scan a barcode**
 
-1. Make sure the cursor is in the search box at the top (press **F2**).
-2. Scan the item. It goes straight into the cart.
+1. Scan the item. It goes straight into the cart. You do not need to click the
+   search box or press **F2** first: a scan goes to the search box unless the
+   cursor is in another box (like **Cash received**) or a window is open.
 
 A pack barcode adds that pack at its own price. For example, a promo pack
 barcode adds the promo pack at the promo price.
@@ -332,7 +336,7 @@ The total is rounded to the nearest rupee. The difference shows as **Round off**
 1. Press **F4** and type the cash the customer gives in **Cash received**. Or
    press **Exact** or a note button (Rs 500, Rs 1,000, Rs 5,000).
 2. Check **Change**. If it says **Short by**, the customer has not given enough.
-3. Press **Complete sale (F9)**, or **Complete & print (F8)** to also print the
+3. Press **Complete sale (F9)**, or **Complete & print (Alt+Enter)** to also print the
    receipt.
 
 If you leave **Cash received** empty, the till takes it as the exact amount.
@@ -346,15 +350,17 @@ Cash is the default. When the customer pays another way:
 3. The till shows "Paid by JazzCash: Rs ..." in place of **Cash received** and
    **Change**. Check that the customer has paid this amount.
 4. Optional: type the transaction ID in **Reference**.
-5. Press **Complete sale (F9)** or **Complete & print (F8)**.
+5. Press **Complete sale (F9)** or **Complete & print (Alt+Enter)**.
 
 A bill is paid by one method only. To go back to cash, press **Cash** (or **F4**,
 or **Alt+X** for exact cash). The next sale starts on cash again. The receipt
 shows "Paid by: JazzCash (Ref ...)" in place of Cash and Change.
 
-The **Sale complete** window shows the receipt. Give the customer their change
-and receipt. Press **Print receipt** if you need a paper copy, then
-**New sale**.
+The sale is done at once, with no window to close. A note at the top shows the
+invoice number and the change, for example "Sale INV-000003 complete. Change:
+Rs 80." Give the customer their change. Press **Print receipt** on the note
+(or **Alt+P**) if you need a paper copy. **Complete & print (Alt+Enter)** prints it
+straight away. The till is ready for the next customer.
 
 ### When the till refuses the sale
 
@@ -1853,8 +1859,9 @@ starts using the POS.
 
 ### The scanner adds nothing
 
-1. Press **F2** to put the cursor in the search box, then scan again. If
-   another window is open, close it first.
+1. If another window is open, close it first. If the cursor is in another box
+   (like **Cash received**), press **F2** to put it in the search box, then
+   scan again.
 2. If the screen says "No product found for ...", that barcode is not on any
    product unit. A manager can add it in **Products**, **Edit**, under the
    unit's **Barcode**.

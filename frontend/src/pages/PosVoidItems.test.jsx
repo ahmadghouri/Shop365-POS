@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { mockApi, testUser } from '@/test/mock-api';
-import { catalogRoute, daal, ok, signedInAs } from '@/test/pos-fixtures';
+import { catalogRoute, daal, findSaleDone, ok, signedInAs } from '@/test/pos-fixtures';
 import { renderApp } from '@/test/render';
 
 /** Excel Surf at Rs 500 a piece, with a regular barcode and a promo barcode at Rs 450. */
@@ -165,7 +165,7 @@ describe('PosPage void items', () => {
     const checkout = screen.getByRole('form', { name: 'Checkout' });
     await user.click(within(checkout).getByRole('button', { name: 'Exact' }));
     await user.click(within(checkout).getByRole('button', { name: /Complete sale/ }));
-    await screen.findByRole('dialog', { name: 'Sale complete' });
+    await findSaleDone();
 
     expect(saleRequestId(fetchMock)).toBeDefined();
     expect(sentVoids(fetchMock)).toEqual([]);

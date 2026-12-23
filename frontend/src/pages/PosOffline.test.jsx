@@ -7,9 +7,11 @@ import {
   biscuits,
   catalogRoute,
   daal,
+  findSaleDone,
   lastBody,
   manager,
   ok,
+  printLastReceipt,
   settings,
   signedInAs,
   toCatalogProduct,
@@ -77,7 +79,8 @@ describe('PosPage offline', () => {
     await user.click(within(checkout).getByRole('button', { name: 'Exact' }));
     await user.click(within(checkout).getByRole('button', { name: /Complete sale/ }));
 
-    const receipt = await screen.findByRole('dialog', { name: 'Sale complete' });
+    await findSaleDone();
+    const receipt = await printLastReceipt(user);
     const { code } = await idb.get('keyval', 'device');
     expect(code).toMatch(/^[A-Z0-9]{4}$/);
     const offlineNo = `OFF-${code}-000001`;
@@ -113,7 +116,6 @@ describe('PosPage offline', () => {
     });
     expect(await savedShopQuantities()).toEqual({ [daal.id]: 1500, [biscuits.id]: 8 });
     expect(sentTo(fetchMock, '/api/sales')).toHaveLength(0);
-    await user.click(within(receipt).getByRole('button', { name: 'New sale' }));
     expect(await screen.findByRole('button', { name: '1 to sync' })).toBeInTheDocument();
   });
 
@@ -131,7 +133,7 @@ describe('PosPage offline', () => {
     await user.click(within(checkout).getByRole('button', { name: 'Exact' }));
     await user.click(within(checkout).getByRole('button', { name: /Complete sale/ }));
 
-    expect(await screen.findByRole('dialog', { name: 'Sale complete' })).toBeInTheDocument();
+    expect(await findSaleDone()).toBeInTheDocument();
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(await idb.getAll('queue')).toHaveLength(1);
     expect(sentTo(fetchMock, '/api/sales')).toHaveLength(0);
@@ -152,7 +154,8 @@ describe('PosPage offline', () => {
     await user.click(within(checkout).getByRole('button', { name: 'Exact' }));
     await user.click(within(checkout).getByRole('button', { name: /Complete sale/ }));
 
-    const receipt = await screen.findByRole('dialog', { name: 'Sale complete' });
+    await findSaleDone();
+    const receipt = await printLastReceipt(user);
     expect(within(receipt).getByText('Offer: Rs 80 off')).toBeInTheDocument();
     expect(within(receipt).getByText('You saved Rs 80')).toBeInTheDocument();
     const [item] = await idb.getAll('queue');
@@ -264,7 +267,8 @@ describe('PosPage offline', () => {
     await user.type(within(checkout).getByLabelText('Cash received (F4)'), '1500');
     await user.click(within(checkout).getByRole('button', { name: /Complete sale/ }));
 
-    const receipt = await screen.findByRole('dialog', { name: 'Sale complete' });
+    await findSaleDone();
+    const receipt = await printLastReceipt(user);
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(within(receipt).getByText('Balance').nextSibling).toHaveTextContent('300.00');
     const [item] = await idb.getAll('queue');

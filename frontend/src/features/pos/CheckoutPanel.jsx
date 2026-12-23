@@ -335,7 +335,7 @@ export function CheckoutPanel({
         onClick={() => complete(true)}
       >
         <Printer aria-hidden="true" />
-        Complete & print (F8)
+        Complete & print (Alt+Enter)
       </Button>
     </form>
   );

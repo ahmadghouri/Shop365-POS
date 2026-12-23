@@ -1,6 +1,15 @@
 import { screen, within } from '@testing-library/react';
 import { mockApi, testUser } from '@/test/mock-api';
-import { biscuits, catalogRoute, lastBody, ok, onePage, signedInAs } from '@/test/pos-fixtures';
+import {
+  biscuits,
+  catalogRoute,
+  findSaleDone,
+  lastBody,
+  ok,
+  onePage,
+  printLastReceipt,
+  signedInAs,
+} from '@/test/pos-fixtures';
 import { renderApp } from '@/test/render';
 
 const routes = { ...signedInAs(testUser), ...catalogRoute([biscuits]) };
@@ -91,7 +100,8 @@ describe('POS khata', () => {
       customerId: aslam.id,
       creditAmount: 15000,
     });
-    const receipt = await screen.findByRole('dialog', { name: 'Sale complete' });
+    await findSaleDone();
+    const receipt = await printLastReceipt(user);
     expect(within(receipt).getByText('Aslam')).toBeInTheDocument();
     expect(within(receipt).getByText('Khata balance').nextSibling).toHaveTextContent('950.00');
   });

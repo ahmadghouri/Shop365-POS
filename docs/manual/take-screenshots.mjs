@@ -1059,10 +1059,11 @@ async function takeScreenshots(data) {
     await page.keyboard.press('Escape');
     await page.waitForTimeout(300);
     await shot('sale-complete', page, async () => {
+      // No window: the till empties and a note shows the invoice number and the change.
       await page.getByRole('button', { name: /Complete sale/ }).click();
-      return dialog(page, 'Sale complete');
+      await page.getByText(/^Sale INV-\d+ complete\./).waitFor();
+      return page;
     });
-    await dialog(page).getByRole('button', { name: 'New sale' }).click().catch(() => {});
     const checkout = page.getByRole('form', { name: 'Checkout' });
     await shot('pos-other-menu', page, async () => {
       await page.goto('/pos');
@@ -1083,7 +1084,7 @@ async function takeScreenshots(data) {
     });
     // Complete it, so the khata shot starts with an empty cart on cash.
     await page.keyboard.press('F9');
-    await dialog(page, 'Sale complete').getByRole('button', { name: 'New sale' }).click().catch(() => {});
+    await page.getByText(/^Sale INV-\d+ complete\./).waitFor();
     await shot('pos-khata', page, async () => {
       await page.goto('/pos');
       await settle(page);
@@ -1128,8 +1129,7 @@ async function takeScreenshots(data) {
       await page.getByLabel('Discount').fill('20');
       await page.getByLabel('Cash received (F4)').fill('2000');
       await page.getByRole('button', { name: /Complete sale/ }).click();
-      await dialog(page, 'Sale complete').waitFor();
-      return printPreview(page, () => dialog(page, 'Sale complete').getByRole('button', { name: 'Print receipt' }).click());
+      return printPreview(page, () => page.getByRole('button', { name: 'Print receipt' }).click());
     });
     await page.context().close();
   }
@@ -1179,18 +1179,16 @@ async function takeScreenshots(data) {
     await scan(unitBarcode(p.ghee, 'Pouch'));
     await checkout.getByLabel('Cash received (F4)').fill('1500');
     await checkout.getByRole('button', { name: /Complete sale/ }).click();
-    await dialog(till, 'Sale complete').waitFor();
     await shot('offline-slip', till, () =>
-      printPreview(till, () => dialog(till, 'Sale complete').getByRole('button', { name: 'Print receipt' }).click()),
+      printPreview(till, () => till.getByRole('button', { name: 'Print receipt' }).click()),
     );
     await till.emulateMedia({ media: 'screen' });
     await till.setViewportSize({ width: 1360, height: 860 });
-    await dialog(till, 'Sale complete').getByRole('button', { name: 'New sale' }).click();
 
     await scan(unitBarcode(p.surf, 'Offer'));
     await checkout.getByRole('button', { name: 'Exact' }).click();
     await checkout.getByRole('button', { name: /Complete sale/ }).click();
-    await dialog(till, 'Sale complete').getByRole('button', { name: 'New sale' }).click();
+    await till.getByText(/^Sale OFF-\S+ complete\./).waitFor();
 
     await scan(unitBarcode(p.atta, '5 kg'));
     await scan(unitBarcode(p.biscuits, 'Packet'));

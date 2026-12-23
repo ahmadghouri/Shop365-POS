@@ -1,3 +1,4 @@
+import { screen } from '@testing-library/react';
 import { authResponse, permissionsWith, testUser } from './mock-api';
 
 const CREATED_AT = '2026-12-01T05:00:00.000Z';
@@ -133,4 +134,14 @@ export function lastBody(fetchMock, method, url) {
     ([callUrl, options = {}]) => callUrl === url && (options.method ?? 'GET') === method,
   );
   return call && JSON.parse(call[1].body);
+}
+
+/** Waits for the "Sale … complete." note a finished till sale shows instead of a window. */
+export const findSaleDone = () => screen.findByText(/^Sale \S+ complete\./);
+
+/** Prints the last sale from its note and returns the receipt in the print area. */
+export async function printLastReceipt(user) {
+  jest.spyOn(window, 'print').mockImplementation(() => {});
+  await user.click(await screen.findByRole('button', { name: 'Print receipt' }));
+  return document.querySelector('.print-area');
 }

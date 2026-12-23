@@ -296,8 +296,11 @@ The manager orders 50 kg of Basmati Chawal from Al-Rehman Traders at Rs 330 per 
   <tr><td><kbd>F2</kbd></td><td>Go to the search box (ready to scan)</td></tr>
   <tr><td><kbd>F4</kbd></td><td>Go to the <span class="ui">Cash received</span> box</td></tr>
   <tr><td><kbd>F6</kbd></td><td>Open <span class="ui">Price check</span></td></tr>
-  <tr><td><kbd>F8</kbd></td><td><span class="ui">Complete &amp; print</span> (complete the sale and print the receipt)</td></tr>
+  <tr><td><kbd>F8</kbd></td><td><span class="ui">Product list</span>: every product with its price and shop stock; pick one to add it</td></tr>
+  <tr><td><kbd>Alt+Enter</kbd></td><td><span class="ui">Complete &amp; print</span> (complete the sale and print the receipt)</td></tr>
   <tr><td><kbd>F9</kbd></td><td><span class="ui">Complete sale</span> (no printing)</td></tr>
+  <tr><td><kbd>F10</kbd></td><td>Change the quantity of the last item: type it and press <kbd>Enter</kbd></td></tr>
+  <tr><td><kbd>Ctrl+P</kbd></td><td><span class="ui">Previous bill</span>: see the last bill and print it again</td></tr>
   <tr><td><kbd>Esc</kbd></td><td>Clear the cart (asks first)</td></tr>
   <tr><td><kbd>Alt+H</kbd></td><td><span class="ui">Hold</span> this bill</td></tr>
   <tr><td><kbd>Alt+R</kbd></td><td>Open <span class="ui">Held bills</span></td></tr>
@@ -310,7 +313,7 @@ The manager orders 50 kg of Basmati Chawal from Al-Rehman Traders at Rs 330 per 
   <tr><td><kbd>Alt+S</kbd></td><td>Open <span class="ui">Sales</span></td></tr>
   <tr><td><kbd>Alt+B</kbd></td><td>Back to the dashboard (managers and the owner)</td></tr>
 </table>
-<p>These keys work even while the cursor is in the search box, but not while another window is open on the screen. Close it first. When the <span class="ui">Sale complete</span> window is open, <kbd>Alt+P</kbd> prints the receipt and <kbd>Alt+N</kbd> starts a new sale.</p>
+<p>These keys work even while the cursor is in the search box, but not while another window is open on the screen. Close it first. After a sale, <kbd>Alt+P</kbd> prints its receipt again.</p>
 <figure data-shot="keyboard-shortcuts" class="medium">The Keyboard shortcuts window on the till. It lists only the keys this cashier can use.</figure>
 
 <!-- ===================================================================== -->
@@ -399,11 +402,11 @@ The manager orders 50 kg of Basmati Chawal from Al-Rehman Traders at Rs 330 per 
 <ol class="steps">
   <li>Press <kbd>F4</kbd> and type the cash the customer gives in <span class="ui">Cash received (F4)</span>. Or press <span class="ui">Exact</span> or a note button (Rs 500, Rs 1,000, Rs 5,000).</li>
   <li>Check <span class="ui">Change</span>. If it says <span class="ui">Short by</span>, the customer has not given enough.</li>
-  <li>Press <span class="ui">Complete sale (F9)</span>, or <span class="ui">Complete &amp; print (F8)</span> to also print the receipt.</li>
+  <li>Press <span class="ui">Complete sale (F9)</span>, or <span class="ui">Complete &amp; print (Alt+Enter)</span> to also print the receipt.</li>
 </ol>
 <p>If you leave <span class="ui">Cash received</span> empty, the till takes it as the exact amount.</p>
-<p>The <span class="ui">Sale complete</span> window shows the receipt. Give the customer their change and receipt. Press <span class="ui">Print receipt</span> if you need a paper copy, then <span class="ui">New sale</span>.</p>
-<figure data-shot="sale-complete" class="medium">The Sale complete window with the receipt, Print receipt and New sale.</figure>
+<p>The sale is done at once, with no window to close. A note at the top shows the invoice number and the change, for example "Sale INV-000003 complete. Change: Rs 80." Give the customer their change. Press <span class="ui">Print receipt</span> on the note (or <kbd>Alt+P</kbd>) if you need a paper copy. <span class="ui">Complete &amp; print (Alt+Enter)</span> prints it straight away.</p>
+<figure data-shot="sale-complete" class="medium">The till after a sale: an empty cart and the note with the change and Print receipt.</figure>
 
 <h3>Take JazzCash, Easypaisa, a bank transfer or a card</h3>
 <p>Cash is the default for every bill. If the customer pays another way:</p>
@@ -412,7 +415,7 @@ The manager orders 50 kg of Basmati Chawal from Al-Rehman Traders at Rs 330 per 
   <li>Choose <span class="ui">JazzCash</span>, <span class="ui">Easypaisa</span>, <span class="ui">Bank transfer</span> or <span class="ui">Card</span>.</li>
   <li>The <span class="ui">Cash received</span> box, the note buttons and <span class="ui">Change</span> are replaced by "Paid by JazzCash: Rs ...". Make sure the customer has paid exactly that amount.</li>
   <li>If you like, type the transaction ID in <span class="ui">Reference</span>.</li>
-  <li>Press <span class="ui">Complete sale (F9)</span> or <span class="ui">Complete &amp; print (F8)</span>.</li>
+  <li>Press <span class="ui">Complete sale (F9)</span> or <span class="ui">Complete &amp; print (Alt+Enter)</span>.</li>
 </ol>
 <figure data-shot="pos-other-menu" class="small">The Other menu on the till: JazzCash, Easypaisa, Bank transfer and Card.</figure>
 <figure data-shot="pos-paid-by" class="small">The till in "Paid by JazzCash" mode, with a transaction ID in Reference.</figure>
@@ -438,7 +441,7 @@ The manager orders 50 kg of Basmati Chawal from Al-Rehman Traders at Rs 330 per 
 <figure data-shot="receipt-print" class="receipt">A printed receipt (80 mm) with an offer: "Offer: Rs 30 off" under the Surf Excel (Offer) line, and "You saved Rs 50" (the offer plus a Rs 20 discount) after the totals. The barcode at the bottom opens this sale on the Sales page.</figure>
 
 <div class="rules">
-  <div class="do"><h5>Do</h5><ul><li>Check the screen total before you take the money.</li><li>Count the change on the counter in front of the customer.</li><li>Use <kbd>F8</kbd> when the customer wants a receipt.</li></ul></div>
+  <div class="do"><h5>Do</h5><ul><li>Check the screen total before you take the money.</li><li>Count the change on the counter in front of the customer.</li><li>Use <kbd>Alt+Enter</kbd> when the customer wants a receipt.</li></ul></div>
   <div class="dont"><h5>Don't</h5><ul><li>Don't press complete twice "to be sure". A sale is never charged twice, but wait for the window.</li><li>Don't sell an item that does not scan by typing a different product. Call the manager.</li></ul></div>
 </div>
 
@@ -576,8 +579,8 @@ The manager orders 50 kg of Basmati Chawal from Al-Rehman Traders at Rs 330 per 
 <ol class="steps">
   <li>Scan or search the items as usual. The size window, <span class="ui">Price check (F6)</span> and <span class="ui">Hold (Alt+H)</span> work too.</li>
   <li>You can give a discount, within your limit.</li>
-  <li>Take the cash (<span class="ui">Cash received (F4)</span>, <span class="ui">Exact</span> or a note button) and press <span class="ui">Complete sale (F9)</span> or <span class="ui">Complete &amp; print (F8)</span>.</li>
-  <li>The <span class="ui">Sale complete</span> window shows a temporary slip. Give the customer their change and the slip, then press <span class="ui">New sale</span>.</li>
+  <li>Take the cash (<span class="ui">Cash received (F4)</span>, <span class="ui">Exact</span> or a note button) and press <span class="ui">Complete sale (F9)</span> or <span class="ui">Complete &amp; print (Alt+Enter)</span>.</li>
+  <li>The note shows the temporary slip number. Give the customer their change, and press <span class="ui">Print receipt</span> for the slip.</li>
 </ol>
 <ul>
   <li>Khata, JazzCash, Easypaisa, bank transfer and card need the internet. Take cash from such a customer, or hold the bill and complete it when the internet is back.</li>
@@ -1559,8 +1562,11 @@ Both barcodes sell from one stock. Scanning the Offer barcode charges Rs 470, an
   <tr><td><kbd>F2</kbd></td><td>Search box (scan here)</td></tr>
   <tr><td><kbd>F4</kbd></td><td>Cash received</td></tr>
   <tr><td><kbd>F6</kbd></td><td>Price check (nothing goes in the cart)</td></tr>
-  <tr><td><kbd>F8</kbd></td><td>Complete &amp; print</td></tr>
+  <tr><td><kbd>F8</kbd></td><td>Product list</td></tr>
+  <tr><td><kbd>Alt+Enter</kbd></td><td>Complete &amp; print</td></tr>
   <tr><td><kbd>F9</kbd></td><td>Complete sale</td></tr>
+  <tr><td><kbd>F10</kbd></td><td>Quantity of the last item</td></tr>
+  <tr><td><kbd>Ctrl+P</kbd></td><td>Previous bill</td></tr>
   <tr><td><kbd>Esc</kbd></td><td>Clear the cart (asks first) or close a window</td></tr>
   <tr><td><kbd>Alt+H</kbd></td><td>Hold this bill</td></tr>
   <tr><td><kbd>Alt+R</kbd></td><td>Held bills (resume a bill)</td></tr>
@@ -1572,7 +1578,7 @@ Both barcodes sell from one stock. Scanning the Offer barcode charges Rs 470, an
   <tr><td><kbd>Alt+O</kbd></td><td>Other: JazzCash, Easypaisa, Bank transfer, Card</td></tr>
   <tr><td><kbd>Alt+S</kbd></td><td>Sales</td></tr>
   <tr><td><kbd>Alt+B</kbd></td><td>Back to the dashboard (managers and the owner)</td></tr>
-  <tr><td><kbd>Alt+P</kbd> / <kbd>Alt+N</kbd></td><td>On the receipt: print it / start a new sale</td></tr>
+  <tr><td><kbd>Alt+P</kbd></td><td>Print the last sale's receipt again</td></tr>
   <tr><td><kbd>?</kbd> or the keyboard button</td><td>Show all keyboard shortcuts</td></tr>
   <tr><td><span class="ui">Exact</span>, Rs 500, Rs 1,000, Rs 5,000</td><td>Quick cash amounts. Empty cash means exact.</td></tr>
   <tr><td><span class="ui">Other</span> / <span class="ui">Cash</span></td><td>Pay by JazzCash, Easypaisa, bank or card / back to cash. One method per bill.</td></tr>

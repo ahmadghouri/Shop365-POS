@@ -16,7 +16,7 @@ export const SHORTCUT_GROUPS = [
   {
     id: 'receipt',
     label: 'Receipt',
-    description: 'While the receipt is open after a sale.',
+    description: 'On the Point of sale screen, after a sale.',
     inputs: true,
     dialogs: true,
   },
@@ -36,6 +36,7 @@ export const SHORTCUTS = [
   { id: 'search', keys: 'F2', label: 'Go to the search box', group: 'till' },
   { id: 'cash', keys: 'F4', label: 'Go to Cash received', group: 'till' },
   { id: 'priceCheck', keys: 'F6', label: 'Price check', group: 'till' },
+  { id: 'productList', keys: 'F8', label: 'Product list', group: 'till' },
   {
     id: 'showCost',
     keys: 'F7',
@@ -43,8 +44,10 @@ export const SHORTCUTS = [
     group: 'till',
     permission: 'tillCost',
   },
-  { id: 'completePrint', keys: 'F8', label: 'Complete & print', group: 'till' },
+  { id: 'completePrint', keys: 'Alt+Enter', label: 'Complete & print', group: 'till' },
   { id: 'complete', keys: 'F9', label: 'Complete sale', group: 'till' },
+  { id: 'quantity', keys: 'F10', label: 'Change the quantity of the last item', group: 'till' },
+  { id: 'previousBill', keys: 'Ctrl+P', label: 'View the previous bill', group: 'till' },
   { id: 'clear', keys: 'Escape', label: 'Clear the cart (asks first)', group: 'till' },
   { id: 'hold', keys: 'Alt+H', label: 'Hold this bill', group: 'till' },
   { id: 'heldBills', keys: 'Alt+R', label: 'Held bills (resume a bill)', group: 'till' },
@@ -73,8 +76,7 @@ export const SHORTCUTS = [
     group: 'till',
     roles: MANAGEMENT_ROLES,
   },
-  { id: 'printReceipt', keys: 'Alt+P', label: 'Print receipt', group: 'receipt' },
-  { id: 'newSale', keys: 'Alt+N', label: 'New sale (close the receipt)', group: 'receipt' },
+  { id: 'printReceipt', keys: 'Alt+P', label: 'Print the last receipt', group: 'receipt' },
   // Page links come from the sidebar, so they follow its roles and permissions.
   ...NAV_ITEMS.filter((item) => item.shortcut)
     .sort((a, b) => a.shortcut.localeCompare(b.shortcut))
@@ -96,11 +98,19 @@ export const SHORTCUTS = [
 const OVERLAY = '[role="dialog"], [role="alertdialog"], [data-radix-popper-content-wrapper]';
 const FIELD = 'input, textarea, select, [contenteditable="true"]';
 
-/** The pressed combination as written in `keys`, or null for Ctrl, Meta and Alt+Shift combos. */
+/**
+ * The pressed combination as written in `keys`. Ctrl+letter and Alt+letter or digit are read from
+ * the physical key, so they work on any keyboard layout; Alt+Enter is read as it is. Other Ctrl,
+ * Meta and Shift combos are null.
+ */
 export function comboOf(event) {
-  if (event.ctrlKey || event.metaKey) return null;
+  if (event.metaKey) return null;
+  if (event.ctrlKey) {
+    const letter = !event.altKey && !event.shiftKey && /^Key(\w)$/.exec(event.code);
+    return letter ? `Ctrl+${letter[1]}` : null;
+  }
   if (!event.altKey) return event.key;
-  // The physical key, so Alt+letter works on any keyboard layout.
+  if (event.key === 'Enter' && !event.shiftKey) return 'Alt+Enter';
   const match = !event.shiftKey && /^(?:Key|Digit)(\w)$/.exec(event.code);
   return match ? `Alt+${match[1]}` : null;
 }
@@ -108,6 +118,27 @@ export function comboOf(event) {
 /** Display names of a key combination, one per `<kbd>` chip. */
 export function keyNames(keys) {
   return keys.split('+').map((key) => (key === 'Escape' ? 'Esc' : key));
+}
+
+/**
+ * Sends typing that lands on no field, while no window is open, to `inputRef`. A barcode scanner
+ * types like a keyboard, so the till takes a scan even after a click elsewhere, without F2.
+ */
+export function useTypeInto(inputRef) {
+  const onKeyDown = useEffectEvent((event) => {
+    // A space would press the focused button; a code never starts with one.
+    if (event.defaultPrevented || event.key.length !== 1 || event.key === ' ') return;
+    if (event.ctrlKey || event.altKey || event.metaKey) return;
+    const target = event.target.closest ? event.target : document.body;
+    if (target.closest(FIELD) || document.querySelector(OVERLAY)) return;
+    // Focus moves before the key is typed, so the key lands in the input.
+    inputRef.current?.focus();
+  });
+
+  useEffect(() => {
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 }
 
 /**

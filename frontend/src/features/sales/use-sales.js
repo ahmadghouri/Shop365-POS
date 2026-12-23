@@ -51,6 +51,22 @@ export function useSale(saleId) {
   return useQuery({ ...saleQuery(saleId), enabled: Boolean(saleId) });
 }
 
+/** Loads the user's newest till sale (null if none), fresh from the server, for Ctrl+P. */
+export function useFetchLastSale() {
+  const queryClient = useQueryClient();
+  return useCallback(
+    async (cashierId) => {
+      const params = { page: 1, limit: 1, cashierId, channel: 'till' };
+      const { sales } = await queryClient.fetchQuery({
+        queryKey: saleKeys.list(params),
+        queryFn: ({ signal }) => saleService.list(params, { signal }),
+      });
+      return sales[0] ? queryClient.fetchQuery(saleQuery(sales[0].id)) : null;
+    },
+    [queryClient],
+  );
+}
+
 /** Loads one sale outside render (after a receipt scan), through the same cache. */
 export function useFetchSale() {
   const queryClient = useQueryClient();
