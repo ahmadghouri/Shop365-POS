@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { mockApi, testUser } from '@/test/mock-api';
-import { biscuits, catalogRoute, manager, ok, signedInAs } from '@/test/pos-fixtures';
+import { biscuits, catalogRoute, findSaleDone, manager, ok, signedInAs } from '@/test/pos-fixtures';
 import { renderApp } from '@/test/render';
 import { comboOf } from './shortcuts';
 
@@ -20,11 +20,14 @@ const sidebarLink = (name) =>
   within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name });
 
 describe('keyboard shortcuts', () => {
-  it('reads Alt+letter from the physical key and ignores Ctrl combos', () => {
+  it('reads Alt+letter and Ctrl+letter from the physical key and ignores other combos', () => {
     expect(comboOf({ key: 'å', code: 'KeyA', altKey: true })).toBe('Alt+A');
     expect(comboOf({ key: '1', code: 'Digit1', altKey: true })).toBe('Alt+1');
     expect(comboOf({ key: 'F2', code: 'F2' })).toBe('F2');
-    expect(comboOf({ key: 'p', code: 'KeyP', ctrlKey: true })).toBeNull();
+    expect(comboOf({ key: 'Enter', code: 'Enter', altKey: true })).toBe('Alt+Enter');
+    expect(comboOf({ key: 'p', code: 'KeyP', ctrlKey: true })).toBe('Ctrl+P');
+    expect(comboOf({ key: 'P', code: 'KeyP', ctrlKey: true, shiftKey: true })).toBeNull();
+    expect(comboOf({ key: '1', code: 'Digit1', ctrlKey: true })).toBeNull();
     expect(comboOf({ key: 'I', code: 'KeyI', altKey: true, shiftKey: true })).toBeNull();
   });
 
@@ -46,7 +49,7 @@ describe('keyboard shortcuts', () => {
     expect(await screen.findByRole('combobox', { name: 'Find a customer' })).toBeInTheDocument();
   });
 
-  it('closes the receipt with Alt+N for the next sale', async () => {
+  it('completes a sale without a window and reprints it with Alt+P', async () => {
     const sale = {
       id: 'sale-1',
       invoiceNo: 'INV-000001',
@@ -70,10 +73,13 @@ describe('keyboard shortcuts', () => {
 
     await scanBiscuits(user);
     await user.keyboard('{F9}');
-    await screen.findByRole('dialog', { name: 'Sale complete' });
-    await user.keyboard('{Alt>}n{/Alt}');
+    await findSaleDone();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
-    expect(screen.queryByRole('dialog', { name: 'Sale complete' })).not.toBeInTheDocument();
+    const print = jest.spyOn(window, 'print').mockImplementation(() => {});
+    await user.keyboard('{Alt>}p{/Alt}');
+    expect(print).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('.print-area')).toHaveTextContent(sale.invoiceNo);
   });
 
   it('opens pages with Alt+digit, but not while typing', async () => {

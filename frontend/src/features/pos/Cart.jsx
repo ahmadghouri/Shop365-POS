@@ -6,7 +6,7 @@ import { formatMoney, formatQuantity } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { ItemDiscountDialog } from './ItemDiscountDialog';
 import { formatRate, lineSaving } from './pos-format';
-import { itemDiscountError } from './use-cart';
+import { hasCount, itemDiscountError } from './use-cart';
 
 const MAX_COUNT = 1_000_000;
 
@@ -25,8 +25,11 @@ function lineDetail(line, currencyLabel) {
     : `${formatQuantity(line.quantity, line.unitType)} × ${rate}`;
 }
 
-/** Typed counts are applied on blur or Enter; invalid input snaps back. */
-function LineCount({ name, count, onChange }) {
+/**
+ * Typed counts are applied on blur or Enter; invalid input snaps back. `onEnter` runs after Enter,
+ * so the till can put the cursor back in the search box for the next scan.
+ */
+function LineCount({ lineId, name, count, onChange, onEnter }) {
   function commit(input) {
     const next = Number(input.value);
     if (Number.isInteger(next) && next >= 1 && next <= MAX_COUNT) {
@@ -54,10 +57,13 @@ function LineCount({ name, count, onChange }) {
         defaultValue={count}
         inputMode="numeric"
         aria-label={`Count of ${name}`}
+        data-count-line={lineId}
         className="h-8 w-14 text-center tabular-nums"
         onBlur={(event) => commit(event.currentTarget)}
         onKeyDown={(event) => {
-          if (event.key === 'Enter') commit(event.currentTarget);
+          if (event.key !== 'Enter') return;
+          commit(event.currentTarget);
+          onEnter?.();
         }}
       />
       <Button
@@ -85,6 +91,7 @@ export function Cart({
   currencyLabel,
   issues,
   onSetCount,
+  onCountEntered,
   onRemove,
   onSetDiscount,
   discountRules,
@@ -109,7 +116,6 @@ export function Cart({
         {lines.map((line) => {
           const name = line.product?.name ?? line.name;
           const issue = issues.get(line.productId);
-          const counted = Boolean(line.unitId) || line.unitType === 'piece';
           const discountProblem =
             onSetDiscount && line.available
               ? itemDiscountError({ ...line, ...discountRules, currencyLabel })
@@ -145,11 +151,13 @@ export function Cart({
                   </p>
                 )}
               </div>
-              {counted && line.available && (
+              {hasCount(line) && (
                 <LineCount
+                  lineId={line.id}
                   name={name}
                   count={line.unitId ? line.count : line.quantity}
                   onChange={(count) => onSetCount(line.id, count)}
+                  onEnter={onCountEntered}
                 />
               )}
               {/* Price and remove stay together on the right when a narrow row wraps. */}

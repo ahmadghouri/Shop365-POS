@@ -102,6 +102,8 @@ export function ProductSearch({
     <Command
       label="Search products"
       shouldFilter={false}
+      // Ctrl+P is the till's previous bill, not cmdk's "previous item"; arrows still move.
+      vimBindings={false}
       className="h-auto overflow-visible border bg-background focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 **:data-[slot=command-input-wrapper]:h-11 **:data-[slot=command-input-wrapper]:border-b-0"
     >
       <CommandInput

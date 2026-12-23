@@ -4,8 +4,11 @@ import {
   apiError,
   catalogRoute,
   daal,
+  findSaleDone,
   lastBody,
   ok,
+  onePage,
+  printLastReceipt,
   settings,
   signedInAs,
   superAdmin,
@@ -104,7 +107,7 @@ describe('PosPage', () => {
     await user.click(within(checkout).getByRole('button', { name: 'Exact' }));
     await user.click(within(checkout).getByRole('button', { name: /Complete sale/ }));
 
-    expect(await screen.findByRole('dialog', { name: 'Sale complete' })).toBeInTheDocument();
+    expect(await findSaleDone()).toBeInTheDocument();
     expect(print).not.toHaveBeenCalled();
     expect(lastBody(fetchMock, 'POST', '/api/sales')).toEqual({
       clientRequestId: expect.stringMatching(/^[0-9a-f-]{36}$/),
@@ -165,7 +168,8 @@ describe('PosPage', () => {
     await user.click(within(checkout).getByRole('button', { name: 'Exact' }));
     await user.click(within(checkout).getByRole('button', { name: /Complete sale/ }));
 
-    const receipt = await screen.findByRole('dialog', { name: 'Sale complete' });
+    await findSaleDone();
+    const receipt = await printLastReceipt(user);
     expect(within(receipt).getAllByText(/^Offer:/).map((line) => line.textContent)).toEqual([
       'Offer: Rs 100 off',
     ]);
@@ -188,6 +192,122 @@ describe('PosPage', () => {
     await user.type(search, 'surf');
     await user.click(await screen.findByRole('option', { name: /Excel Surf/ }));
     expect(await screen.findByRole('dialog', { name: 'Excel Surf' })).toBeInTheDocument();
+  });
+
+  it('takes a scan into the search box after a click elsewhere, without F2', async () => {
+    mockApi(routes);
+    const { user } = renderApp('/pos');
+    const search = await screen.findByRole('combobox', { name: 'Search products' });
+    expect(search).toHaveFocus();
+
+    await user.click(document.body);
+    expect(search).not.toHaveFocus();
+    await user.keyboard('8961000000028{Enter}');
+
+    expect(search).toHaveFocus();
+    const cart = screen.getByRole('list', { name: 'Cart' });
+    expect(await within(cart).findByText('Promo · Rs 450 (Rs 50 off)')).toBeInTheDocument();
+  });
+
+  it('changes the quantity of the last scanned item with F10, then goes back to the search box', async () => {
+    mockApi(routes);
+    const { user } = renderApp('/pos');
+    const search = await screen.findByRole('combobox', { name: 'Search products' });
+
+    await user.keyboard('{F10}');
+    expect(await screen.findByText(/Scan an item first, then press F10/)).toBeInTheDocument();
+
+    await user.type(search, '8961000000028{Enter}');
+    await user.keyboard('{F10}');
+    const count = screen.getByLabelText('Count of Excel Surf');
+    expect(count).toHaveFocus();
+    await user.keyboard('3{Enter}');
+
+    expect(screen.getByLabelText('Count of Excel Surf')).toHaveValue('3');
+    expect(search).toHaveFocus();
+  });
+
+  it('shows the bill just sold with Ctrl+P', async () => {
+    mockApi({ ...routes, 'POST /api/sales': saleCreated });
+    const { user } = renderApp('/pos');
+    await fillCart(user);
+    const checkout = screen.getByRole('form', { name: 'Checkout' });
+    await user.click(within(checkout).getByRole('button', { name: 'Exact' }));
+    await user.keyboard('{F9}');
+    await findSaleDone();
+
+    await user.keyboard('{Control>}p{/Control}');
+    const bill = await screen.findByRole('dialog', { name: 'Previous bill' });
+    expect(bill).toHaveTextContent('INV-000001');
+    expect(within(bill).getByRole('button', { name: 'Print receipt' })).toBeInTheDocument();
+  });
+
+  it('loads the newest till sale of this user with Ctrl+P after a reload', async () => {
+    const { sale } = saleCreated.body.data;
+    mockApi({
+      ...routes,
+      [`GET /api/sales?page=1&limit=1&cashierId=${testUser.id}&channel=till`]: ok({
+        sales: [{ id: sale.id, invoiceNo: sale.invoiceNo }],
+        pagination: onePage(1),
+      }),
+      [`GET /api/sales/${sale.id}`]: ok({ sale }),
+    });
+    const { user } = renderApp('/pos');
+    await screen.findByRole('combobox', { name: 'Search products' });
+
+    await user.keyboard('{Control>}p{/Control}');
+    const bill = await screen.findByRole('dialog', { name: 'Previous bill' });
+    expect(bill).toHaveTextContent('INV-000001');
+  });
+
+  it('says so when Ctrl+P finds no previous bill', async () => {
+    mockApi({
+      ...routes,
+      [`GET /api/sales?page=1&limit=1&cashierId=${testUser.id}&channel=till`]: ok({
+        sales: [],
+        pagination: onePage(0),
+      }),
+    });
+    const { user } = renderApp('/pos');
+    await screen.findByRole('combobox', { name: 'Search products' });
+
+    await user.keyboard('{Control>}p{/Control}');
+    expect(await screen.findByText('There is no previous bill yet.')).toBeInTheDocument();
+  });
+
+  it('lists the products with F8 and adds the one picked', async () => {
+    mockApi(routes);
+    const { user } = renderApp('/pos');
+    await screen.findByRole('combobox', { name: 'Search products' });
+
+    await user.keyboard('{F8}');
+    const dialog = await screen.findByRole('dialog', { name: 'Product list' });
+    expect(within(dialog).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      expect.stringContaining('Daal Mash'),
+      expect.stringContaining('Excel Surf'),
+    ]);
+    expect(within(dialog).getByText('2 products')).toBeInTheDocument();
+
+    await user.type(within(dialog).getByRole('combobox', { name: 'Filter products' }), 'surf');
+    expect(within(dialog).getAllByRole('option')).toHaveLength(1);
+    await user.click(within(dialog).getByRole('option', { name: /Excel Surf/ }));
+
+    expect(screen.queryByRole('dialog', { name: 'Product list' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Excel Surf' })).toBeInTheDocument();
+  });
+
+  it('keeps typing in the cash box instead of the search box', async () => {
+    mockApi(routes);
+    const { user } = renderApp('/pos');
+    const search = await screen.findByRole('combobox', { name: 'Search products' });
+    await user.type(search, '8961000000028{Enter}');
+    const cash = screen.getByLabelText('Cash received (F4)');
+
+    await user.click(cash);
+    await user.keyboard('500');
+
+    expect(cash).toHaveValue('500');
+    expect(search).toHaveValue('');
   });
 
   it('adds a single-pack piece product directly without opening the unit dialog', async () => {
@@ -214,7 +334,7 @@ describe('PosPage', () => {
     ).toBeInTheDocument();
   });
 
-  it('takes the exact amount when cash is empty, and F8 completes and prints', async () => {
+  it('takes the exact amount when cash is empty, and Alt+Enter completes and prints', async () => {
     let printedText = null;
     const print = jest.spyOn(window, 'print').mockImplementation(() => {
       printedText = document.querySelector('.print-area')?.textContent;
@@ -225,9 +345,9 @@ describe('PosPage', () => {
     await fillCart(user);
     const checkout = screen.getByRole('form', { name: 'Checkout' });
     expect(within(checkout).getByRole('button', { name: /Complete & print/ })).toBeEnabled();
-    await user.keyboard('{F8}');
+    await user.keyboard('{Alt>}{Enter}{/Alt}');
 
-    expect(await screen.findByRole('dialog', { name: 'Sale complete' })).toBeInTheDocument();
+    expect(await findSaleDone()).toBeInTheDocument();
     expect(print).toHaveBeenCalledTimes(1);
     // The receipt is already in the print area when the print dialog opens.
     expect(printedText).toContain('INV-000001');
@@ -281,7 +401,7 @@ describe('PosPage', () => {
     const { user } = renderApp('/pos');
 
     await completeShortSale(user);
-    expect(await screen.findByRole('dialog', { name: 'Sale complete' })).toBeInTheDocument();
+    expect(await findSaleDone()).toBeInTheDocument();
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(fetchMock.mock.calls.filter(([url]) => url === '/api/sales')).toHaveLength(2);
     expect(lastBody(fetchMock, 'POST', '/api/sales')).toMatchObject({
@@ -299,7 +419,7 @@ describe('PosPage', () => {
     const { user } = renderApp('/pos');
 
     await completeShortSale(user);
-    expect(await screen.findByRole('dialog', { name: 'Sale complete' })).toBeInTheDocument();
+    expect(await findSaleDone()).toBeInTheDocument();
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(fetchMock.mock.calls.filter(([url]) => url === '/api/sales')).toHaveLength(2);
     expect(lastBody(fetchMock, 'POST', '/api/sales')).toMatchObject({
@@ -382,7 +502,7 @@ describe('PosPage', () => {
 
     await user.click(within(checkout).getByRole('button', { name: 'Exact' }));
     await user.click(within(checkout).getByRole('button', { name: /Complete sale/ }));
-    expect(await screen.findByRole('dialog', { name: 'Sale complete' })).toBeInTheDocument();
+    expect(await findSaleDone()).toBeInTheDocument();
     expect(lastBody(fetchMock, 'POST', '/api/sales').items).toEqual([
       { productId: daal.id, quantity: 1235 },
     ]);
@@ -565,7 +685,7 @@ describe('PosPage item discount', () => {
     await user.click(within(checkout).getByRole('button', { name: 'Exact' }));
     await user.click(within(checkout).getByRole('button', { name: /Complete sale/ }));
 
-    await screen.findByRole('dialog', { name: 'Sale complete' });
+    await findSaleDone();
     expect(lastBody(fetchMock, 'POST', '/api/sales').items).toEqual([
       { productId: surf.id, unitId: 'unit-promo', count: 1, discount: 2000 },
     ]);
@@ -629,7 +749,8 @@ describe('PosPage other payment methods', () => {
     await user.type(within(checkout).getByLabelText(/Reference/), ' TX-91 ');
     await user.keyboard('{F9}');
 
-    const receipt = await screen.findByRole('dialog', { name: 'Sale complete' });
+    await findSaleDone();
+    const receipt = await printLastReceipt(user);
     expect(within(receipt).getByText('Paid by').nextSibling).toHaveTextContent(
       'JazzCash (Ref TX-91)',
     );
@@ -663,7 +784,7 @@ describe('PosPage other payment methods', () => {
     await user.keyboard('2000');
     await user.keyboard('{F9}');
 
-    expect(await screen.findByRole('dialog', { name: 'Sale complete' })).toBeInTheDocument();
+    expect(await findSaleDone()).toBeInTheDocument();
     expect(lastBody(fetchMock, 'POST', '/api/sales')).not.toHaveProperty('paymentMethod');
     expect(lastBody(fetchMock, 'POST', '/api/sales')).toMatchObject({ cashReceived: 200000 });
   });

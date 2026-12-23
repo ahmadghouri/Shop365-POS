@@ -575,11 +575,12 @@ unchanged.
   `cashReceived` 0 and `change` 0. Sales saved before payment methods existed
   read as cash. `GET /api/sales` filters by `paymentMethod` and each row has it.
   Shortcuts (one list in `frontend/src/features/shortcuts/shortcuts.js` drives both the keys
-  and the help): F2 search, F4 cash, F6 price check, F8 complete and print, F9
-  complete sale, Esc clear the cart, Alt+H hold the bill, Alt+R held bills, Alt+C customer, Alt+I discount, Alt+K khata
+  and the help): F2 search, F4 cash, F6 price check, F8 product list, Alt+Enter complete and print, F9
+  complete sale, F10 quantity of the last item, Ctrl+P previous bill, Esc clear the cart, Alt+H hold the bill, Alt+R held bills, Alt+C customer, Alt+I discount, Alt+K khata
   amount, Alt+X exact cash, Alt+O other payment, Alt+S Sales, Alt+B back to the dashboard (managers).
-  Till keys also work while typing, but not inside a dialog or an open picker. On
-  the receipt: Alt+P print, Alt+N new sale.
+  Till keys also work while typing, but not inside a dialog or an open picker.
+  A finished sale opens no window: a note shows the invoice number and the
+  change, with Print receipt. Alt+P prints the last sale's receipt again.
 - Page shortcuts, on every page except the till and never while typing or inside
   a dialog: Alt+1 Dashboard, Alt+2 Point of sale, Alt+3 Sales, Alt+4 Customers,
   Alt+5 Reports, Alt+6 Products, Alt+7 Purchase orders, Alt+8 Transfers. Each

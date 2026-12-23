@@ -6,7 +6,13 @@ import { createRequestId } from '@/lib/request-id';
 /** The backend accepts at most this many lines per sale. */
 export const MAX_CART_LINES = 200;
 
-const createCart = () => ({ lines: [], nextLineId: 1, requestId: createRequestId() });
+// `lastLineId` is the line the last scan or pick went to, for F10.
+const createCart = () => ({
+  lines: [],
+  nextLineId: 1,
+  lastLineId: null,
+  requestId: createRequestId(),
+});
 
 /** Unit lines merge per unit, extra pieces join the piece line, weighed lines stay separate. */
 function isSameLine(line, item) {
@@ -33,12 +39,14 @@ function cartReducer(state, action) {
           lines: state.lines.map((line) =>
             line === existing ? { ...line, [key]: line[key] + action.item[key] } : line,
           ),
+          lastLineId: existing.id,
         };
       }
       return {
         ...state,
         lines: [...state.lines, { id: state.nextLineId, ...action.item }],
         nextLineId: state.nextLineId + 1,
+        lastLineId: state.nextLineId,
       };
     }
     case 'setCount':
@@ -58,17 +66,22 @@ function cartReducer(state, action) {
     case 'remove':
       return { ...state, lines: state.lines.filter((line) => line.id !== action.lineId) };
     case 'clear':
-      return { lines: [], nextLineId: 1, requestId: action.requestId };
+      return { lines: [], nextLineId: 1, lastLineId: null, requestId: action.requestId };
     case 'load':
       return {
         lines: action.lines,
         nextLineId: Math.max(0, ...action.lines.map((line) => line.id)) + 1,
+        lastLineId: action.lines.at(-1)?.id ?? null,
         requestId: action.requestId,
       };
     default:
       throw new Error(`Unknown cart action: ${action.type}`);
   }
 }
+
+/** A line counted in packs or pieces has a count box; a loose weight or volume does not. */
+export const hasCount = (line) =>
+  line.available && (Boolean(line.unitId) || line.unitType === 'piece');
 
 /**
  * Till cart. `requestId` is the sale's idempotency key: it survives failed attempts
@@ -89,6 +102,7 @@ export function useCart() {
 
   return {
     lines: cart.lines,
+    lastLineId: cart.lastLineId,
     requestId: cart.requestId,
     addUnit: (product, unit) =>
       add({ productId: product.id, unitType: product.unitType, unitId: unit.id, count: 1 }),

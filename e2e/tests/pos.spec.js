@@ -87,11 +87,10 @@ test('a manager stocks a new product, moves it to the shop, sells it and voids t
   await expect(checkout.locator('output')).toHaveText('Rs 400');
   await checkout.getByRole('button', { name: 'Exact' }).click();
   await checkout.getByRole('button', { name: /Complete sale/ }).click();
-  const receipt = page.getByRole('dialog', { name: 'Sale complete' });
-  await expect(receipt).toBeVisible();
-  const invoiceCell = receipt.getByRole('definition').filter({ hasText: /^INV-\d+$/ });
-  const invoiceNo = (await invoiceCell.textContent()).trim();
-  await receipt.getByRole('button', { name: 'New sale' }).click();
+  // The sale is done at once, with a note instead of a window.
+  const saleDone = page.getByText(/^Sale INV-\d+ complete\./);
+  await expect(saleDone).toBeVisible();
+  const invoiceNo = (await saleDone.textContent()).match(/INV-\d+/)[0];
 
   // Void the sale: its 800 g go back to the shop.
   await page.goto('/sales');

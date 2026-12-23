@@ -670,12 +670,14 @@ test('a cashier takes a bill by JazzCash from the Other menu', async ({ page, re
   await checkout.getByLabel('Reference').fill(`TX-${id}`);
   await checkout.getByRole('button', { name: /Complete sale/ }).click();
 
-  const receipt = page.getByRole('dialog', { name: 'Sale complete' });
-  await expect(receipt.getByText(`JazzCash (Ref TX-${id})`)).toBeVisible();
-  const invoiceCell = receipt.getByRole('definition').filter({ hasText: /^INV-\d+$/ });
-  const invoiceNo = (await invoiceCell.textContent()).trim();
+  const saleDone = page.getByText(/^Sale INV-\d+ complete\./);
+  await expect(saleDone).toBeVisible();
+  const invoiceNo = (await saleDone.textContent()).match(/INV-\d+/)[0];
   const { sales } = await api.get(`/api/sales?search=${invoiceNo}&paymentMethod=jazzcash`);
   expect(sales.map((sale) => sale.invoiceNo)).toEqual([invoiceNo]);
+  // The list leaves the reference out; the sale itself has it.
+  const { sale } = await api.get(`/api/sales/${sales[0].id}`);
+  expect(sale.paymentReference).toBe(`TX-${id}`);
   expect(await stockOf(api, product.id)).toEqual({ warehouse: 0, shop: 8 });
 });
 
@@ -765,13 +767,9 @@ test('a cashier sells offline on a temporary slip that syncs to an invoice', asy
   await expect(checkout.getByRole('button', { name: 'Other' })).toBeHidden();
   await checkout.getByRole('button', { name: /Complete sale/ }).click();
 
-  const receipt = page.getByRole('dialog', { name: 'Sale complete' });
-  await expect(
-    receipt.getByText('Temporary slip. Your invoice number is given when the shop is back online.'),
-  ).toBeVisible();
-  const slipCell = receipt.getByRole('definition').filter({ hasText: /^OFF-[A-Z0-9]{4}-\d{6}$/ });
-  const offlineNo = (await slipCell.textContent()).trim();
-  await receipt.getByRole('button', { name: 'New sale' }).click();
+  const saleDone = page.getByText(/^Sale OFF-[A-Z0-9]{4}-\d{6} complete\./);
+  await expect(saleDone).toBeVisible();
+  const offlineNo = (await saleDone.textContent()).match(/OFF-[A-Z0-9]{4}-\d{6}/)[0];
   await expect(page.getByRole('button', { name: '1 to sync' })).toBeVisible();
 
   // Back online, the sale syncs by itself and becomes a normal invoice that keeps its slip number.

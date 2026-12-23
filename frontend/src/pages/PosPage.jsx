@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react';
-import { CirclePause, ListRestart, RefreshCw, Tag, Trash2, Undo2 } from 'lucide-react';
+import { CirclePause, List, ListRestart, RefreshCw, Tag, Trash2, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { FormAlert } from '@/components/form/FormAlert';
+import { PrintOnce } from '@/components/PrintOnce';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -21,6 +22,7 @@ import { Cart } from '@/features/pos/Cart';
 import { CheckoutPanel } from '@/features/pos/CheckoutPanel';
 import { HeldBillsDialog, HoldBillDialog } from '@/features/pos/HeldBills';
 import { PriceCheckDialog } from '@/features/pos/PriceCheckDialog';
+import { ProductListDialog } from '@/features/pos/ProductListDialog';
 import { ProductSearch } from '@/features/pos/ProductSearch';
 import { QuantityDialog } from '@/features/pos/QuantityDialog';
 import { PrintReceiptButton, Receipt } from '@/features/pos/Receipt';
@@ -29,6 +31,7 @@ import { TillReturnDialog } from '@/features/pos/TillReturnDialog';
 import {
   MAX_CART_LINES,
   cartCost,
+  hasCount,
   itemDiscountError,
   priceCart,
   toSaleItems,
@@ -38,11 +41,13 @@ import { createHeldBill, MAX_HELD_BILLS, useHeldBills } from '@/features/pos/use
 import { useCompleteSale, usePosCatalog } from '@/features/pos/use-pos';
 import { isReceiptCode } from '@/features/sales/invoice-number';
 import { ReturnSaleDialog } from '@/features/sales/ReturnSaleDialog';
+import { useFetchLastSale } from '@/features/sales/use-sales';
 import { useSettings } from '@/features/settings/use-settings';
-import { useShortcuts } from '@/features/shortcuts/shortcuts';
+import { useShortcuts, useTypeInto } from '@/features/shortcuts/shortcuts';
 import { useVoidLog } from '@/features/void-items/void-log';
 import { useOnline } from '@/hooks/use-online';
 import { isNetworkError } from '@/lib/api-client';
+import { formatMoney } from '@/lib/format';
 
 const NO_PRODUCTS = [];
 
@@ -61,8 +66,14 @@ export function PosPage() {
   const online = useOnline();
   const [savingOffline, setSavingOffline] = useState(false);
   const [pickedProduct, setPickedProduct] = useState(null);
-  const [receipt, setReceipt] = useState(null);
+  // The last sale, for a reprint; `printing` puts it in the print area once per print.
+  const [lastSale, setLastSale] = useState(null);
+  const [printing, setPrinting] = useState(null);
+  // The bill shown by Ctrl+P.
+  const [previousBill, setPreviousBill] = useState(null);
+  const fetchLastSale = useFetchLastSale();
   const [priceCheckOpen, setPriceCheckOpen] = useState(false);
+  const [productListOpen, setProductListOpen] = useState(false);
   const heldBills = useHeldBills();
   const [holdOpen, setHoldOpen] = useState(false);
   const [heldBillsOpen, setHeldBillsOpen] = useState(false);
@@ -84,16 +95,21 @@ export function PosPage() {
   };
   const issues = saleLineIssues(completeSale.error, productsById);
 
+  // A scan works without a click on the search box first.
+  useTypeInto(searchInputRef);
+
   // The checkout panel and the till bar handle their own keys; see features/shortcuts.
   useShortcuts({
     search: () => searchInputRef.current?.focus(),
     priceCheck: () => setPriceCheckOpen(true),
+    productList: catalog.isSuccess && (() => setProductListOpen(true)),
     clear: () => clearButtonRef.current?.click(),
     hold: openHold,
     heldBills: () => setHeldBillsOpen(true),
     tillReturn: canReturn && catalog.isSuccess && (() => setReturnOpen(true)),
-    printReceipt: receipt && (() => window.print()),
-    newSale: receipt && closeReceipt,
+    printReceipt: lastSale && !previousBill && (() => printReceipt(lastSale)),
+    quantity: editLastCount,
+    previousBill: viewPreviousBill,
   });
 
   function addToCart(product, added) {
@@ -147,6 +163,20 @@ export function PosPage() {
     cart.remove(lineId);
   }
 
+  // F10: the count box of the item scanned last, selected so typing replaces it.
+  function editLastCount() {
+    const line =
+      lines.find((cartLine) => cartLine.id === cart.lastLineId && hasCount(cartLine)) ??
+      lines.findLast(hasCount);
+    const input = line && document.querySelector(`[data-count-line="${line.id}"]`);
+    if (!input) {
+      toast.info('Scan an item first, then press F10 to change how many.');
+      return;
+    }
+    input.focus();
+    input.select();
+  }
+
   function setLineCount(lineId, count) {
     voidLog.record(
       'reduced',
@@ -189,8 +219,7 @@ export function PosPage() {
       { ...payload, ...(allowShortStock && { allowShortStock: true }) },
       {
         onSuccess: ({ sale }) => {
-          cart.clear();
-          setReceipt({ sale, print });
+          finishSale(sale, print);
         },
         onError: (error) => {
           if (isNetworkError(error) && canSellOffline(payment)) {
@@ -214,9 +243,7 @@ export function PosPage() {
         discount,
         cashReceived,
       });
-      cart.clear();
-      completeSale.reset();
-      setReceipt({ sale, print });
+      finishSale(sale, print);
     } catch (error) {
       toast.error(`The sale could not be saved on this till: ${error.message}`);
     } finally {
@@ -258,9 +285,41 @@ export function PosPage() {
     }
   }
 
-  function closeReceipt() {
-    setReceipt(null);
+  // A finished sale does not open a window: the till is ready for the next customer at once.
+  function finishSale(sale, print) {
+    cart.clear();
     completeSale.reset();
+    setLastSale(sale);
+    const change = sale.change > 0 ? ` Change: ${formatMoney(sale.change, currencyLabel)}.` : '';
+    toast.success(`Sale ${sale.invoiceNo ?? sale.offlineNo} complete.${change}`, {
+      id: 'sale-done',
+      duration: 8000,
+      action: { label: 'Print receipt', onClick: () => printReceipt(sale) },
+    });
+    if (print) {
+      printReceipt(sale);
+    }
+    searchInputRef.current?.focus();
+  }
+
+  // Ctrl+P: the last sale on this till, or after a reload the user's newest till sale.
+  async function viewPreviousBill() {
+    try {
+      const sale = lastSale ?? (await fetchLastSale(user.id));
+      if (!sale) {
+        toast.info('There is no previous bill yet.');
+        return;
+      }
+      // Only one receipt may sit in the print area, or both would print.
+      setPrinting(null);
+      setPreviousBill(sale);
+    } catch (error) {
+      toast.error(`Could not load the previous bill: ${error.message}`);
+    }
+  }
+
+  function printReceipt(sale) {
+    setPrinting({ sale, key: Date.now() });
   }
 
   return (
@@ -323,6 +382,15 @@ export function PosPage() {
                 <Tag aria-hidden="true" />
                 Price check (F6)
               </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={!catalog.isSuccess}
+                onClick={() => setProductListOpen(true)}
+              >
+                <List aria-hidden="true" />
+                Product list (F8)
+              </Button>
               {canReturn && (
                 <Button
                   variant="ghost"
@@ -358,6 +426,7 @@ export function PosPage() {
             currencyLabel={currencyLabel}
             issues={issues}
             onSetCount={setLineCount}
+            onCountEntered={() => searchInputRef.current?.focus()}
             onRemove={removeLine}
             onSetDiscount={cart.setDiscount}
             discountRules={discountRules}
@@ -444,6 +513,14 @@ export function PosPage() {
         />
       )}
 
+      <ProductListDialog
+        open={productListOpen}
+        onOpenChange={setProductListOpen}
+        products={products}
+        currencyLabel={currencyLabel}
+        onPick={(product) => handlePick(product, null)}
+      />
+
       <PriceCheckDialog
         open={priceCheckOpen}
         onOpenChange={setPriceCheckOpen}
@@ -452,30 +529,31 @@ export function PosPage() {
         scaleBarcode={settings?.scaleBarcode}
       />
 
-      <Dialog open={Boolean(receipt)} onOpenChange={closeReceipt}>
-        {receipt && (
+      <Dialog open={Boolean(previousBill)} onOpenChange={() => setPreviousBill(null)}>
+        {previousBill && (
           <DialogContent
             className="max-h-[calc(100svh-2rem)] overflow-y-auto"
             onCloseAutoFocus={focusSearch}
           >
             <DialogHeader>
-              <DialogTitle>Sale complete</DialogTitle>
-              <DialogDescription>Give the customer their change and receipt.</DialogDescription>
+              <DialogTitle>Previous bill</DialogTitle>
+              <DialogDescription>Print it again if the customer needs a copy.</DialogDescription>
             </DialogHeader>
-            <Receipt sale={receipt.sale} settings={settings} className="rounded-md border p-3" />
+            <Receipt sale={previousBill} settings={settings} className="rounded-md border p-3" />
             <DialogFooter>
-              <PrintReceiptButton
-                sale={receipt.sale}
-                settings={settings}
-                autoPrint={receipt.print}
-              />
-              <Button type="button" onClick={closeReceipt}>
-                New sale
+              <PrintReceiptButton sale={previousBill} settings={settings} />
+              <Button type="button" onClick={() => setPreviousBill(null)}>
+                Close
               </Button>
             </DialogFooter>
           </DialogContent>
         )}
       </Dialog>
+      {printing && (
+        <PrintOnce key={printing.key}>
+          <Receipt sale={printing.sale} settings={settings} />
+        </PrintOnce>
+      )}
     </div>
   );
 }
