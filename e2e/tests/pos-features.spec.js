@@ -674,9 +674,10 @@ test('a cashier takes a bill by JazzCash from the Other menu', async ({ page, re
   await expect(saleDone).toBeVisible();
   const invoiceNo = (await saleDone.textContent()).match(/INV-\d+/)[0];
   const { sales } = await api.get(`/api/sales?search=${invoiceNo}&paymentMethod=jazzcash`);
-  expect(sales.map((sale) => [sale.invoiceNo, sale.paymentReference])).toEqual([
-    [invoiceNo, `TX-${id}`],
-  ]);
+  expect(sales.map((sale) => sale.invoiceNo)).toEqual([invoiceNo]);
+  // The list leaves the reference out; the sale itself has it.
+  const { sale } = await api.get(`/api/sales/${sales[0].id}`);
+  expect(sale.paymentReference).toBe(`TX-${id}`);
   expect(await stockOf(api, product.id)).toEqual({ warehouse: 0, shop: 8 });
 });
 
