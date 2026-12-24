@@ -1,4 +1,4 @@
-import { Barcode, Plus, Trash2 } from 'lucide-react';
+import { Barcode, Plus, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -10,8 +10,9 @@ import { lineTotal } from '@/lib/pricing';
 import { toUnitDraft } from './form-rows';
 import { useGenerateBarcode } from './use-products';
 
-/** Same limit as the backend `MAX_UNITS`. */
+/** Same limits as the backend `MAX_UNITS` and `MAX_EXTRA_BARCODES`. */
 const MAX_UNITS = 20;
+const MAX_EXTRA_BARCODES = 10;
 
 const PRESETS = Object.freeze({
   weight: [
@@ -26,6 +27,71 @@ const PRESETS = Object.freeze({
   ],
   piece: [],
 });
+
+/**
+ * More barcodes that scan as this unit, such as an old and a new pack. Labels keep the main one.
+ */
+function ExtraBarcodes({ unitName, codes, errorFor, onChange }) {
+  const isFull = codes.length >= MAX_EXTRA_BARCODES;
+  const listError = errorFor('extraBarcodes');
+
+  return (
+    <div className="grid gap-2 sm:col-span-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="mr-auto text-sm font-medium">Extra barcodes</span>
+        <Button
+          type="button"
+          variant="link"
+          size="sm"
+          className="h-auto p-0"
+          disabled={isFull}
+          onClick={() => onChange([...codes, ''])}
+        >
+          <Plus aria-hidden="true" />
+          Add extra barcode
+        </Button>
+      </div>
+      {codes.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          None. Add one when another pack of the same size has a different barcode.
+        </p>
+      ) : (
+        codes.map((code, position) => {
+          const error = errorFor(`extraBarcodes.${position}`);
+          const name = `extra barcode ${position + 1} of ${unitName}`;
+          return (
+            <div key={position} className="grid gap-1">
+              <div className="flex gap-2">
+                <Input
+                  maxLength={32}
+                  autoComplete="off"
+                  placeholder="Scan or type"
+                  aria-label={`Extra barcode ${position + 1} of ${unitName}`}
+                  aria-invalid={error ? true : undefined}
+                  value={code}
+                  onChange={(event) =>
+                    onChange(codes.map((item, at) => (at === position ? event.target.value : item)))
+                  }
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Remove ${name}`}
+                  onClick={() => onChange(codes.filter((_, at) => at !== position))}
+                >
+                  <X aria-hidden="true" />
+                </Button>
+              </div>
+              {error && <p className="text-sm text-destructive">{error}</p>}
+            </div>
+          );
+        })
+      )}
+      {listError && <p className="text-sm text-destructive">{listError}</p>}
+    </div>
+  );
+}
 
 function UnitRow({ unit, index, unitType, salePrice, currencyLabel, errors, onChange, onRemove }) {
   const generateBarcode = useGenerateBarcode();
@@ -115,6 +181,12 @@ function UnitRow({ unit, index, unitType, salePrice, currencyLabel, errors, onCh
           onChange={(priceOverride) => onChange({ priceOverride })}
         />
       </FormField>
+      <ExtraBarcodes
+        unitName={unit.label || `unit ${index + 1}`}
+        codes={unit.extraBarcodes}
+        errorFor={errorFor}
+        onChange={(extraBarcodes) => onChange({ extraBarcodes })}
+      />
       <div className="sm:col-span-2">
         <Button type="button" variant="ghost" size="sm" onClick={onRemove}>
           <Trash2 aria-hidden="true" />

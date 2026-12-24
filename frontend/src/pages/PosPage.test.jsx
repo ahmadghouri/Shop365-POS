@@ -194,6 +194,29 @@ describe('PosPage', () => {
     expect(await screen.findByRole('dialog', { name: 'Excel Surf' })).toBeInTheDocument();
   });
 
+  it('adds the unit of an extra barcode, like its main one', async () => {
+    const withExtra = {
+      ...surf,
+      units: [surf.units[0], { ...surf.units[1], extraBarcodes: ['8961000000035'] }],
+    };
+    mockApi({ ...routes, ...catalogRoute([daal, withExtra]) });
+    const { user } = renderApp('/pos');
+    const search = await screen.findByRole('combobox', { name: 'Search products' });
+
+    await user.type(search, '8961000000035{Enter}');
+
+    const cart = screen.getByRole('list', { name: 'Cart' });
+    expect(await within(cart).findByText('Promo · Rs 450 (Rs 50 off)')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Excel Surf' })).not.toBeInTheDocument();
+
+    await user.keyboard('{F8}');
+    const list = await screen.findByRole('dialog', { name: 'Product list' });
+    await user.type(within(list).getByRole('combobox'), '00000035');
+    expect(within(list).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      expect.stringContaining('Excel Surf'),
+    ]);
+  });
+
   it('takes a scan into the search box after a click elsewhere, without F2', async () => {
     mockApi(routes);
     const { user } = renderApp('/pos');

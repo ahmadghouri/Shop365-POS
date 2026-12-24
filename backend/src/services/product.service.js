@@ -8,7 +8,13 @@ const { Category } = require('../models/Category');
 const { nextBarcode } = require('../models/Counter');
 const { ProcessingOrder } = require('../models/ProcessingOrder');
 const { PRICE_UNIT_SIZE } = require('../lib/pricing');
-const { Product, MAX_UNITS, toPublicProduct, toCatalogProduct } = require('../models/Product');
+const {
+  Product,
+  MAX_UNITS,
+  toPublicProduct,
+  toCatalogProduct,
+  unitBarcodes,
+} = require('../models/Product');
 const { PurchaseOrder } = require('../models/PurchaseOrder');
 const { Sale } = require('../models/Sale');
 const { Stock, LOCATIONS } = require('../models/Stock');
@@ -34,10 +40,11 @@ const AUDITED_FIELDS = Object.freeze([
 /** The audited fields of a product document as plain values. */
 const auditView = (product) => ({
   ...Object.fromEntries(AUDITED_FIELDS.map((field) => [field, product[field]])),
-  units: product.units.map(({ label, quantity, barcode, priceOverride }) => ({
+  units: product.units.map(({ label, quantity, barcode, extraBarcodes, priceOverride }) => ({
     label,
     quantity,
     barcode,
+    extraBarcodes: [...(extraBarcodes ?? [])],
     priceOverride,
   })),
 });
@@ -49,9 +56,9 @@ const barcodeTaken = (barcodes) =>
     barcodes.map((barcode) => ({ barcode })),
   );
 
-/** Barcodes of the submitted units. One listed twice is a conflict (letter case ignored). */
+/** Barcodes of the submitted units, extra ones too. One listed twice is a conflict (letter case ignored). */
 function submittedBarcodes(units = []) {
-  const barcodes = units.map((unit) => unit.barcode).filter(Boolean);
+  const barcodes = unitBarcodes(units);
   const seen = new Set();
   const repeated = barcodes.filter((barcode) => {
     const key = barcode.toUpperCase();

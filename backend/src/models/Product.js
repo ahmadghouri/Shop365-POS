@@ -5,6 +5,8 @@ const { CASE_INSENSITIVE } = require('./Category');
 /** weight: grams, priced per kg. volume: ml, priced per L. piece: pieces, priced per piece. */
 const UNIT_TYPES = Object.freeze(['weight', 'volume', 'piece']);
 const MAX_UNITS = 20;
+// Extra barcodes per unit, such as an old and a new pack of the same size.
+const MAX_EXTRA_BARCODES = 10;
 const MAX_SCALE_CODE = 99_999;
 
 /** A sale or receiving size of the product, such as "500 g", a promo barcode or "Box of 8". */
@@ -12,6 +14,8 @@ const unitSchema = new Schema({
   label: { type: String, required: true, trim: true, maxlength: 40 },
   quantity: { type: Number, required: true, min: 1 },
   barcode: { type: String, trim: true, default: null },
+  // More barcodes that scan as this unit. The main `barcode` stays the one on labels and sales.
+  extraBarcodes: { type: [{ type: String, trim: true }], default: [] },
   // null: the price follows the product's sale price.
   priceOverride: { type: Number, min: 0, default: null },
 });
@@ -53,7 +57,7 @@ const productSchema = new Schema(
         message: `A product can have at most ${MAX_UNITS} units`,
       },
     },
-    // Copy of the unit barcodes: a unique index on `units.barcode` would treat
+    // Copy of the unit barcodes, extra ones included: a unique index on `units.barcode` would treat
     // every unit without a barcode as the same null key across products.
     barcodes: { type: [String] },
     // The product number a label scale prints (weight products only).
@@ -88,8 +92,12 @@ productSchema.index(
 );
 productSchema.index({ name: 1, _id: 1 }, { collation: CASE_INSENSITIVE });
 
+/** Every barcode of the units, main and extra, in order. */
+const unitBarcodes = (units = []) =>
+  units.flatMap((unit) => [unit.barcode, ...(unit.extraBarcodes ?? [])]).filter(Boolean);
+
 productSchema.pre('validate', function syncBarcodes() {
-  this.barcodes = this.units.map((unit) => unit.barcode).filter(Boolean);
+  this.barcodes = unitBarcodes(this.units);
 });
 
 /** Manager view. Populate `category` with its name; `stock` comes from stock.service. */
@@ -107,6 +115,7 @@ function toPublicProduct(product, { stock, includeCost = false }) {
       label: unit.label,
       quantity: unit.quantity,
       barcode: unit.barcode ?? null,
+      extraBarcodes: unit.extraBarcodes ?? [],
       priceOverride: unit.priceOverride ?? null,
       price: unitPrice(unit, product),
     })),
@@ -141,6 +150,7 @@ function toCatalogProduct(
       label: unit.label,
       quantity: unit.quantity,
       barcode: unit.barcode ?? null,
+      extraBarcodes: unit.extraBarcodes ?? [],
       priceOverride: unit.priceOverride ?? null,
       price: unitPrice(unit, product),
     })),
@@ -160,6 +170,8 @@ module.exports = {
   Product,
   UNIT_TYPES,
   MAX_UNITS,
+  MAX_EXTRA_BARCODES,
+  unitBarcodes,
   MAX_SCALE_CODE,
   toPublicProduct,
   toCatalogProduct,

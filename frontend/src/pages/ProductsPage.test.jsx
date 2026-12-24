@@ -129,7 +129,15 @@ describe('ProductsPage', () => {
       unitType: 'weight',
       shopOnly: false,
       salePrice: 40000,
-      units: [{ label: '500 g', quantity: 500, barcode: '2000000000022', priceOverride: null }],
+      units: [
+        {
+          label: '500 g',
+          quantity: 500,
+          barcode: '2000000000022',
+          extraBarcodes: [],
+          priceOverride: null,
+        },
+      ],
       lowStockThreshold: { warehouse: 0, shop: 0 },
     });
   });
@@ -211,6 +219,89 @@ describe('ProductsPage', () => {
     expect(await within(unit).findByText('This barcode is already in use')).toBeInTheDocument();
     // Scale barcodes are off, so there is no scale code to set.
     expect(within(dialog).queryByLabelText('Scale code (optional)')).not.toBeInTheDocument();
+  });
+
+  it('adds extra barcodes to a unit and drops empty ones', async () => {
+    const fetchMock = mockApi({
+      ...routes,
+      'PATCH /api/products/product-daal': ok({ product: daal }),
+    });
+    const { user } = renderApp('/products');
+
+    await user.click(await screen.findByRole('button', { name: 'Actions for Daal Mash' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Edit' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit Daal Mash' });
+    const unit = within(dialog).getByRole('group', { name: 'Unit 1' });
+    await user.click(within(unit).getByRole('button', { name: 'Add extra barcode' }));
+    await user.type(within(unit).getByLabelText('Extra barcode 1 of 500 g'), ' 8961111111111 ');
+    await user.click(within(unit).getByRole('button', { name: 'Add extra barcode' }));
+    await user.click(within(unit).getByRole('button', { name: 'Add extra barcode' }));
+    await user.type(within(unit).getByLabelText('Extra barcode 3 of 500 g'), 'OLD-PACK');
+    await user.click(within(unit).getByRole('button', { name: 'Remove extra barcode 3 of 500 g' }));
+    await user.click(within(unit).getByRole('button', { name: 'Add extra barcode' }));
+    await user.type(within(unit).getByLabelText('Extra barcode 3 of 500 g'), 'OLD-2');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() =>
+      expect(lastBody(fetchMock, 'PATCH', '/api/products/product-daal')?.units).toEqual([
+        expect.objectContaining({
+          id: 'unit-500g',
+          barcode: '2000000000015',
+          extraBarcodes: ['8961111111111', 'OLD-2'],
+        }),
+      ]),
+    );
+  });
+
+  it('marks an extra barcode that another product already uses', async () => {
+    const withExtra = {
+      ...daal,
+      units: [{ ...daal.units[0], extraBarcodes: ['OLD-1', 'TAKEN-1'] }],
+    };
+    mockApi({
+      ...routes,
+      'GET /api/products?page=1&status=active': ok({ products: [withExtra], pagination: onePage(1) }),
+      'PATCH /api/products/product-daal': {
+        status: 409,
+        body: {
+          error: {
+            code: 'BARCODE_TAKEN',
+            message: 'A barcode is already in use',
+            details: [{ barcode: 'taken-1' }],
+          },
+        },
+      },
+    });
+    const { user } = renderApp('/products');
+
+    await user.click(await screen.findByRole('button', { name: 'Actions for Daal Mash' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Edit' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit Daal Mash' });
+    const unit = within(dialog).getByRole('group', { name: 'Unit 1' });
+    expect(within(unit).getByLabelText('Extra barcode 1 of 500 g')).toHaveValue('OLD-1');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    const taken = within(unit).getByLabelText('Extra barcode 2 of 500 g');
+    await waitFor(() => expect(taken).toHaveAttribute('aria-invalid', 'true'));
+    expect(within(unit).getByText('This barcode is already in use')).toBeInTheDocument();
+    expect(within(unit).getByLabelText('Extra barcode 1 of 500 g')).not.toHaveAttribute('aria-invalid');
+  });
+
+  it('asks for the main barcode before extra ones', async () => {
+    const fetchMock = mockApi(routes);
+    const { user } = renderApp('/products');
+
+    await user.click(await screen.findByRole('button', { name: 'Actions for Daal Mash' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Edit' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit Daal Mash' });
+    const unit = within(dialog).getByRole('group', { name: 'Unit 1' });
+    await user.clear(within(unit).getByLabelText('Barcode'));
+    await user.click(within(unit).getByRole('button', { name: 'Add extra barcode' }));
+    await user.type(within(unit).getByLabelText('Extra barcode 1 of 500 g'), 'OLD-1');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(await within(unit).findByText('Add the main barcode before extra ones')).toBeInTheDocument();
+    expect(lastBody(fetchMock, 'PATCH', '/api/products/product-daal')).toBeUndefined();
   });
 
   it('sends the scale code of a weight product and marks one that is taken', async () => {

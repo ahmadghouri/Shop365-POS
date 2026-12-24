@@ -57,6 +57,12 @@ function validate(values) {
   const unitErrors = values.units.flatMap((unit, index) => [
     [`units.${index}.label`, unit.label.trim() ? null : 'Label is required'],
     [`units.${index}.quantity`, unit.quantity > 0 ? null : 'Enter how much this unit contains'],
+    [
+      `units.${index}.barcode`,
+      !unit.barcode.trim() && unit.extraBarcodes.some((code) => code.trim())
+        ? 'Add the main barcode before extra ones'
+        : null,
+    ],
   ]);
   return collectErrors({
     name: values.name.trim() ? null : 'Name is required',
@@ -87,11 +93,16 @@ function errorsFromApi(error, units) {
       return { shopOnly: error.message };
     case 'BARCODE_TAKEN': {
       const taken = new Set(error.details?.map((detail) => detail.barcode.toUpperCase()));
+      const isTaken = (code) => taken.has(code.trim().toUpperCase());
       return Object.fromEntries(
-        units
-          .map((unit, index) => [index, unit.barcode.trim().toUpperCase()])
-          .filter(([, barcode]) => taken.has(barcode))
-          .map(([index]) => [`units.${index}.barcode`, 'This barcode is already in use']),
+        units.flatMap((unit, index) => [
+          ...(isTaken(unit.barcode) ? [[`units.${index}.barcode`, 'This barcode is already in use']] : []),
+          ...unit.extraBarcodes.flatMap((code, position) =>
+            isTaken(code)
+              ? [[`units.${index}.extraBarcodes.${position}`, 'This barcode is already in use']]
+              : [],
+          ),
+        ]),
       );
     }
     default:
@@ -163,6 +174,7 @@ export function ProductFormDialog({ product, onClose }) {
         label: unit.label.trim(),
         quantity: unit.quantity,
         barcode: unit.barcode.trim() || null,
+        extraBarcodes: unit.extraBarcodes.map((code) => code.trim()).filter(Boolean),
         priceOverride: unit.priceOverride,
       })),
       lowStockThreshold: {
