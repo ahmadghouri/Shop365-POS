@@ -173,6 +173,25 @@ These keys work even while the cursor is in the search box, but not while
 another window is open on the screen. After a sale, **Alt+P** prints its
 receipt again.
 
+**Your own keys**
+
+Each person can move the till and receipt shortcuts to other keys. Your keys
+are saved on your account, so they work on every computer you sign in on, and
+they do not change anyone else's keys.
+
+1. Open **Profile** (or press **Change my keys** in the shortcuts window).
+2. Under **Keyboard shortcuts**, press **Change** next to the action.
+3. Press the new keys. They are saved at once, and the till buttons show them.
+
+You can use an F key (except **F5**, **F11** and **F12**), **Esc**, **Alt**
+with a letter or digit, **Alt+Enter**, or **Ctrl** with a letter (except
+**Ctrl+A**, **C**, **N**, **T**, **V**, **W**, **X**, **Y** and **Z**). Plain
+letters and digits cannot be used, because the barcode scanner types them. If
+another shortcut already has the keys, the POS says which one. **F7** (hold to
+see the cost) and the page keys below stay as they are. **Default** puts one
+shortcut back; **Use the default keys for all** puts every one back. This guide
+always shows the default keys.
+
 On the other pages, **Alt+1** to **Alt+8** open a page from the menu:
 **1** Dashboard, **2** Point of sale, **3** Sales, **4** Customers, **5**
 Reports, **6** Products, **7** Purchase orders, **8** Transfers. You only get the pages you can see in the menu, and these keys do

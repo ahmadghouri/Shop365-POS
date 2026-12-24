@@ -94,6 +94,7 @@ describe('GET /api/admin/users', () => {
       isActive: true,
       permissions: CASHIER_PERMISSIONS,
       avatarVersion: null,
+      shortcuts: {},
       createdAt: expect.any(String),
       activeSessions: 1,
     });
@@ -172,6 +173,7 @@ describe('POST /api/admin/users', () => {
       isActive: true,
       permissions: CASHIER_PERMISSIONS,
       avatarVersion: null,
+      shortcuts: {},
       createdAt: expect.any(String),
     });
 

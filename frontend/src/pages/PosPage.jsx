@@ -43,7 +43,7 @@ import { isReceiptCode } from '@/features/sales/invoice-number';
 import { ReturnSaleDialog } from '@/features/sales/ReturnSaleDialog';
 import { useFetchLastSale } from '@/features/sales/use-sales';
 import { useSettings } from '@/features/settings/use-settings';
-import { useShortcuts, useTypeInto } from '@/features/shortcuts/shortcuts';
+import { useShortcutKeys, useShortcuts, useTypeInto } from '@/features/shortcuts/shortcuts';
 import { useVoidLog } from '@/features/void-items/void-log';
 import { useOnline } from '@/hooks/use-online';
 import { isNetworkError } from '@/lib/api-client';
@@ -95,6 +95,7 @@ export function PosPage() {
   };
   const issues = saleLineIssues(completeSale.error, productsById);
 
+  const keysOf = useShortcutKeys();
   // A scan works without a click on the search box first.
   useTypeInto(searchInputRef);
 
@@ -141,7 +142,7 @@ export function PosPage() {
     if (!isReceiptCode(code)) {
       toast.error(message);
     } else if (canReturn) {
-      toast.info(`${code} is a receipt. Use Return (Alt+T) to take items back from it.`);
+      toast.info(`${code} is a receipt. Use Return (${keysOf('tillReturn')}) to take items back from it.`);
     } else {
       toast.info(`${code} is a receipt, not a product. A manager can take a return.`);
     }
@@ -170,7 +171,7 @@ export function PosPage() {
       lines.findLast(hasCount);
     const input = line && document.querySelector(`[data-count-line="${line.id}"]`);
     if (!input) {
-      toast.info('Scan an item first, then press F10 to change how many.');
+      toast.info(`Scan an item first, then press ${keysOf('quantity')} to change how many.`);
       return;
     }
     input.focus();
@@ -272,7 +273,7 @@ export function PosPage() {
     heldBills.hold(createHeldBill(cart, { note, heldBy: user.name }));
     setHoldOpen(false);
     clearCart();
-    toast.success('Bill on hold. Resume it from Held bills (Alt+R).');
+    toast.success(`Bill on hold. Resume it from Held bills (${keysOf('heldBills')}).`);
   }
 
   function resumeBill(id) {
@@ -348,6 +349,7 @@ export function PosPage() {
             }
             onPick={handlePick}
             onNotFound={handleNotFound}
+            placeholder={`Scan a barcode or search by name or SKU (${keysOf('search')})`}
           />
         )}
 
@@ -364,11 +366,11 @@ export function PosPage() {
                 onClick={openHold}
               >
                 <CirclePause aria-hidden="true" />
-                Hold (Alt+H)
+                Hold ({keysOf('hold')})
               </Button>
               <Button variant="ghost" size="sm" onClick={() => setHeldBillsOpen(true)}>
                 <ListRestart aria-hidden="true" />
-                Held bills (Alt+R)
+                Held bills ({keysOf('heldBills')})
                 {heldBills.bills.length > 0 && (
                   <Badge variant="secondary">{heldBills.bills.length}</Badge>
                 )}
@@ -380,7 +382,7 @@ export function PosPage() {
                 onClick={() => setPriceCheckOpen(true)}
               >
                 <Tag aria-hidden="true" />
-                Price check (F6)
+                Price check ({keysOf('priceCheck')})
               </Button>
               <Button
                 variant="ghost"
@@ -389,7 +391,7 @@ export function PosPage() {
                 onClick={() => setProductListOpen(true)}
               >
                 <List aria-hidden="true" />
-                Product list (F8)
+                Product list ({keysOf('productList')})
               </Button>
               {canReturn && (
                 <Button
@@ -399,7 +401,7 @@ export function PosPage() {
                   onClick={() => setReturnOpen(true)}
                 >
                   <Undo2 aria-hidden="true" />
-                  Return (Alt+T)
+                  Return ({keysOf('tillReturn')})
                 </Button>
               )}
               <ConfirmDialog
@@ -416,7 +418,7 @@ export function PosPage() {
                   disabled={lines.length === 0}
                 >
                   <Trash2 aria-hidden="true" />
-                  Clear (Esc)
+                  Clear ({keysOf('clear')})
                 </Button>
               </ConfirmDialog>
             </div>

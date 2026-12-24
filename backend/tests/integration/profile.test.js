@@ -29,6 +29,7 @@ describe('profile routes require authentication', () => {
   it.each([
     ['patch', '/api/profile'],
     ['patch', '/api/profile/email'],
+    ['put', '/api/profile/shortcuts'],
     ['put', '/api/profile/password'],
     ['put', '/api/profile/avatar'],
     ['delete', '/api/profile/avatar'],
@@ -54,6 +55,65 @@ describe('PATCH /api/profile', () => {
     await authed('patch', '/api/profile', accessToken).send({ name: ' ' }).expect(400);
     await authed('patch', '/api/profile', accessToken)
       .send({ name: 'Ok', role: 'super_admin' })
+      .expect(400);
+  });
+});
+
+describe('PUT /api/profile/shortcuts', () => {
+  const saveShortcuts = (token, shortcuts) =>
+    authed('put', '/api/profile/shortcuts', token).send({ shortcuts });
+
+  it('saves the own keys of the user, returns them on /me and goes back to the defaults', async () => {
+    const { accessToken } = await createUserAndLogin(app);
+    const other = await createUserAndLogin(app, { email: 'other@example.com' });
+
+    const saved = await saveShortcuts(accessToken, {
+      productList: 'F3',
+      completePrint: 'Ctrl+S',
+      hold: 'Alt+9',
+    }).expect(200);
+    expect(saved.body.data.user.shortcuts).toEqual({
+      productList: 'F3',
+      completePrint: 'Ctrl+S',
+      hold: 'Alt+9',
+    });
+
+    const me = await authed('get', '/api/auth/me', accessToken).expect(200);
+    expect(me.body.data.user.shortcuts).toEqual(saved.body.data.user.shortcuts);
+    const otherMe = await authed('get', '/api/auth/me', other.accessToken).expect(200);
+    expect(otherMe.body.data.user.shortcuts).toEqual({});
+
+    const reset = await saveShortcuts(accessToken, {}).expect(200);
+    expect(reset.body.data.user.shortcuts).toEqual({});
+  });
+
+  it.each([
+    ['an unknown shortcut', { refund: 'F3' }, 'shortcuts'],
+    ['the fixed hold-to-see-cost key', { showCost: 'F3' }, 'shortcuts'],
+    ['a plain letter the scanner types', { hold: 'H' }, 'shortcuts.hold'],
+    ['a digit', { hold: '5' }, 'shortcuts.hold'],
+    ['F5, which reloads the page', { hold: 'F5' }, 'shortcuts.hold'],
+    ['F12', { hold: 'F12' }, 'shortcuts.hold'],
+    ['Ctrl+C, which copies text', { hold: 'Ctrl+C' }, 'shortcuts.hold'],
+    ['Ctrl+W, which the browser keeps', { hold: 'Ctrl+W' }, 'shortcuts.hold'],
+    ['Shift keys', { hold: 'Shift+A' }, 'shortcuts.hold'],
+    ['one key on two shortcuts', { hold: 'Alt+1', heldBills: 'Alt+1' }, 'shortcuts.heldBills'],
+  ])('rejects %s', async (_label, shortcuts, field) => {
+    const { accessToken } = await createUserAndLogin(app);
+
+    const response = await saveShortcuts(accessToken, shortcuts).expect(400);
+
+    expect(response.body.error.code).toBe('VALIDATION_ERROR');
+    expect(response.body.error.details).toEqual(
+      expect.arrayContaining([expect.objectContaining({ field })]),
+    );
+  });
+
+  it('rejects a body without the shortcuts object', async () => {
+    const { accessToken } = await createUserAndLogin(app);
+    await authed('put', '/api/profile/shortcuts', accessToken).send({}).expect(400);
+    await authed('put', '/api/profile/shortcuts', accessToken)
+      .send({ shortcuts: {}, role: 'manager' })
       .expect(400);
   });
 });

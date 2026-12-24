@@ -40,6 +40,7 @@ describe('POST /api/auth/login', () => {
       isActive: true,
       permissions: CASHIER_PERMISSIONS,
       avatarVersion: null,
+      shortcuts: {},
       createdAt: expect.any(String),
     });
     expect(response.body.data.accessToken).toEqual(expect.any(String));

@@ -5,6 +5,11 @@ async function updateProfile(req, res) {
   res.json({ data: { user } });
 }
 
+async function updateShortcuts(req, res) {
+  const user = await profileService.updateShortcuts(req.auth.userId, req.validated.body);
+  res.json({ data: { user } });
+}
+
 async function changeEmail(req, res) {
   const user = await profileService.changeEmail(req.auth.userId, req.validated.body);
   res.json({ data: { user } });
@@ -47,6 +52,7 @@ async function getAvatar(req, res) {
 
 module.exports = {
   updateProfile,
+  updateShortcuts,
   changeEmail,
   changePassword,
   uploadAvatar,

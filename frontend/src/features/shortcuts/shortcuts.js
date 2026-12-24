@@ -1,5 +1,6 @@
-import { useEffect, useEffectEvent } from 'react';
+import { useCallback, useContext, useEffect, useEffectEvent, useMemo } from 'react';
 import { NAV_ITEMS } from '@/components/layout/nav-items';
+import { AuthContext } from '@/features/auth/auth-context';
 import { MANAGEMENT_ROLES } from '@/features/auth/roles';
 
 /**
@@ -29,8 +30,9 @@ export const SHORTCUT_GROUPS = [
 ];
 
 /**
- * Every shortcut, as `{ id, keys, label, group, roles?, permission?, access? }`. `keys` is an
- * `event.key` name, or `Alt+<letter or digit>`. Handlers and the help dialog both read this list.
+ * Every shortcut, as `{ id, keys, label, group, roles?, permission?, access? }`, with its default
+ * keys. `keys` is written like `comboOf` gives it. Read through `useShortcutList`, which puts in
+ * the user's own keys.
  */
 export const SHORTCUTS = [
   { id: 'search', keys: 'F2', label: 'Go to the search box', group: 'till' },
@@ -95,6 +97,46 @@ export const SHORTCUTS = [
   ['till', 'receipt'].includes(shortcut.group) ? { permission: 'sell', ...shortcut } : shortcut,
 );
 
+/**
+ * Keys a user may give a shortcut, as `comboOf` writes them. Same rule as the backend
+ * (models/User.js). Plain letters and digits are what a barcode scanner types; F5, F11, F12 and
+ * Ctrl+N, T and W belong to the browser; Ctrl+A, C, V, X, Y and Z edit text.
+ */
+export const SHORTCUT_KEY_PATTERN =
+  /^(?:F[1-46-9]|F10|Escape|Alt\+(?:[A-Z0-9]|Enter)|Ctrl\+[BDEFGHIJKLMOPQRSU])$/;
+
+/** Till and receipt shortcuts a user may move to other keys. F7 is held down, so it stays. */
+export const isCustomizable = (shortcut) =>
+  ['till', 'receipt'].includes(shortcut.group) && shortcut.id !== 'showCost';
+
+/**
+ * Every shortcut with the user's own keys (`{ shortcutId: keys }`) in place of the defaults.
+ * A changed one keeps its default in `defaultKeys`.
+ */
+export function withUserKeys(userKeys = {}) {
+  return SHORTCUTS.map((shortcut) =>
+    isCustomizable(shortcut) && userKeys[shortcut.id]
+      ? { ...shortcut, keys: userKeys[shortcut.id], defaultKeys: shortcut.keys }
+      : shortcut,
+  );
+}
+
+/** The shortcuts of the signed-in user, with their own keys. Defaults without a user. */
+export function useShortcutList() {
+  // Read directly, so parts rendered without a signed-in user still get the defaults.
+  const userKeys = useContext(AuthContext)?.user?.shortcuts;
+  return useMemo(() => withUserKeys(userKeys), [userKeys]);
+}
+
+/** `(id) => "F8"`: the keys of a shortcut as written on buttons and messages. */
+export function useShortcutKeys() {
+  const shortcuts = useShortcutList();
+  return useCallback(
+    (id) => keyNames(shortcuts.find((shortcut) => shortcut.id === id).keys).join('+'),
+    [shortcuts],
+  );
+}
+
 const OVERLAY = '[role="dialog"], [role="alertdialog"], [data-radix-popper-content-wrapper]';
 const FIELD = 'input, textarea, select, [contenteditable="true"]';
 
@@ -146,9 +188,10 @@ export function useTypeInto(inputRef) {
  * dialog or field already handled (`defaultPrevented`) are left alone.
  */
 export function useShortcuts(handlers) {
+  const shortcuts = useShortcutList();
   const onKeyDown = useEffectEvent((event) => {
     const combo = comboOf(event);
-    const shortcut = SHORTCUTS.find(({ id, keys }) => handlers[id] && keys === combo);
+    const shortcut = shortcuts.find(({ id, keys }) => handlers[id] && keys === combo);
     if (!shortcut || event.defaultPrevented) return;
     const group = SHORTCUT_GROUPS.find(({ id }) => id === shortcut.group);
     const target = event.target.closest ? event.target : document.body;

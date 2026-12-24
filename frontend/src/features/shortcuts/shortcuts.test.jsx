@@ -113,6 +113,39 @@ describe('keyboard shortcuts', () => {
     expect(within(dialog).queryByText(/shift/i)).not.toBeInTheDocument();
   });
 
+  it("uses the user's own keys on the till, its buttons and the help window", async () => {
+    const ownKeys = { ...testUser, shortcuts: { productList: 'F3', hold: 'Ctrl+B' } };
+    mockApi(tillRoutes(ownKeys));
+    const { user } = renderApp('/pos');
+    await scanBiscuits(user);
+
+    expect(screen.getByRole('button', { name: 'Product list (F3)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Hold (Ctrl+B)' })).toBeInTheDocument();
+
+    await user.keyboard('{F8}');
+    expect(screen.queryByRole('dialog', { name: 'Product list' })).not.toBeInTheDocument();
+    await user.keyboard('{F3}');
+    const list = await screen.findByRole('dialog', { name: 'Product list' });
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(list).not.toBeInTheDocument());
+
+    await user.keyboard('{Alt>}h{/Alt}');
+    expect(screen.queryByRole('dialog', { name: 'Hold this bill' })).not.toBeInTheDocument();
+    await user.keyboard('{Control>}b{/Control}');
+    const hold = await screen.findByRole('dialog', { name: 'Hold this bill' });
+    await user.click(within(hold).getByRole('button', { name: 'Cancel' }));
+
+    await user.click(screen.getByRole('button', { name: 'Keyboard shortcuts' }));
+    const help = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
+    const till = within(help).getByRole('region', { name: 'Till' });
+    const productList = within(till).getByText('Product list').closest('li');
+    expect(productList).toHaveTextContent('F3');
+    expect(within(help).getByRole('link', { name: 'Change my keys' })).toHaveAttribute(
+      'href',
+      '/profile#shortcuts',
+    );
+  });
+
   it('opens the pages of a permission given to a cashier, and only those', async () => {
     const cashier = { ...testUser, permissions: { ...testUser.permissions, stock: true } };
     mockApi(signedInAs(cashier));

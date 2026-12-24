@@ -4,6 +4,10 @@ import { apiRequest } from '@/lib/api-client';
 export const profileService = {
   updateProfile: ({ name }) => apiRequest('/profile', { method: 'PATCH', body: { name } }),
 
+  /** `shortcuts` is `{ shortcutId: keys }`, only the ones changed from the defaults. */
+  updateShortcuts: (shortcuts) =>
+    apiRequest('/profile/shortcuts', { method: 'PUT', body: { shortcuts } }),
+
   changeEmail: ({ email, currentPassword }) =>
     apiRequest('/profile/email', { method: 'PATCH', body: { email, currentPassword } }),
 
