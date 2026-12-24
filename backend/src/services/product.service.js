@@ -1,6 +1,7 @@
 const { Types } = require('mongoose');
 const { recordAudit, diffChanges } = require('../lib/audit');
 const { badRequest, conflict, notFound, isDuplicateKeyError } = require('../lib/errors');
+const { logger } = require('../lib/logger');
 const { paginate } = require('../lib/pagination');
 const { escapeRegex } = require('../lib/search');
 const { runInTransaction } = require('../lib/transaction');
@@ -25,7 +26,9 @@ const { getSettings } = require('./settings.service');
 const stockService = require('./stock.service');
 const { heldQuantities } = require('./online-order.service');
 
-const CATALOG_LIMIT = 5000;
+// Most products the till loads. The shop had about 4,800 in December 2026; above the limit the
+// till would miss products, so reaching it is logged.
+const CATALOG_LIMIT = 20_000;
 const NAME_ORDER = Object.freeze({ name: 1, _id: 1 });
 const AUDITED_FIELDS = Object.freeze([
   'name',
@@ -253,11 +256,15 @@ async function listProducts({
 /** Active products in active categories, sorted by name: what the till sells. */
 async function findCatalogProducts(fields) {
   const activeCategoryIds = await Category.distinct('_id', { isActive: true });
-  return Product.find({ isActive: true, category: { $in: activeCategoryIds } })
+  const products = await Product.find({ isActive: true, category: { $in: activeCategoryIds } })
     .select(fields)
     .sort(NAME_ORDER)
     .limit(CATALOG_LIMIT)
     .lean();
+  if (products.length === CATALOG_LIMIT) {
+    logger.warn({ limit: CATALOG_LIMIT }, 'The till catalog reached its limit; some products are left out');
+  }
+  return products;
 }
 
 /** Shop stock, online holds and expired stock of the given products, by product id. */
