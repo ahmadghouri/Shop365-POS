@@ -175,9 +175,13 @@ describe('GET /api/products/catalog/details and /stock', () => {
     const details = await authed('get', '/api/products/catalog/details', cashier.accessToken).expect(200);
     const stock = await authed('get', '/api/products/catalog/stock', cashier.accessToken).expect(200);
 
-    const withoutStock = full.map(
-      ({ shopQuantity: _q, heldOnline: _h, hasExpiredStock: _e, ...product }) => product,
-    );
+    const withoutStock = full.map((product) => {
+      const details = { ...product };
+      delete details.shopQuantity;
+      delete details.heldOnline;
+      delete details.hasExpiredStock;
+      return details;
+    });
     expect(details.body.data.products).toEqual(withoutStock);
     expect(details.body.data.products[0]).not.toHaveProperty('avgCost');
     expect(stock.body.data.stock).toEqual([
