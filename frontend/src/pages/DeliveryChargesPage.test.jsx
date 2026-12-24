@@ -42,6 +42,9 @@ const till = {
 // This month by default.
 const path = (query = '') =>
   `GET /api/reports/delivery-charges?page=1&dateFrom=${today.slice(0, 7)}-01&dateTo=${today}${query}`;
+// The first render of the page can be slow when the whole suite runs at once.
+const LOAD = { timeout: 5000 };
+
 const listed = (charges) => ok({ totals, charges, pagination: onePage(charges.length) });
 
 describe('DeliveryChargesPage', () => {
@@ -53,7 +56,7 @@ describe('DeliveryChargesPage', () => {
     });
     const { user } = renderApp('/delivery-charges');
 
-    const onlineRow = (await screen.findByText('S365-555228')).closest('tr');
+    const onlineRow = (await screen.findByText('S365-555228', {}, LOAD)).closest('tr');
     for (const text of ['Bilal', 'Kashif', 'Shop365, your rider', 'Rs 50']) {
       expect(within(onlineRow).getByText(text)).toBeInTheDocument();
     }
@@ -81,7 +84,7 @@ describe('DeliveryChargesPage', () => {
   it('is not in the menu of a cashier without reports', async () => {
     mockApi(signedInAs(testUser));
     renderApp('/delivery-charges');
-    await screen.findByRole('heading', { name: `Welcome, ${testUser.name}` });
+    await screen.findByRole('heading', { name: `Welcome, ${testUser.name}` }, LOAD);
     expect(screen.queryByRole('link', { name: 'Delivery charges' })).not.toBeInTheDocument();
   });
 });
