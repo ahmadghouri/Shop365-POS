@@ -26,6 +26,20 @@ async function getCatalog(req, res) {
   res.json({ data: { products } });
 }
 
+/** The till catalog without the shop stock; see getCatalogStock. */
+async function getCatalogDetails(req, res) {
+  const products = await productService.getCatalog({
+    includeCost: await checkPermission(req.auth, 'tillCost'),
+    withStock: false,
+  });
+  res.json({ data: { products } });
+}
+
+async function getCatalogStock(req, res) {
+  const stock = await productService.getCatalogStock();
+  res.json({ data: { stock } });
+}
+
 async function getProduct(req, res) {
   const product = await productService.getProduct(req.validated.params.productId, {
     includeCost: await canSeeCost(req.auth),
@@ -82,6 +96,8 @@ async function generateBarcode(req, res) {
 module.exports = {
   listProducts,
   getCatalog,
+  getCatalogDetails,
+  getCatalogStock,
   getProduct,
   createProduct,
   updateProduct,

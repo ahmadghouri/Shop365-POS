@@ -211,11 +211,8 @@ describe('PosPage offline', () => {
 
   it('keeps the cost shown at the till out of the saved catalog', async () => {
     // A user given the tillCost permission gets each product's avgCost.
-    const products = [daal, biscuits].map((product) => ({
-      ...toCatalogProduct(product),
-      avgCost: 40000,
-    }));
-    mockApi({ ...signedInAs(manager), 'GET /api/products/catalog': ok({ products }) });
+    const withCost = (product) => ({ ...toCatalogProduct(product), avgCost: 40000 });
+    mockApi({ ...signedInAs(manager), ...catalogRoute([daal, biscuits], withCost) });
     renderApp('/pos');
 
     expect(await screen.findByRole('combobox', { name: 'Search products' })).toBeInTheDocument();

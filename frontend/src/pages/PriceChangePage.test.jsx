@@ -219,7 +219,9 @@ describe('PriceChangePage', () => {
     expect(screen.getByText(EMPTY_LIST)).toBeInTheDocument();
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
     // The till's catalog loads again with the new prices.
-    expect(fetchMock.mock.calls.filter(([url]) => url === '/api/products/catalog')).toHaveLength(2);
+    expect(
+      fetchMock.mock.calls.filter(([url]) => url === '/api/products/catalog/details'),
+    ).toHaveLength(2);
   });
 
   it('takes the server price of rows someone else changed, keeping the typed ones', async () => {
