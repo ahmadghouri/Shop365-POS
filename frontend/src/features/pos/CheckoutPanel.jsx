@@ -15,7 +15,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { CustomerPicker } from '@/features/customers/CustomerPicker';
 import { OTHER_PAYMENT_METHODS, PAYMENT_METHOD_LABELS } from '@/features/sales/payment-methods';
-import { useShortcuts } from '@/features/shortcuts/shortcuts';
+import { useShortcutKeys, useShortcuts } from '@/features/shortcuts/shortcuts';
 import { formatMoney } from '@/lib/format';
 import { roundToCash } from '@/lib/pricing';
 import { cn } from '@/lib/utils';
@@ -144,6 +144,7 @@ export function CheckoutPanel({
     }
   }
 
+  const keysOf = useShortcutKeys();
   useShortcuts({
     customer: () => customerButtonRef.current?.click(),
     discount: () => discountInputRef.current?.focus(),
@@ -231,7 +232,7 @@ export function CheckoutPanel({
       )}
 
       {isCash ? (
-        <FormField label="Cash received (F4)">
+        <FormField label={`Cash received (${keysOf('cash')})`}>
           <MoneyInput
             ref={cashInputRef}
             value={cash}
@@ -325,7 +326,7 @@ export function CheckoutPanel({
         disabled={!canComplete || pending}
         className="h-12 text-base"
       >
-        Complete sale (F9)
+        Complete sale ({keysOf('complete')})
       </SubmitButton>
       <Button
         type="button"
@@ -335,7 +336,7 @@ export function CheckoutPanel({
         onClick={() => complete(true)}
       >
         <Printer aria-hidden="true" />
-        Complete & print (Alt+Enter)
+        Complete & print ({keysOf('completePrint')})
       </Button>
     </form>
   );

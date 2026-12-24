@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { Keyboard } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -11,9 +12,15 @@ import {
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useAuth } from '@/features/auth/auth-context';
 import { canAccess } from '@/features/auth/roles';
-import { keyNames, SHORTCUT_GROUPS, SHORTCUTS, useShortcuts } from './shortcuts';
+import {
+  isCustomizable,
+  keyNames,
+  SHORTCUT_GROUPS,
+  useShortcutList,
+  useShortcuts,
+} from './shortcuts';
 
-function Keys({ keys }) {
+export function Keys({ keys }) {
   return (
     <span className="flex shrink-0 gap-1">
       {keyNames(keys).map((name) => (
@@ -32,11 +39,13 @@ function Keys({ keys }) {
 export function ShortcutsHelp() {
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
+  const shortcuts = useShortcutList();
   useShortcuts({ help: () => setOpen(true) });
   const groups = SHORTCUT_GROUPS.map((group) => ({
     ...group,
-    shortcuts: SHORTCUTS.filter((item) => item.group === group.id && canAccess(user, item)),
+    shortcuts: shortcuts.filter((item) => item.group === group.id && canAccess(user, item)),
   })).filter((group) => group.shortcuts.length > 0);
+  const canChange = groups.some((group) => group.shortcuts.some(isCustomizable));
 
   return (
     <>
@@ -61,6 +70,18 @@ export function ShortcutsHelp() {
             <DialogTitle>Keyboard shortcuts</DialogTitle>
             <DialogDescription>Press the keys shown to do the action.</DialogDescription>
           </DialogHeader>
+          {canChange && (
+            <p className="text-sm">
+              <Link
+                to="/profile#shortcuts"
+                className="font-medium underline underline-offset-4"
+                onClick={() => setOpen(false)}
+              >
+                Change my keys
+              </Link>{' '}
+              <span className="text-muted-foreground">for the till and receipt.</span>
+            </p>
+          )}
           {groups.map((group) => (
             <section key={group.id} aria-labelledby={`shortcuts-${group.id}`} className="grid gap-2">
               <div>

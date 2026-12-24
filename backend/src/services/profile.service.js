@@ -40,6 +40,14 @@ async function updateProfile(userId, { name }) {
   return toPublicUser(user);
 }
 
+/** Replaces the user's own shortcut keys; an empty list goes back to the defaults. */
+async function updateShortcuts(userId, { shortcuts }) {
+  const user = await findUserOrFail(userId);
+  user.shortcuts = Object.keys(shortcuts).length > 0 ? shortcuts : undefined;
+  await user.save();
+  return toPublicUser(user);
+}
+
 async function changeEmail(userId, { email, currentPassword }) {
   const user = await findUserOrFail(userId, { withPassword: true });
   await verifyCurrentPassword(user, currentPassword);
@@ -113,6 +121,7 @@ async function getAvatar(userId) {
 
 module.exports = {
   updateProfile,
+  updateShortcuts,
   changeEmail,
   changePassword,
   setAvatar,

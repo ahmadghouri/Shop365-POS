@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { resizeImageForAvatar } from '@/lib/image';
 import { setTheme } from '@/lib/theme';
 import { authResponse, mockApi, testUser } from '@/test/mock-api';
@@ -189,5 +189,96 @@ describe('ProfilePage', () => {
     await user.click(screen.getByRole('radio', { name: 'System' }));
     expect(localStorage.getItem('theme')).toBeNull();
     expect(screen.getByRole('radio', { name: 'System' })).toBeChecked();
+  });
+
+  describe('keyboard shortcuts', () => {
+    const savedWith = (shortcuts) => ok({ user: { ...testUser, avatarVersion: null, shortcuts } });
+    const sentShortcuts = (fetchMock) => {
+      const call = fetchMock.mock.calls.findLast(([url]) => url === '/api/profile/shortcuts');
+      return call && JSON.parse(call[1].body).shortcuts;
+    };
+    const shortcutsSection = () => screen.getByRole('heading', { name: 'Keyboard shortcuts' }).closest('.scroll-mt-4');
+
+    it('saves new keys for a till shortcut and puts them back to the default', async () => {
+      const { fetchMock, user } = await openProfile({
+        'PUT /api/profile/shortcuts': savedWith({ productList: 'F3' }),
+      });
+      const section = shortcutsSection();
+      const row = within(section).getByText('Product list').closest('li');
+      expect(row).toHaveTextContent('F8');
+
+      await user.click(within(row).getByRole('button', { name: 'Change the keys of Product list' }));
+      const listening = within(row).getByRole('button', { name: 'Press the new keys for Product list' });
+      expect(listening).toHaveFocus();
+      await user.keyboard('{F3}');
+
+      expect(await screen.findByText('Product list is now F3.')).toBeInTheDocument();
+      expect(sentShortcuts(fetchMock)).toEqual({ productList: 'F3' });
+      expect(row).toHaveTextContent('(default F8)');
+      expect(row).toHaveTextContent('F3');
+
+      fetchMock.mockClear();
+      mockApi({
+        ...signedInRoutes,
+        'PUT /api/profile/shortcuts': savedWith({}),
+      });
+      await user.click(within(row).getByRole('button', { name: 'Use the default keys for Product list' }));
+      expect(await screen.findByText('Product list is back to F8.')).toBeInTheDocument();
+      await waitFor(() => expect(row).not.toHaveTextContent('(default F8)'));
+    });
+
+    it('refuses keys the scanner types, browser keys and keys of another shortcut', async () => {
+      const { fetchMock, user } = await openProfile();
+      const section = shortcutsSection();
+      const row = within(section).getByText('Product list').closest('li');
+      await user.click(within(row).getByRole('button', { name: 'Change the keys of Product list' }));
+
+      await user.keyboard('a');
+      expect(
+        within(section).getByText(/a cannot be used: the barcode scanner types letters and digits/),
+      ).toBeInTheDocument();
+      await user.keyboard('{F5}');
+      expect(within(section).getByText('F5 is kept for the browser. Try another F key.')).toBeInTheDocument();
+      await user.keyboard('{Control>}c{/Control}');
+      expect(within(section).getByText(/Ctrl\+C is kept for the browser or for editing text/)).toBeInTheDocument();
+      await user.keyboard('{F6}');
+      expect(within(section).getByText('F6 is already used by Price check.')).toBeInTheDocument();
+      await user.keyboard('{F7}');
+      expect(
+        within(section).getByText('F7 is already used by Hold to see the cost (in Price check).'),
+      ).toBeInTheDocument();
+
+      expect(fetchMock.mock.calls.some(([url]) => url === '/api/profile/shortcuts')).toBe(false);
+      await user.click(within(row).getByRole('button', { name: 'Cancel' }));
+      expect(within(row).getByRole('button', { name: 'Change the keys of Product list' })).toBeInTheDocument();
+    });
+
+    it('puts every shortcut back to the default keys', async () => {
+      const { fetchMock, user } = await openProfile({
+        'POST /api/auth/refresh': authResponse({
+          ...testUser,
+          avatarVersion: null,
+          shortcuts: { productList: 'F3', hold: 'Ctrl+B' },
+        }),
+        'PUT /api/profile/shortcuts': savedWith({}),
+      });
+
+      await user.click(screen.getByRole('button', { name: 'Use the default keys for all' }));
+
+      expect(await screen.findByText('All shortcuts are back to the default keys.')).toBeInTheDocument();
+      expect(sentShortcuts(fetchMock)).toEqual({});
+      expect(screen.queryByRole('button', { name: 'Use the default keys for all' })).not.toBeInTheDocument();
+    });
+
+    it('is not shown to a user who cannot sell', async () => {
+      await openProfile({
+        'POST /api/auth/refresh': authResponse({
+          ...testUser,
+          avatarVersion: null,
+          permissions: { ...testUser.permissions, sell: false },
+        }),
+      });
+      expect(screen.queryByRole('heading', { name: 'Keyboard shortcuts' })).not.toBeInTheDocument();
+    });
   });
 });

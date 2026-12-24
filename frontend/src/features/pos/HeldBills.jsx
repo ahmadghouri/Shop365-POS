@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { useShortcutKeys } from '@/features/shortcuts/shortcuts';
 import { formatDateTime, formatMoney } from '@/lib/format';
 import { priceCart } from './use-cart';
 
@@ -20,13 +21,14 @@ const NOTE_MAX_LENGTH = 60;
 /** Asks for an optional note, then puts the bill on hold. */
 export function HoldBillDialog({ open, onOpenChange, onHold, onCloseAutoFocus }) {
   const [note, setNote] = useState('');
+  const keysOf = useShortcutKeys();
 
   return (
     <FormDialog
       open={open}
       onOpenChange={onOpenChange}
       title="Hold this bill"
-      description="Serve the next customer now. Resume this bill later from Held bills (Alt+R)."
+      description={`Serve the next customer now. Resume this bill later from Held bills (${keysOf('heldBills')}).`}
       submitLabel="Hold bill"
       onSubmit={() => onHold(note)}
       onCloseAutoFocus={onCloseAutoFocus}

@@ -29,6 +29,35 @@ const ROLE_PERMISSIONS = Object.freeze({
   cashier: Object.freeze(['sell']),
 });
 
+// Till and receipt shortcuts a user may move to other keys. Same ids as `SHORTCUTS` in the
+// frontend (features/shortcuts/shortcuts.js); F7 (hold to see the cost) stays fixed.
+const CUSTOM_SHORTCUT_IDS = Object.freeze([
+  'search',
+  'cash',
+  'priceCheck',
+  'productList',
+  'completePrint',
+  'complete',
+  'quantity',
+  'previousBill',
+  'clear',
+  'hold',
+  'heldBills',
+  'customer',
+  'tillReturn',
+  'discount',
+  'khata',
+  'exactCash',
+  'otherPayment',
+  'tillSales',
+  'backToApp',
+  'printReceipt',
+]);
+// Keys a shortcut may use. Plain letters and digits are what a barcode scanner types. F5, F11
+// and F12 and Ctrl+N, T and W belong to the browser; Ctrl+A, C, V, X, Y and Z edit text.
+const SHORTCUT_KEY_PATTERN =
+  /^(?:F[1-46-9]|F10|Escape|Alt\+(?:[A-Z0-9]|Enter)|Ctrl\+[BDEFGHIJKLMOPQRSU])$/;
+
 const userSchema = new Schema(
   {
     name: { type: String, required: true, trim: true, maxlength: 80 },
@@ -50,6 +79,8 @@ const userSchema = new Schema(
     // Only changes from the role defaults are stored, so a new key starts at its default.
     deniedPermissions: [{ type: String, enum: PERMISSIONS }],
     grantedPermissions: [{ type: String, enum: PERMISSIONS }],
+    // The user's own keys, `{ shortcutId: keys }`. Only changes from the defaults are stored.
+    shortcuts: { type: Map, of: String, default: undefined },
   },
   { timestamps: true },
 );
@@ -75,6 +106,10 @@ function toPublicUser(user) {
     isActive: user.isActive,
     permissions: Object.fromEntries(PERMISSIONS.map((key) => [key, hasPermission(user, key)])),
     avatarVersion: user.avatarUpdatedAt ? new Date(user.avatarUpdatedAt).getTime() : null,
+    // A document holds a Map, a lean read a plain object.
+    shortcuts: Object.fromEntries(
+      user.shortcuts instanceof Map ? user.shortcuts : Object.entries(user.shortcuts ?? {}),
+    ),
     createdAt: user.createdAt,
   };
 }
@@ -114,6 +149,8 @@ module.exports = {
   MANAGEMENT_ROLES,
   PERMISSIONS,
   ROLE_PERMISSIONS,
+  CUSTOM_SHORTCUT_IDS,
+  SHORTCUT_KEY_PATTERN,
   toPublicUser,
   checkPermission,
   hasAccess,

@@ -597,7 +597,18 @@ unchanged.
   the same for every role.
 - The keyboard button in the till bar and in the app header (or `?` when not
   typing) lists the shortcuts the signed-in user can use, grouped Till, Receipt,
-  Navigation and General.
+  Navigation and General, with the user's own keys.
+- Each user can move the till and receipt shortcuts (not F7, page keys or `?`)
+  to their own keys on **Profile > Keyboard shortcuts**. `PUT /api/profile/shortcuts`
+  replaces `{ shortcuts: { shortcutId: keys } }` (only keys changed from the
+  defaults; `{}` resets) and returns the user, whose `shortcuts` the frontend
+  lays over the defaults (`useShortcutList`), so handlers, button labels and the
+  help all follow them. Allowed keys (`SHORTCUT_KEY_PATTERN`, same in
+  `models/User.js` and `shortcuts.js`): F1 to F10 except F5, Escape, Alt+letter
+  or digit, Alt+Enter, Ctrl+letter except A, C, N, T, V, W, X, Y and Z. Plain
+  letters and digits are refused because the barcode scanner types them. Two
+  shortcuts may not share keys; the editor also refuses keys of any other till
+  shortcut, F7 included.
 - **Hold** (Alt+H) parks the bill on the till, with an optional note, so the cashier
   can serve the next customer; **Held bills** (Alt+R) lists them (note or "Bill n",
   items, total at today's prices, time, who held it) to resume or delete. Held bills

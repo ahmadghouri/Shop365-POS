@@ -5,6 +5,7 @@ const { validate } = require('../middleware/validate');
 const { AVATAR_CONTENT_TYPES } = require('../models/Avatar');
 const {
   updateProfileBody,
+  updateShortcutsBody,
   changeEmailBody,
   changePasswordBody,
   avatarParams,
@@ -20,6 +21,7 @@ function createProfileRouter({ limiters }) {
   router.use(authenticate);
 
   router.patch('/', validate({ body: updateProfileBody }), controller.updateProfile);
+  router.put('/shortcuts', validate({ body: updateShortcutsBody }), controller.updateShortcuts);
   // These check the current password, so they share the login rate limit.
   router.patch('/email', limiters.auth, validate({ body: changeEmailBody }), controller.changeEmail);
   router.put(
