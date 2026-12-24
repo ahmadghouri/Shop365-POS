@@ -1,5 +1,5 @@
 const { z } = require('zod');
-const { UNIT_TYPES, MAX_UNITS, MAX_SCALE_CODE } = require('../models/Product');
+const { UNIT_TYPES, MAX_UNITS, MAX_EXTRA_BARCODES, MAX_SCALE_CODE } = require('../models/Product');
 const { RECEIPT_NUMBER_PATTERN } = require('../models/Sale');
 const { LOCATIONS } = require('../models/Stock');
 const { objectId, paginationQuery, unitCostField } = require('./common.validators');
@@ -30,24 +30,40 @@ const threshold = z
 const isActive = z.boolean({ error: 'isActive must be true or false' });
 const shopOnly = z.boolean({ error: 'shopOnly must be true or false' });
 
+const barcode = z
+  .string({ error: 'Barcode must be text' })
+  .trim()
+  .regex(BARCODE_PATTERN, 'Barcode must be 4 to 32 letters, digits or dashes')
+  .refine(
+    (code) => !RECEIPT_NUMBER_PATTERN.test(code),
+    'Barcodes starting with INV- or OFF- are kept for receipt numbers',
+  );
+
 const unitFields = {
   label: text('Label', 40),
   quantity: z
     .int('Quantity must be a whole number')
     .min(1, 'Quantity must be at least 1')
     .max(MAX_QUANTITY, 'Quantity is too large'),
-  barcode: z
-    .string({ error: 'Barcode must be text' })
-    .trim()
-    .regex(BARCODE_PATTERN, 'Barcode must be 4 to 32 letters, digits or dashes')
-    .refine(
-      (code) => !RECEIPT_NUMBER_PATTERN.test(code),
-      'Barcodes starting with INV- or OFF- are kept for receipt numbers',
-    )
-    .nullable()
-    .default(null),
+  barcode: barcode.nullable().default(null),
+  // More barcodes that scan as this unit; the main barcode stays the one on labels.
+  extraBarcodes: z
+    .array(barcode, { error: 'Extra barcodes must be a list' })
+    .max(MAX_EXTRA_BARCODES, `A unit can have at most ${MAX_EXTRA_BARCODES} extra barcodes`)
+    .default([]),
   // null: the price follows the sale price.
   priceOverride: money('Price').nullable().default(null),
+};
+
+/** Extra barcodes need a main barcode, which stays the one printed on labels. */
+const extraNeedsMain = (unit, ctx) => {
+  if (unit.extraBarcodes.length > 0 && !unit.barcode) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'Add the main barcode before extra ones',
+      path: ['barcode'],
+    });
+  }
 };
 
 /** Flags every unit whose `key` repeats an earlier unit's value, ignoring letter case. */
@@ -71,11 +87,14 @@ const unitList = (unit) =>
     .max(MAX_UNITS, `A product can have at most ${MAX_UNITS} units`)
     .superRefine(uniqueAcrossUnits('label', 'Each unit needs a different label'));
 
-const newUnits = unitList(z.object(unitFields).strict());
+const newUnits = unitList(z.object(unitFields).strict().superRefine(extraNeedsMain));
 
 // `id` keeps an existing unit (sales and labels refer to it); units without one are new.
 const editedUnits = unitList(
-  z.object({ id: objectId('unit id').optional(), ...unitFields }).strict(),
+  z
+    .object({ id: objectId('unit id').optional(), ...unitFields })
+    .strict()
+    .superRefine(extraNeedsMain),
 ).superRefine(uniqueAcrossUnits('id', 'A unit can be listed only once'));
 
 const lowStockThreshold = z

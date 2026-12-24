@@ -89,6 +89,13 @@ of a product share the product's one stock.
 
 - A unit without a fixed price follows rate changes. "Use auto price" removes a
   fixed price.
+- A unit can also have up to 10 **extra barcodes** (`extraBarcodes`), for
+  example an old and a new pack of the same size. They need a main barcode.
+  Scanning or searching an extra barcode finds the same unit at the till, in
+  the product list (F8), on price checks, counts and orders. Labels, sale lines
+  and Shop365 matching keep the main barcode. Main and extra barcodes are
+  unique together across all products (letter case ignored); a taken one is
+  marked on its own field.
 - **Generate** creates an unused in-store EAN-13 barcode (prefix `2`). A barcode
   may not start with `INV-` or `OFF-`: those prefixes belong to receipt and
   offline slip numbers, so a scanned code is never both a product and a receipt.

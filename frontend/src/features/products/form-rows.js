@@ -10,6 +10,7 @@ export function toUnitDraft(unit = {}) {
     label: unit.label ?? '',
     quantity: unit.quantity ?? null,
     barcode: unit.barcode ?? '',
+    extraBarcodes: [...(unit.extraBarcodes ?? [])],
     priceOverride: unit.priceOverride ?? null,
   };
 }

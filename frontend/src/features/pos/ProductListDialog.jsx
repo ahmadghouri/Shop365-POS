@@ -15,6 +15,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { formatQuantity } from '@/lib/format';
+import { unitBarcodes } from '@/lib/unit-barcodes';
 import { formatRate } from './pos-format';
 import { keepOpenWhileSearching } from './search-escape';
 
@@ -31,7 +32,9 @@ function filterProducts(products, term) {
         (product) =>
           product.name.toLowerCase().includes(needle) ||
           product.sku?.toLowerCase().includes(needle) ||
-          product.units.some((unit) => unit.barcode?.toLowerCase().includes(needle)),
+          product.units.some((unit) =>
+            unitBarcodes(unit).some((code) => code.toLowerCase().includes(needle)),
+          ),
       )
     : products;
   return [...matches].sort(byName);

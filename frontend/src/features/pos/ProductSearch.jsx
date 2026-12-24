@@ -9,11 +9,12 @@ import {
 } from '@/components/ui/command';
 import { formatQuantity } from '@/lib/format';
 import { formatScaleCode, parseScaleBarcode } from '@/lib/scale-barcode';
+import { unitBarcodes } from '@/lib/unit-barcodes';
 import { formatRate } from './pos-format';
 
 const MAX_RESULTS = 50;
 
-/** Exact sku or barcode matches come first, then name matches. */
+/** Exact sku or barcode (main or extra) matches come first, then name matches. */
 function searchCatalog(products, term) {
   const needle = term.trim().toLowerCase();
   if (!needle) {
@@ -22,7 +23,7 @@ function searchCatalog(products, term) {
   const exact = [];
   const byName = [];
   for (const product of products) {
-    const codes = [product.sku, ...product.units.map((unit) => unit.barcode)];
+    const codes = [product.sku, ...product.units.flatMap(unitBarcodes)];
     if (codes.some((code) => code?.toLowerCase() === needle)) {
       exact.push(product);
     } else if (product.name.toLowerCase().includes(needle)) {
@@ -32,11 +33,13 @@ function searchCatalog(products, term) {
   return [...exact, ...byName].slice(0, MAX_RESULTS);
 }
 
-// Barcodes are unique regardless of letter case, like on the server.
+// Barcodes are unique regardless of letter case, like on the server. An extra barcode finds its unit.
 function findByBarcode(products, barcode) {
   const code = barcode.toLowerCase();
   for (const product of products) {
-    const unit = product.units.find((item) => item.barcode?.toLowerCase() === code);
+    const unit = product.units.find((item) =>
+      unitBarcodes(item).some((candidate) => candidate.toLowerCase() === code),
+    );
     if (unit) {
       return { product, unit };
     }

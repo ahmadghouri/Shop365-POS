@@ -117,6 +117,7 @@ describe('POST /api/products', () => {
           label: '250 g',
           quantity: 250,
           barcode: null,
+          extraBarcodes: [],
           priceOverride: null,
           price: 12_500,
         },
@@ -125,6 +126,7 @@ describe('POST /api/products', () => {
           label: '500 g',
           quantity: 500,
           barcode: null,
+          extraBarcodes: [],
           priceOverride: null,
           price: 25_000,
         },
@@ -133,6 +135,7 @@ describe('POST /api/products', () => {
           label: '1 kg',
           quantity: 1000,
           barcode: '1000-0001',
+          extraBarcodes: [],
           priceOverride: 48_000,
           price: 48_000,
         },
@@ -334,6 +337,35 @@ describe('POST /api/products', () => {
       'units.0.priceOverride',
     ],
     ['a unit id on create', { units: [{ id: UNKNOWN_ID, label: 'Bag', quantity: 1 }] }, 'units.0'],
+    [
+      'an extra barcode with spaces',
+      { units: [{ label: 'Bag', quantity: 1, barcode: 'BAG-1', extraBarcodes: ['12 34'] }] },
+      'units.0.extraBarcodes.0',
+    ],
+    [
+      'an extra barcode that looks like a receipt number',
+      { units: [{ label: 'Bag', quantity: 1, barcode: 'BAG-1', extraBarcodes: ['INV-000123'] }] },
+      'units.0.extraBarcodes.0',
+    ],
+    [
+      'more than 10 extra barcodes on a unit',
+      {
+        units: [
+          {
+            label: 'Bag',
+            quantity: 1,
+            barcode: 'BAG-1',
+            extraBarcodes: Array.from({ length: 11 }, (_, i) => `EXTRA-${i}`),
+          },
+        ],
+      },
+      'units.0.extraBarcodes',
+    ],
+    [
+      'extra barcodes on a unit without a main barcode',
+      { units: [{ label: 'Bag', quantity: 1, extraBarcodes: ['EXTRA-1'] }] },
+      'units.0.barcode',
+    ],
   ])('rejects %s', async (_label, change, field) => {
     const manager = await loginAs('manager');
     const category = await createCategory();
@@ -420,6 +452,71 @@ describe('POST /api/products', () => {
       details: [{ barcode: 'surf-1' }],
     });
     expect(await Product.countDocuments()).toBe(0);
+  });
+
+  it('saves extra barcodes on a unit and keeps every barcode unique', async () => {
+    const manager = await loginAs('manager');
+    const category = await createCategory();
+    await createProduct({ category, units: [{ label: 'Bag', quantity: 1000, barcode: 'OTHER-1' }] });
+
+    const created = await create(
+      manager.accessToken,
+      daalBody(category.id, {
+        units: [{ label: '1 kg', quantity: 1000, barcode: 'NEW-1', extraBarcodes: [' OLD-1 ', 'OLD-2'] }],
+      }),
+    ).expect(201);
+
+    expect(created.body.data.product.units[0]).toMatchObject({
+      barcode: 'NEW-1',
+      extraBarcodes: ['OLD-1', 'OLD-2'],
+    });
+    const saved = await Product.findById(created.body.data.product.id).lean();
+    expect(saved.barcodes).toEqual(['NEW-1', 'OLD-1', 'OLD-2']);
+
+    const taken = await create(
+      manager.accessToken,
+      daalBody(category.id, {
+        name: 'Daal Chana',
+        units: [{ label: '1 kg', quantity: 1000, barcode: 'CHANA-1', extraBarcodes: ['old-2', 'other-1'] }],
+      }),
+    ).expect(409);
+    expect(taken.body.error).toMatchObject({
+      code: 'BARCODE_TAKEN',
+      details: [{ barcode: 'old-2' }, { barcode: 'other-1' }],
+    });
+
+    const repeated = await create(
+      manager.accessToken,
+      daalBody(category.id, {
+        name: 'Daal Moong',
+        units: [{ label: '1 kg', quantity: 1000, barcode: 'MOONG-1', extraBarcodes: ['moong-1'] }],
+      }),
+    ).expect(409);
+    expect(repeated.body.error).toMatchObject({
+      code: 'BARCODE_TAKEN',
+      details: [{ barcode: 'moong-1' }],
+    });
+    expect(await Product.countDocuments()).toBe(2);
+  });
+
+  it('finds a product by an extra barcode and lists it on the till catalog', async () => {
+    const manager = await loginAs('manager');
+    const category = await createCategory();
+    await create(
+      manager.accessToken,
+      daalBody(category.id, {
+        units: [{ label: '1 kg', quantity: 1000, barcode: 'NEW-1', extraBarcodes: ['OLD-1'] }],
+      }),
+    ).expect(201);
+
+    const list = await authed('get', '/api/products?search=old-1', manager.accessToken).expect(200);
+    expect(list.body.data.products.map((product) => product.name)).toEqual(['Daal Mash']);
+
+    const catalog = await authed('get', '/api/products/catalog', manager.accessToken).expect(200);
+    expect(catalog.body.data.products[0].units[0]).toMatchObject({
+      barcode: 'NEW-1',
+      extraBarcodes: ['OLD-1'],
+    });
   });
 
   it('lets only one of several concurrent creates claim a barcode', async () => {
@@ -664,6 +761,36 @@ describe('PATCH /api/products/:productId', () => {
       details: [{ barcode: 'other-1' }],
     });
     expect((await Product.findById(product.id)).units).toHaveLength(1);
+  });
+
+  it('adds, changes and removes the extra barcodes of a unit', async () => {
+    const manager = await loginAs('manager');
+    const category = await createCategory();
+    const product = await createProduct({
+      category,
+      units: [{ label: 'Bag', quantity: 1, barcode: 'MINE-1' }],
+    });
+    const unitId = String(product.units[0]._id);
+    const bag = (extraBarcodes) => ({
+      units: [{ id: unitId, label: 'Bag', quantity: 1, barcode: 'MINE-1', extraBarcodes }],
+    });
+
+    const added = await update(manager.accessToken, product.id, bag(['OLD-1', 'OLD-2'])).expect(200);
+    expect(added.body.data.product.units[0]).toMatchObject({ id: unitId, extraBarcodes: ['OLD-1', 'OLD-2'] });
+
+    await update(manager.accessToken, product.id, bag(['OLD-2'])).expect(200);
+    expect((await Product.findById(product.id).lean()).barcodes).toEqual(['MINE-1', 'OLD-2']);
+
+    const audit = await AuditLog.findOne({ action: 'product.update' }).sort({ _id: -1 }).lean();
+    const unitsChange = audit.changes.find((change) => change.field === 'units');
+    expect(unitsChange.from[0].extraBarcodes).toEqual(['OLD-1', 'OLD-2']);
+    expect(unitsChange.to[0].extraBarcodes).toEqual(['OLD-2']);
+
+    // A unit sent without the list keeps none, like the other unit fields.
+    await update(manager.accessToken, product.id, {
+      units: [{ id: unitId, label: 'Bag', quantity: 1, barcode: 'MINE-1' }],
+    }).expect(200);
+    expect((await Product.findById(product.id).lean()).barcodes).toEqual(['MINE-1']);
   });
 
   it('changes and clears the SKU, and rejects one in use', async () => {

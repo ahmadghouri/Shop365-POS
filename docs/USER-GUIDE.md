@@ -632,6 +632,12 @@ All units share the product's one stock.
 - **Barcode**: scan the maker's barcode, or press **Generate** to make a new
   shop barcode. A barcode cannot start with `INV-` or `OFF-`, because receipt
   and slip numbers start that way.
+- **Extra barcodes**: when another pack of the same size has a different
+  barcode (for example an old and a new pack), press **Add extra barcode** and
+  scan it. Scanning any of them adds this unit at its price. A unit can have up
+  to 10 extra barcodes, and it needs a main **Barcode** first. Labels, receipts
+  and Shop365 use the main barcode. The **X** next to an extra barcode removes
+  it. Every barcode, main or extra, can belong to only one product.
 - **Price**: leave it empty to follow the sale price (shown as **Auto**). Type a
   price for a fixed price, such as a promo pack or a bag with a discount.
   **Use auto price** removes a fixed price.
