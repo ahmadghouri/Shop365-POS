@@ -319,6 +319,30 @@ describe('PosPage', () => {
     expect(await screen.findByRole('dialog', { name: 'Excel Surf' })).toBeInTheDocument();
   });
 
+  it('loads the product details and the shop stock apart and puts them together', async () => {
+    const split = catalogRoute([daal, surf]);
+    // Surf was added after the stock was read, so it has no stock row yet.
+    const stock = split['GET /api/products/catalog/stock'].body.data.stock;
+    const fetchMock = mockApi({
+      ...routes,
+      ...split,
+      'GET /api/products/catalog/stock': ok({
+        stock: [{ ...stock[0], shopQuantity: 1250 }],
+      }),
+    });
+    const { user } = renderApp('/pos');
+    await screen.findByRole('combobox', { name: 'Search products' });
+
+    await user.keyboard('{F8}');
+    const dialog = await screen.findByRole('dialog', { name: 'Product list' });
+    const [daalRow, surfRow] = within(dialog).getAllByRole('option');
+    expect(daalRow).toHaveTextContent('1.25 kg in shop');
+    expect(surfRow).toHaveTextContent('0 pcs in shop');
+    const urls = fetchMock.mock.calls.map(([url]) => url);
+    expect(urls).toContain('/api/products/catalog/details');
+    expect(urls).not.toContain('/api/products/catalog');
+  });
+
   it('keeps typing in the cash box instead of the search box', async () => {
     mockApi(routes);
     const { user } = renderApp('/pos');
@@ -343,7 +367,7 @@ describe('PosPage', () => {
     };
     mockApi({
       ...routes,
-      'GET /api/products/catalog': ok({ products: [toCatalogProduct(attaBag)] }),
+      ...catalogRoute([attaBag]),
     });
     const { user } = renderApp('/pos');
     const search = await screen.findByRole('combobox', { name: 'Search products' });
@@ -561,14 +585,11 @@ describe('PosPage', () => {
 
 describe('PosPage cost at the till', () => {
   // The catalog adds avgCost only for a user given the tillCost permission.
-  const catalogWithCost = (products) => ({
-    'GET /api/products/catalog': ok({
-      products: products.map((product) => ({
-        ...toCatalogProduct(product),
-        avgCost: product.avgCost,
-      })),
-    }),
-  });
+  const catalogWithCost = (products) =>
+    catalogRoute(products, (product) => ({
+      ...toCatalogProduct(product),
+      avgCost: product.avgCost,
+    }));
 
   it('shows no cost in the cart or the checkout', async () => {
     mockApi({ ...routes, ...catalogWithCost([daal, surf]) });

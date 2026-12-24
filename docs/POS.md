@@ -683,6 +683,16 @@ priced from its rate.
 The server is hosted, so the shop's internet can fail while the server is fine.
 The till then keeps selling for the whole day, cash only, and syncs later.
 
+- **Till catalog download.** The till loads its products in two requests and
+  merges them: `GET /api/products/catalog/details` (names, prices, units,
+  barcodes; `avgCost` with `tillCost`) and `GET /api/products/catalog/stock`
+  (`[{ productId, shopQuantity, heldOnline, hasExpiredStock }]`). A sale changes
+  only the stock, so the browser keeps its copy of the details (the server answers
+  304 to its ETag) and only the small stock list travels again; for about 4,800
+  products that is about 22 KB instead of 2.3 MB. `GET /api/products/catalog`
+  still returns both together. The API gzips its responses (`compression`), so
+  this does not depend on the web server's settings. Completing a sale does not
+  wait for the sales, report, stock and customer lists to reload.
 - **Opening offline.** A service worker (`vite-plugin-pwa` in
   `frontend/vite.config.js`, registered in `frontend/src/main.jsx` in production
   builds only) caches the app shell. The till catalog and the settings are saved

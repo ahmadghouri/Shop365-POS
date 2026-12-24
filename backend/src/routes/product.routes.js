@@ -18,6 +18,9 @@ function createProductRouter() {
 
   router.use(authenticate);
   router.get('/catalog', controller.getCatalog);
+  // The till loads these two apart, so a sale (stock) does not resend every product (details).
+  router.get('/catalog/details', controller.getCatalogDetails);
+  router.get('/catalog/stock', controller.getCatalogStock);
 
   router.use(
     requireAccess('catalog', 'stock', 'transfers', 'purchaseOrders', 'receivePurchaseOrders', 'reports'),

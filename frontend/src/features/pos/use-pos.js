@@ -28,15 +28,30 @@ const withoutCost = (products) => products.map(({ avgCost: _avgCost, ...product 
 /** Under `products`, so product and stock changes refresh the till too. */
 const catalogKey = [...productKeys.all, 'catalog'];
 
+// A product added between the two requests has no stock row yet.
+const NO_STOCK = Object.freeze({ shopQuantity: 0, heldOnline: 0, hasExpiredStock: false });
+
+/**
+ * The till products with their shop stock. The details (megabytes for thousands of products)
+ * and the stock come apart: a sale changes only the stock, so the browser keeps its copy of the
+ * details (the server answers 304) and only the small stock list travels again.
+ */
+async function fetchCatalog({ signal }) {
+  const [details, { stock }] = await Promise.all([
+    productService.catalogDetails({ signal }),
+    productService.catalogStock({ signal }),
+  ]);
+  const stockById = new Map(stock.map(({ productId, ...row }) => [productId, row]));
+  return details.products.map((product) => ({
+    ...product,
+    ...(stockById.get(product.id) ?? NO_STOCK),
+  }));
+}
+
 // Data is `{ value: products, savedAt, offline }`: offline, the copy downloaded at `savedAt`.
 const catalogQuery = {
   queryKey: catalogKey,
-  queryFn: ({ signal }) =>
-    loadWithCopy(
-      'catalog',
-      () => productService.catalog({ signal }).then((data) => data.products),
-      withoutCost,
-    ),
+  queryFn: ({ signal }) => loadWithCopy('catalog', () => fetchCatalog({ signal }), withoutCost),
   // The saved copy is stale at once, so the till takes the server's prices as soon as it can.
   staleTime: (query) => (query.state.data?.offline ? 0 : CATALOG_STALE_TIME),
   refetchInterval: (query) =>
@@ -100,11 +115,10 @@ export function useCompleteSale() {
         queryClient,
         (product) => shopQuantities.get(product.id) ?? product.shopQuantity,
       );
-      return Promise.all(
-        [saleKeys.all, reportKeys.all, inventoryKeys.all, customerKeys.all].map(
-          (queryKey) => queryClient.invalidateQueries({ queryKey }),
-        ),
-      );
+      // Not returned: the sale is done, so the till does not wait for these to reload.
+      for (const queryKey of [saleKeys.all, reportKeys.all, inventoryKeys.all, customerKeys.all]) {
+        queryClient.invalidateQueries({ queryKey });
+      }
     },
     onError: (error) => {
       if (CATALOG_OUTDATED_CODES.has(error.code)) {

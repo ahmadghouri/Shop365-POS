@@ -124,9 +124,28 @@ export const toCatalogProduct = (product) => ({
   hasExpiredStock: false,
 });
 
-export const catalogRoute = (products = [daal, biscuits]) => ({
-  'GET /api/products/catalog': ok({ products: products.map(toCatalogProduct) }),
-});
+/**
+ * The till catalog: details without stock, and the stock apart (see use-pos.js). `toProduct`
+ * turns a fixture into a till product (default `toCatalogProduct`).
+ */
+export const catalogRoute = (products = [daal, biscuits], toProduct = toCatalogProduct) => {
+  const catalog = products.map(toProduct);
+  return {
+    'GET /api/products/catalog/details': ok({
+      products: catalog.map(
+        ({ shopQuantity: _q, heldOnline: _h, hasExpiredStock: _e, ...details }) => details,
+      ),
+    }),
+    'GET /api/products/catalog/stock': ok({
+      stock: catalog.map((product) => ({
+        productId: product.id,
+        shopQuantity: product.shopQuantity,
+        heldOnline: product.heldOnline ?? 0,
+        hasExpiredStock: product.hasExpiredStock,
+      })),
+    }),
+  };
+};
 
 /** Parsed JSON body of the last `method url` request sent through `mockApi`. */
 export function lastBody(fetchMock, method, url) {

@@ -1,5 +1,6 @@
 const crypto = require('node:crypto');
 const express = require('express');
+const compression = require('compression');
 const helmet = require('helmet');
 const cors = require('cors');
 const cookieParser = require('cookie-parser');
@@ -89,6 +90,8 @@ function createApp({
     }),
   );
   app.use(helmet());
+  // The till catalog is megabytes of JSON; gzip makes it about ten times smaller on the wire.
+  app.use(compression());
   app.use(
     cors({
       origin: (origin, callback) => callback(null, !origin || isTrustedOrigin(origin)),

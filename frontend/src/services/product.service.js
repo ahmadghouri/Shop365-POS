@@ -26,6 +26,12 @@ export const productService = {
   /** Active products for the POS (all roles, no cost fields). */
   catalog: ({ signal } = {}) => apiRequest('/products/catalog', { signal }),
 
+  /** The POS products without their shop stock; unchanged (304) until a product changes. */
+  catalogDetails: ({ signal } = {}) => apiRequest('/products/catalog/details', { signal }),
+
+  /** `{ stock: [{ productId, shopQuantity, heldOnline, hasExpiredStock }] }` of the POS products. */
+  catalogStock: ({ signal } = {}) => apiRequest('/products/catalog/stock', { signal }),
+
   /**
    * Changes many prices at once: `{ clientRequestId, items: [{ productId, unitId, price,
    * expectedPrice }] }`. A null `unitId` is the product's own sale price. 409 PRICES_CHANGED

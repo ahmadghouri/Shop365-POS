@@ -132,11 +132,11 @@ function toPublicProduct(product, { stock, includeCost = false }) {
   };
 }
 
-/** A product at the till; `includeCost` (the `tillCost` permission) adds its avgCost. */
-function toCatalogProduct(
-  product,
-  { shopQuantity, hasExpiredStock, includeCost = false, heldOnline = 0 },
-) {
+/**
+ * A product at the till; `includeCost` (the `tillCost` permission) adds its avgCost. Without
+ * `stock` it is the details only, which change far less often than the shop stock.
+ */
+function toCatalogProduct(product, { stock = null, includeCost = false } = {}) {
   return {
     id: String(product._id),
     name: product.name,
@@ -156,11 +156,18 @@ function toCatalogProduct(
     })),
     scaleCode: product.scaleCode ?? null,
     processingRecipe: toPublicRecipe(product.processingRecipe),
+    ...(stock && toCatalogStock(stock)),
+    ...(includeCost && { avgCost: product.avgCost }),
+  };
+}
+
+/** The stock part of a till product. */
+function toCatalogStock({ shopQuantity, hasExpiredStock, heldOnline = 0 }) {
+  return {
     shopQuantity,
     // Base units of the shop stock held for open online orders (docs/ONLINE-STORE-FLOW.md 4.4).
     heldOnline,
     hasExpiredStock,
-    ...(includeCost && { avgCost: product.avgCost }),
   };
 }
 
@@ -175,4 +182,5 @@ module.exports = {
   MAX_SCALE_CODE,
   toPublicProduct,
   toCatalogProduct,
+  toCatalogStock,
 };

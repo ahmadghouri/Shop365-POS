@@ -13,6 +13,7 @@ const {
   MAX_UNITS,
   toPublicProduct,
   toCatalogProduct,
+  toCatalogStock,
   unitBarcodes,
 } = require('../models/Product');
 const { PurchaseOrder } = require('../models/PurchaseOrder');
@@ -249,31 +250,61 @@ async function listProducts({
   };
 }
 
-/** Everything the till sells: active products in active categories, without costs. */
-async function getCatalog({ includeCost }) {
+/** Active products in active categories, sorted by name: what the till sells. */
+async function findCatalogProducts(fields) {
   const activeCategoryIds = await Category.distinct('_id', { isActive: true });
-  const products = await Product.find({ isActive: true, category: { $in: activeCategoryIds } })
-    .select('name sku category unitType shopOnly salePrice units scaleCode processingRecipe avgCost')
+  return Product.find({ isActive: true, category: { $in: activeCategoryIds } })
+    .select(fields)
     .sort(NAME_ORDER)
     .limit(CATALOG_LIMIT)
     .lean();
+}
 
-  const productIds = products.map((product) => product._id);
+/** Shop stock, online holds and expired stock of the given products, by product id. */
+async function catalogStockOf(productIds) {
   const [levels, expired, held] = await Promise.all([
     stockService.getStockLevels(productIds),
     stockService.findProductsWithExpiredStock(productIds),
     heldQuantities(productIds),
   ]);
+  return new Map(
+    productIds.map((productId) => {
+      const id = String(productId);
+      return [
+        id,
+        {
+          shopQuantity: levels.get(id).shop.quantity,
+          heldOnline: held.get(id) ?? 0,
+          hasExpiredStock: expired.has(id),
+        },
+      ];
+    }),
+  );
+}
 
-  return products.map((product) => {
-    const id = String(product._id);
-    return toCatalogProduct(product, {
-      shopQuantity: levels.get(id).shop.quantity,
-      heldOnline: held.get(id) ?? 0,
-      hasExpiredStock: expired.has(id),
-      includeCost,
-    });
-  });
+const CATALOG_FIELDS = 'name sku category unitType shopOnly salePrice units scaleCode processingRecipe avgCost';
+
+/**
+ * Everything the till sells. `withStock: false` leaves the shop stock out: the details then
+ * change only when a product does, so the browser keeps its copy (304) across sales.
+ */
+async function getCatalog({ includeCost, withStock = true }) {
+  const products = await findCatalogProducts(CATALOG_FIELDS);
+  const stock = withStock ? await catalogStockOf(products.map((product) => product._id)) : null;
+  return products.map((product) =>
+    toCatalogProduct(product, { stock: stock?.get(String(product._id)), includeCost }),
+  );
+}
+
+/** The shop stock of every till product: small, so the till can refresh it after each sale. */
+async function getCatalogStock() {
+  const products = await findCatalogProducts('_id');
+  const productIds = products.map((product) => product._id);
+  const stock = await catalogStockOf(productIds);
+  return productIds.map((productId) => ({
+    productId: String(productId),
+    ...toCatalogStock(stock.get(String(productId))),
+  }));
 }
 
 /** Creates the product and its two stock rows together. */
@@ -466,6 +497,7 @@ async function generateBarcode() {
 module.exports = {
   listProducts,
   getCatalog,
+  getCatalogStock,
   getProduct,
   getProducts,
   createProduct,
