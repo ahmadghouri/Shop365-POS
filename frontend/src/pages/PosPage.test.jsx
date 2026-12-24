@@ -119,6 +119,7 @@ describe('PosPage', () => {
       discount: 0,
       cashReceived: 145000,
       expectedTotal: 145000,
+      allowShortStock: true,
     });
   });
 
@@ -450,7 +451,8 @@ describe('PosPage', () => {
     await completeShortSale(user);
     expect(await findSaleDone()).toBeInTheDocument();
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
-    expect(fetchMock.mock.calls.filter(([url]) => url === '/api/sales')).toHaveLength(2);
+    // One request: the till allows short stock up front instead of after a refusal.
+    expect(fetchMock.mock.calls.filter(([url]) => url === '/api/sales')).toHaveLength(1);
     expect(lastBody(fetchMock, 'POST', '/api/sales')).toMatchObject({
       allowShortStock: true,
       expectedTotal: 145000,
@@ -468,7 +470,8 @@ describe('PosPage', () => {
     await completeShortSale(user);
     expect(await findSaleDone()).toBeInTheDocument();
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
-    expect(fetchMock.mock.calls.filter(([url]) => url === '/api/sales')).toHaveLength(2);
+    // One request: the till allows short stock up front instead of after a refusal.
+    expect(fetchMock.mock.calls.filter(([url]) => url === '/api/sales')).toHaveLength(1);
     expect(lastBody(fetchMock, 'POST', '/api/sales')).toMatchObject({
       allowShortStock: true,
       expectedTotal: 145000,
@@ -806,6 +809,7 @@ describe('PosPage other payment methods', () => {
       paymentMethod: 'jazzcash',
       paymentReference: 'TX-91',
       expectedTotal: 145000,
+      allowShortStock: true,
     });
   });
 

@@ -215,9 +215,11 @@ export function PosPage() {
     );
   }
 
-  function submitSale(payload, payment, print, allowShortStock = false) {
+  // The till sells past the shop stock without asking (the rest comes off the warehouse), so it
+  // says so up front: one request per sale instead of a refusal and a second try.
+  function submitSale(payload, payment, print) {
     completeSale.mutate(
-      { ...payload, ...(allowShortStock && { allowShortStock: true }) },
+      { ...payload, allowShortStock: true },
       {
         onSuccess: ({ sale }) => {
           finishSale(sale, print);
@@ -225,8 +227,6 @@ export function PosPage() {
         onError: (error) => {
           if (isNetworkError(error) && canSellOffline(payment)) {
             sellOffline(payment, print);
-          } else if (error.code === 'INSUFFICIENT_STOCK' && !allowShortStock) {
-            submitSale(payload, payment, print, true);
           }
         },
       },

@@ -749,8 +749,9 @@ sent as a new update.
 ### Stock
 
 The shop has two places: the **warehouse** and the **shop**. The till sells
-from the shop stock first. When the shop runs short, the cashier can take the
-rest from the warehouse, and if that is short too, sell anyway into minus. No
+from the shop stock first. When the shop runs short, the till takes the rest
+from the warehouse by itself, and if that is short too, sells anyway into minus.
+The cashier is not asked. No
 other change can take stock below zero: it is refused. A product in minus shows
 **Minus stock** on the Products page. The next stock that comes in (purchase
 order, transfer or adjustment) fills the minus first, and **Reorder** adds it to

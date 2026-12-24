@@ -97,6 +97,7 @@ describe('POS khata', () => {
       discount: 0,
       cashReceived: 25000,
       expectedTotal: 40000,
+      allowShortStock: true,
       customerId: aslam.id,
       creditAmount: 15000,
     });
