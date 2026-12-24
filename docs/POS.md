@@ -623,16 +623,15 @@ unchanged.
 - Online, prices always come from the server. If they changed since the till
   loaded, the sale is rejected with the new total and the cart shows the new
   prices. Offline the till's saved prices stand (see Offline till).
-- A sale with too little shop stock first gets 409 `INSUFFICIENT_STOCK` with, per
-  short product, `requested`, `available` (shop), `warehouseAvailable` and
-  `shopOnly`. The till asks **Take from the warehouse?** when the warehouse covers
-  the rest, or **Not enough stock, even in the warehouse** (each line says which
-  stock goes to what minus). Confirming sends the same sale again with
-  `allowShortStock: true`: the shop stock goes first, the rest comes from the
-  warehouse even below zero, and a shop-only product goes below zero in the shop.
-  Each sale line keeps its `warehouseQuantity`, so a void puts the stock back where
-  it came from (a return goes to the shop). **Cancel** keeps the cart with the
-  short lines marked. A retried sale is never charged twice.
+- A sale with too little shop stock and without `allowShortStock` gets 409
+  `INSUFFICIENT_STOCK` with, per short product, `requested`, `available` (shop),
+  `warehouseAvailable` and `shopOnly`. With `allowShortStock: true` the shop stock
+  goes first, the rest comes from the warehouse even below zero, and a shop-only
+  product goes below zero in the shop. The till sells past the shop stock without
+  asking, so it always sends `allowShortStock: true`: one request per sale (it used
+  to take a refusal, a catalog reload and a second request). Each sale line keeps
+  its `warehouseQuantity`, so a void puts the stock back where it came from (a
+  return goes to the shop). A retried sale is never charged twice.
 - The receipt prints on 80 mm paper and can be reprinted from **Sales**. The
   shop's terms (`receiptTerms` in settings, up to 600 characters, one per line)
   print as a numbered list above the barcode. It lists the items by number with
